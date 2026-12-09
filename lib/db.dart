@@ -24,6 +24,12 @@ class Db {
     await db.delete('ir', where: 't < ?', whereArgs: [now.subtract(const Duration(days: 400)).millisecondsSinceEpoch]);
   }
 
+  Future<List<Map<String, Object?>>> query(String table,
+          {String? where, List<Object?>? whereArgs, String? orderBy, int? limit}) =>
+      db.query(table, where: where, whereArgs: whereArgs, orderBy: orderBy, limit: limit);
+
+  Future<int> insert(String table, Map<String, Object?> values) => db.insert(table, values);
+
   Future<String?> get(String k) async {
     final r = await db.query('kv', where: 'k = ?', whereArgs: [k]);
     return r.isEmpty ? null : r.first['v'] as String?;
