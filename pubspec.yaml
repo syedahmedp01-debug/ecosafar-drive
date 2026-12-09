@@ -16,7 +16,10 @@ dependencies:
   path: ^1.9.0
   path_provider: ^2.1.4
   fl_chart: ^0.69.0
-  wakelock_plus: ^1.2.8
+  wakelock_plus: 1.2.8
+
+dependency_overrides:
+  package_info_plus: 8.0.2
 
 flutter:
   uses-material-design: true
