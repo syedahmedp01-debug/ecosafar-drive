@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,3 +28,10 @@ jobs:
         with:
           name: EcoSafar-Drive-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk EcoSafar-Drive.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest EcoSafar-Drive.apk -t "EcoSafar Drive - latest" -n "Install EcoSafar-Drive.apk on your Android phone."
