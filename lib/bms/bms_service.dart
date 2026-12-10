@@ -91,9 +91,12 @@ class BmsService extends ChangeNotifier {
     _listen();
     final snap = await BleLink.snapshot();
     final nativeMac = (snap['mac'] as String?) ?? '';
-    final logLines = (snap['log'] as List?)?.cast<String>() ?? const [];
-    for (final l in logLines.skip(math.max(0, logLines.length - 40))) {
-      _log(l, stamp: false);
+    // After an app restart the native side still has its recent log: show it once.
+    if (log.isEmpty) {
+      final logLines = (snap['log'] as List?)?.cast<String>() ?? const [];
+      for (final l in logLines.skip(math.max(0, logLines.length - 40))) {
+        _log(l, stamp: false);
+      }
     }
     if (cfg.bmsId.isNotEmpty && nativeMac.toUpperCase() != cfg.bmsId.toUpperCase()) {
       await BleLink.setTarget(cfg.bmsId, cfg.bmsName);

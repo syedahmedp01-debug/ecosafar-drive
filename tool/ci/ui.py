@@ -477,6 +477,43 @@ def main():
         time.sleep(2)
         shot('34_reconnected')
         check('reconnect')
+        # The older JK Bluetooth module: one FFE1 channel and the 24-cell frame layout.
+        subprocess.run(['bash', '-c', 'pkill -f fake_jk.py; sleep 1'])
+        subprocess.Popen(['bash', '-c', 'exec python3 tool/ci/fake_jk.py --transport android-netsim --profile old '
+                                        '--seconds 600 >> shots/fake_jk.log 2>&1'],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        print('  older-type simulated BMS switched on (the first one is off)')
+        time.sleep(4)
+        nav('More')
+        time.sleep(1.5)
+        tap('BMS connection')
+        time.sleep(1.5)
+        lives = len(log_lines(r'BMS: live frames='))
+        tap('Search', bottom=False)
+        time.sleep(14)  # let the search finish
+        shot('35_old_module_search')
+        picked = False
+        for attempt in range(3):
+            n = find('JK-B2A24S20P', timeout=15)
+            if n is None:
+                break
+            tap_xy(*center(n), '"JK-B2A24S20P"')
+            if wait_log(r'selected JK-B2A24S20P', 8, what='older module picked'):
+                picked = True
+                break
+        if not picked:
+            fail('BLE: could not pick the older-type simulated BMS')
+        else:
+            if not wait_log(r'data from handle (\d+), commands to handle \1\s*$', 60, what='single-channel module'):
+                fail('BLE: older module (one FFE1 channel) did not open')
+            if not wait_log(r'JK-B2A24S20P.*s24', 30, what='24-cell layout detected'):
+                fail('BLE: older module layout (24-cell frames) not detected')
+            if not wait_live(60, 'older module', after=lives):
+                fail('BLE: no live data from the older module')
+        time.sleep(2)
+        shot('36_old_module_live')
+        check('older module')
     else:
         nav('More')
         shot('10_more')
