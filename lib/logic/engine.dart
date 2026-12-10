@@ -227,11 +227,11 @@ class Engine extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    trips = await db.query('trips', where: 'end_t IS NOT NULL', orderBy: 'start_t DESC', limit: 500);
-    charges = await db.query('charges', orderBy: 'start_t DESC', limit: 200);
-    daily = await db.query('daily', orderBy: 'day DESC', limit: 400);
-    capPts = await db.query('capacity', orderBy: 't ASC');
-    recentEvents = await db.query('events', orderBy: 't DESC', limit: 60);
+    trips = List.of(await db.query('trips', where: 'end_t IS NOT NULL', orderBy: 'start_t DESC', limit: 500));
+    charges = List.of(await db.query('charges', orderBy: 'start_t DESC', limit: 200));
+    daily = List.of(await db.query('daily', orderBy: 'day DESC', limit: 400));
+    capPts = List.of(await db.query('capacity', orderBy: 't ASC'));
+    recentEvents = List.of(await db.query('events', orderBy: 't DESC', limit: 60));
     _calcConsumption();
     notifyListeners();
   }
@@ -1066,7 +1066,7 @@ class Engine extends ChangeNotifier {
           'lastFullAt': lastFullAt?.millisecondsSinceEpoch ?? 0,
           'lowCells': lowCellCount,
         }));
-    daily = await db.query('daily', orderBy: 'day DESC', limit: 400);
+    daily = List.of(await db.query('daily', orderBy: 'day DESC', limit: 400));
   }
 
   void _updateNotification() {

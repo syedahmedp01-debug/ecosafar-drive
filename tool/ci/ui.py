@@ -69,6 +69,8 @@ def tap(text, timeout=20, bottom=False, required=True):
     n = find(text, timeout, bottom)
     if n is None:
         print(f'  !! not found: {text}')
+        labels = [label(x) for x in nodes() if label(x) != '|']
+        print(f'     screen has {len(labels)} labelled nodes: ' + ' ;; '.join(l.replace(chr(10), ' ') for l in labels[:40]))
         if required:
             problems.append(f'not found: {text}')
         return False
