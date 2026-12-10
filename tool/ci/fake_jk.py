@@ -38,6 +38,31 @@ from bumble.hci import Address
 HERE = os.path.dirname(os.path.abspath(__file__))
 FRAMES = {k: bytes.fromhex(v) for k, v in json.load(open(os.path.join(HERE, 'jk_frames.json'))).items() if not k.startswith('_')}
 
+def load_register_map():
+    """Write registers -> settings-frame fields, read from the app's protocol table
+    (lib/bms/jk_protocol.dart), so a write can be stored and read back."""
+    import re
+    path = os.path.join(HERE, '..', '..', 'lib', 'bms', 'jk_protocol.dart')
+    try:
+        src = open(path, encoding='utf-8').read()
+    except OSError:
+        return {}
+    num = r'(0x[0-9A-Fa-f]+|\d+)'
+    m = {}
+    for g in re.finditer(r"JkParam\('(\w+)',\s*'[^']*',\s*'[^']*',\s*" + num + r",\s*" + num + r",\s*" + num
+                         + r",\s*" + num + r"(.*?)\),\n", src, re.S):
+        key, off, _scale, _r24, r32, rest = g.groups()
+        if int(r32, 0):
+            m[int(r32, 0)] = ('param', key, int(off, 0), 1 if 'size: 1' in rest else 4)
+    for g in re.finditer(r"JkSwitch\('(\w+)',\s*'[^']*',\s*" + num + r",\s*" + num + r",\s*" + num + r",\s*" + num, src):
+        key, off, bit, _r24, r32 = g.groups()
+        if int(r32, 0):
+            m[int(r32, 0)] = ('switch', key, int(off, 0), int(bit, 0))
+    return m
+
+
+REGISTERS = load_register_map()
+
 CMD_HDR = bytes([0xAA, 0x55, 0x90, 0xEB])
 RSP_HDR = bytes([0x55, 0xAA, 0xEB, 0x90])
 
@@ -209,8 +234,30 @@ class FakeJk:
         elif reg == 0x96:
             if self.stream_task is None:
                 self.stream_task = loop.create_task(self.stream())
+            elif self.pack.settings is not None:
+                loop.create_task(self.send_frame(bytes(self.pack.settings)))  # fresh settings after a write
         else:
+            self.store_setting(reg, val)
             loop.create_task(self.send_raw(cmd_frame(0xC8, value=1, length=1)))
+
+    def store_setting(self, reg, val):
+        st = self.pack.settings
+        r = REGISTERS.get(reg)
+        if st is None or r is None:
+            log(f'write to unknown register 0x{reg:02X} acknowledged')
+            return
+        kind, key, off, extra = r
+        if kind == 'param':
+            if extra == 1:
+                st[off] = val & 0xFF
+            else:
+                struct.pack_into('<I', st, off, val & 0xFFFFFFFF)
+        elif extra == 0:
+            struct.pack_into('<I', st, off, 1 if val else 0)
+        else:
+            st[off] = (st[off] | extra) if val else (st[off] & ~extra & 0xFF)
+        crc_fix(st)
+        log(f'setting {key} (register 0x{reg:02X}) stored: {val}')
 
     async def send_raw(self, data: bytes):
         conn = self.connection
@@ -328,6 +375,18 @@ async def selftest(profile: str):
     v = struct.unpack_from('<I', cell, 118 + o)[0] / 1000
     print('pack voltage in frame:', v)
     ok = ok and 70 < v < 85 and tx is not rx if profile == 'new' else ok
+    if profile == 'new':  # write a setting, then read the settings frame back
+        frames.clear()
+        await peer.write_value(tx, cmd_frame(0x0C, value=150000, length=4), with_response=False)
+        await asyncio.sleep(0.5)
+        await peer.write_value(tx, cmd_frame(0x96), with_response=False)
+        await asyncio.sleep(1.5)
+        st = [f for f in frames if f[4] == 1]
+        got = struct.unpack_from('<I', st[-1], 50)[0] if st else None
+        print('max charge current read back:', got)
+        if got != 150000:
+            print('SELFTEST FAIL (setting not stored)')
+            return 1
     await conn.disconnect()
     print('SELFTEST', 'PASS' if ok else 'FAIL')
     return 0 if ok else 1

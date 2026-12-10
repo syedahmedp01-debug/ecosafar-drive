@@ -232,8 +232,9 @@ class _Today extends StatelessWidget {
         Stat('Driven', f1(s.km), 'km'),
         Stat('Energy', f1(s.kwh), 'kWh'),
         Stat('Cost', rs(s.cost), ''),
-        Stat('Saved vs petrol', rs(s.saved), '', color: C.green),
-        Stat('CO₂ avoided', f1(s.co2SavedKg), 'kg', color: C.teal),
+        // savings compare per km driven: meaningless before the car has moved
+        Stat('Saved vs petrol', s.km >= 0.5 ? rs(s.saved) : '—', '', color: C.green),
+        Stat('CO₂ avoided', s.km >= 0.5 ? f1(s.co2SavedKg) : '—', 'kg', color: C.teal),
         Stat('Avg', s.km > 0.5 ? f0(s.whPerKm) : '—', 'Wh/km'),
       ]),
     );

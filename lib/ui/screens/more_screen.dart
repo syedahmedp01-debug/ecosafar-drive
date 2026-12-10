@@ -205,7 +205,7 @@ class AdminBmsPage extends StatelessWidget {
             if (scanning && b.found.isEmpty)
               const Box(child: Hint('Searching… the BMS shows up within a few seconds when it is awake.')),
             for (final r in b.found.where((x) => x.name.isNotEmpty || x.jk))
-              Box(
+              MergeSemantics(child: Box(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 onTap: () => b.pick(r),
                 child: ListTile(
@@ -215,7 +215,7 @@ class AdminBmsPage extends StatelessWidget {
                   subtitle: Text('${r.mac} · ${r.signal}', style: tSmall),
                   trailing: const Text('Connect', style: TextStyle(fontFamily: kFont, color: C.green)),
                 ),
-              ),
+              )),
             Box(
               title: 'Data layout',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

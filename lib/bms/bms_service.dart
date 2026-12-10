@@ -243,6 +243,7 @@ class BmsService extends ChangeNotifier {
   Future<void> pick(BleHit d) async {
     _listen();
     await stopScan();
+    found = []; // the list was for choosing; the status line takes over
     cfg.bmsId = d.mac;
     cfg.bmsName = d.name;
     await cfg.save();
@@ -420,6 +421,7 @@ class BmsService extends ChangeNotifier {
       return now != null && (now - value).abs() <= 1.0 / p.scale + 1e-9;
     });
     _events.add('setting:${p.key}=${value.toStringAsFixed(p.decimals)}${err == null ? '' : ' (failed)'}');
+    _log('setting ${p.key} = ${value.toStringAsFixed(p.decimals)}: ${err ?? 'OK, read back from the BMS'}');
     return err;
   }
 
@@ -430,6 +432,7 @@ class BmsService extends ChangeNotifier {
     if (reg == 0) return 'Not available on this BMS';
     final err = await _write(reg, on ? 1 : 0, 4, verify: () => settings?.switches[s.key] == on);
     _events.add('switch:${s.key}=${on ? 'on' : 'off'}${err == null ? '' : ' (failed)'}');
+    _log('switch ${s.key} = ${on ? 'on' : 'off'}: ${err ?? 'OK, read back from the BMS'}');
     return err;
   }
 

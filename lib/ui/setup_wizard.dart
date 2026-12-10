@@ -356,14 +356,14 @@ class _SetupWizardState extends State<SetupWizard> {
               ),
               const SizedBox(height: 8),
               for (final r in b.found.where((x) => x.name.isNotEmpty || x.jk))
-                ListTile(
+                MergeSemantics(child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.battery_charging_full, color: r.jk ? C.green : C.muted),
                   title: Text(r.name.isEmpty ? 'JK module (no name)' : r.name, style: tBody),
                   subtitle: Text('${r.mac} · ${r.signal}', style: tSmall),
                   trailing: const Icon(Icons.chevron_right, color: C.muted),
                   onTap: () => b.pick(r),
-                ),
+                )),
               const Hint('You can finish without a BMS and connect it later from More › Admin.'),
             ]);
           },

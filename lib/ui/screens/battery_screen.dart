@@ -462,16 +462,21 @@ class _ParamsState extends State<_Params> {
               title: g.key,
               child: Column(children: [
                 for (final p in g.value)
-                  InkWell(
-                    onTap: busy || p.readOnly ? null : () => _edit(p, st.values[p.key]!),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      child: Row(children: [
-                        Expanded(child: Text(p.label, style: tBody)),
-                        Text('${st.values[p.key]!.toStringAsFixed(p.decimals)} ${p.unit}', style: numStyle(16)),
-                        const SizedBox(width: 6),
-                        Icon(p.readOnly ? Icons.lock_outline : Icons.edit_outlined, size: 16, color: C.faint),
-                      ]),
+                  MergeSemantics(
+                    child: Semantics(
+                      button: !p.readOnly,
+                      child: InkWell(
+                        onTap: busy || p.readOnly ? null : () => _edit(p, st.values[p.key]!),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          child: Row(children: [
+                            Expanded(child: Text(p.label, style: tBody)),
+                            Text('${st.values[p.key]!.toStringAsFixed(p.decimals)} ${p.unit}', style: numStyle(16)),
+                            const SizedBox(width: 6),
+                            Icon(p.readOnly ? Icons.lock_outline : Icons.edit_outlined, size: 16, color: C.faint),
+                          ]),
+                        ),
+                      ),
                     ),
                   ),
               ]),

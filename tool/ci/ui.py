@@ -393,10 +393,43 @@ def main():
         swipe_up()
         shot('11_home_live_scrolled')
         screens('20')
+        # Change a BMS setting: written over Bluetooth, acknowledged, read back.
+        nav('Battery')  # still on the BMS settings tab
+        time.sleep(2)
+        row = None
+        for _ in range(8):
+            row = find('Max charge current', timeout=4)
+            if row is not None and center(row)[1] < H * 0.8:
+                break
+            swipe_up()
+        if row is None:
+            fail('BLE: "Max charge current" not found in BMS settings')
+        else:
+            tap_xy(*center(row), '"Max charge current"')
+            if has('EcoSafar admin', timeout=3):  # locked: unlock with the admin password
+                type_field(0, 'Eco12345', verify=False)
+                tap('Unlock')
+            if has('Write to BMS', timeout=10):
+                adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+                adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 12))
+                adb('shell', 'input', 'text', '150')
+                time.sleep(1)
+                shot('25_setting_dialog')
+                tap('Write to BMS')
+                if not wait_log(r'setting maxchg = 150\.0: OK', 25, what='setting written'):
+                    fail('BLE: writing a BMS setting did not confirm: '
+                         + ' | '.join(l.strip()[-120:] for l in log_lines(r'setting maxchg')[-2:]))
+                time.sleep(2)
+                shot('26_setting_done')
+            else:
+                fail('BLE: setting dialog did not open')
+        nav('More')
+        time.sleep(1.5)
         tap('BMS connection')
         time.sleep(2)
         shot('30_bms_page_connected')
         back()
+        swipe_up()
         tap('Diagnostics', required=False)
         time.sleep(1.5)
         shot('31_diagnostics')
@@ -468,6 +501,7 @@ def main():
         time.sleep(2)
         shot('31_trips_after_demo')
         nav('More')
+        swipe_up()
         tap('Diagnostics', required=False)
         time.sleep(1.5)
         shot('32_diagnostics')
