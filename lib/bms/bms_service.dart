@@ -1,0 +1,631 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+import '../data/config.dart';
+import 'jk_protocol.dart';
+
+enum LinkState { idle, scanning, connecting, connected, demo }
+
+/// Connection manager for the JK BMS.
+///
+/// Fixes over v1:
+///  * newer JK modules expose two FFE1 characteristics (one write-only, one
+///    notify-only); we pick each by its properties instead of taking the last;
+///  * frames are rebuilt by searching for the preamble anywhere, because the
+///    BMS mixes "AT\r\n" filler and acknowledgements into notifications;
+///  * no MTU request (some modules never answer it), retries with delays,
+///    and background auto-reconnect through Android's autoConnect.
+class BmsService extends ChangeNotifier {
+  final AppConfig cfg;
+  BmsService(this.cfg);
+
+  LinkState state = LinkState.idle;
+  String status = 'Not connected';
+  final List<String> log = [];
+  List<ScanResult> found = [];
+  BmsData? last;
+  JkDeviceInfo? info;
+  JkSettings? settings;
+  Uint8List? lastFrame, lastSettingsFrame;
+  DateTime? lastFrameAt;
+  JkLayout? _detected;
+
+  final _data = StreamController<BmsData>.broadcast();
+  final _events = StreamController<String>.broadcast();
+  Stream<BmsData> get stream => _data.stream;
+  Stream<String> get events => _events.stream;
+
+  BluetoothDevice? _dev;
+  BluetoothCharacteristic? _tx, _rx;
+  StreamSubscription? _rxSub, _connSub, _scanSub, _adapterSub;
+  Timer? _watchdog, _demoTimer, _reconnectTimer;
+  bool _want = false, _linkUp = false, _setupBusy = false, _connecting = false;
+  DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
+  Completer<int>? _ack;
+  Completer<void>? _settingsWait;
+  _Demo? _demo;
+
+  late final JkAssembler _asm = JkAssembler(onFrame: _onFrame, onAck: (s) {
+    final a = _ack;
+    if (a != null && !a.isCompleted) a.complete(s);
+  });
+
+  bool get live => state == LinkState.connected || state == LinkState.demo;
+  bool get streaming => live && lastFrameAt != null && DateTime.now().difference(lastFrameAt!).inSeconds < 15;
+  String get deviceName => cfg.bmsName.isNotEmpty ? cfg.bmsName : (info?.model ?? 'JK BMS');
+
+  JkLayout get layout {
+    if (cfg.layout != JkLayout.auto) return cfg.layout;
+    return info?.layout ?? _detected ?? JkLayout.auto;
+  }
+
+  void _log(String s) {
+    final t = DateTime.now();
+    log.add('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
+        '${t.second.toString().padLeft(2, '0')}  $s');
+    if (log.length > 300) log.removeRange(0, log.length - 300);
+    debugPrint('BMS: $s');
+  }
+
+  void _set(LinkState s, String msg) {
+    state = s;
+    status = msg;
+    notifyListeners();
+  }
+
+  /// Call once at start-up (works without UI). Reconnects to the saved BMS.
+  Future<void> init() async {
+    try {
+      FlutterBluePlus.setLogLevel(LogLevel.warning, color: false);
+    } catch (_) {}
+    await _adapterSub?.cancel();
+    _adapterSub = FlutterBluePlus.adapterState.listen((s) {
+      _log('Bluetooth adapter: ${s.name}');
+      if (s == BluetoothAdapterState.on && _want && !_linkUp && state != LinkState.demo) {
+        _scheduleReconnect(const Duration(seconds: 2));
+      } else if (s == BluetoothAdapterState.off && state != LinkState.demo) {
+        _set(LinkState.idle, 'Bluetooth is off');
+      }
+    });
+    if (cfg.bmsId.isNotEmpty && !_linkUp && state != LinkState.demo) {
+      _want = true;
+      unawaited(_connect(BluetoothDevice.fromId(cfg.bmsId), auto: false));
+    }
+  }
+
+  // ---------------- scanning ----------------
+
+  Future<void> scan() async {
+    if (state == LinkState.scanning || state == LinkState.demo) return;
+    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
+      try {
+        await FlutterBluePlus.turnOn();
+      } catch (_) {}
+    }
+    found = [];
+    _set(LinkState.scanning, 'Searching for JK BMS…');
+    await _scanSub?.cancel();
+    _scanSub = FlutterBluePlus.scanResults.listen((rs) {
+      final named = rs.where((r) => r.device.platformName.trim().isNotEmpty).toList();
+      named.sort((a, b) {
+        final ja = _looksJk(a.device.platformName) ? 1 : 0, jb = _looksJk(b.device.platformName) ? 1 : 0;
+        if (ja != jb) return jb - ja;
+        return b.rssi.compareTo(a.rssi);
+      });
+      found = named;
+      notifyListeners();
+    });
+    try {
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 12));
+    } catch (e) {
+      _log('scan failed: $e');
+      _set(LinkState.idle, 'Scan failed: $e');
+      return;
+    }
+    await Future.delayed(const Duration(seconds: 12));
+    if (state == LinkState.scanning) {
+      _set(LinkState.idle, found.isEmpty ? 'No BMS found. Is it awake and nearby?' : 'Tap your BMS');
+    }
+  }
+
+  static bool _looksJk(String n) {
+    final u = n.toUpperCase();
+    return u.startsWith('JK') || u.contains('BMS');
+  }
+
+  bool looksJk(String n) => _looksJk(n);
+
+  Future<void> pick(BluetoothDevice d) async {
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (_) {}
+    await _dropLink();
+    _want = true;
+    cfg.bmsId = d.remoteId.str;
+    cfg.bmsName = d.platformName;
+    await cfg.save();
+    info = null;
+    settings = null;
+    _detected = null;
+    await _connect(d, auto: false);
+  }
+
+  // ---------------- connection ----------------
+
+  void _scheduleReconnect(Duration after) {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(after, () {
+      if (!_want || _linkUp || state == LinkState.demo || cfg.bmsId.isEmpty) return;
+      final d = _dev ?? BluetoothDevice.fromId(cfg.bmsId);
+      unawaited(_connect(d, auto: true));
+    });
+  }
+
+  Future<void> _connect(BluetoothDevice d, {required bool auto}) async {
+    if (state == LinkState.demo || _connecting) return;
+    if (_linkUp && _dev?.remoteId == d.remoteId) return;
+    _connecting = true;
+    _dev = d;
+    await _connSub?.cancel();
+    _connSub = d.connectionState.listen(_onConnState);
+    try {
+      if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
+        _set(LinkState.idle, 'Bluetooth is off');
+        return;
+      }
+      _set(LinkState.connecting, auto ? 'Waiting for BMS…' : 'Connecting to ${d.platformName.isEmpty ? 'BMS' : d.platformName}…');
+      if (!auto) {
+        for (var attempt = 1; attempt <= 3; attempt++) {
+          try {
+            _log('connect ${d.remoteId.str} attempt $attempt');
+            await d.connect(timeout: const Duration(seconds: 20), autoConnect: false, mtu: null);
+            _log('link up');
+            return;
+          } catch (e) {
+            _log('connect failed: $e');
+            try {
+              await d.disconnect();
+            } catch (_) {}
+            await Future.delayed(Duration(milliseconds: 1200 * attempt));
+            if (!_want) return;
+          }
+        }
+      }
+      // Background auto-connect: Android connects as soon as the BMS is in range.
+      _log('auto-connect armed');
+      _set(LinkState.connecting, 'Waiting for BMS (it will connect when in range)');
+      await d.connect(autoConnect: true, mtu: null);
+    } catch (e) {
+      _log('auto-connect failed: $e');
+      _set(LinkState.idle, 'BMS not reachable');
+      if (_want) _scheduleReconnect(const Duration(seconds: 30));
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  void _onConnState(BluetoothConnectionState s) {
+    if (s == BluetoothConnectionState.connected) {
+      if (!_linkUp) unawaited(_setup());
+    } else if (s == BluetoothConnectionState.disconnected) {
+      if (!_linkUp) return; // initial value or a failed attempt, handled by _connect
+      _linkUp = false;
+      _log('link lost');
+      _teardown();
+      _events.add('bms_disconnected');
+      if (state != LinkState.demo) {
+        _set(LinkState.connecting, 'Reconnecting…');
+        if (_want) _scheduleReconnect(const Duration(seconds: 3));
+      }
+    }
+  }
+
+  static bool _isUuid(Guid g, String short) {
+    final s = g.toString().toLowerCase();
+    return s == short || s.startsWith('0000$short-');
+  }
+
+  static String _props(CharacteristicProperties p) => [
+        if (p.read) 'read',
+        if (p.write) 'write',
+        if (p.writeWithoutResponse) 'writeNoResp',
+        if (p.notify) 'notify',
+        if (p.indicate) 'indicate',
+      ].join('|');
+
+  Future<void> _setup() async {
+    if (_setupBusy) return;
+    final d = _dev;
+    if (d == null) return;
+    _setupBusy = true;
+    _linkUp = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 700));
+      List<BluetoothService> services;
+      try {
+        services = await d.discoverServices();
+      } catch (e) {
+        _log('discover failed: $e, retrying');
+        await Future.delayed(const Duration(seconds: 1));
+        services = await d.discoverServices();
+      }
+      BluetoothCharacteristic? rx, tx;
+      for (final s in services) {
+        for (final c in s.characteristics) {
+          _log('char ${s.uuid}/${c.uuid} ${_props(c.properties)}');
+          if (!_isUuid(c.uuid, 'ffe1')) continue;
+          if (rx == null && (c.properties.notify || c.properties.indicate)) rx = c;
+          if (tx == null && (c.properties.write || c.properties.writeWithoutResponse)) tx = c;
+        }
+      }
+      if (rx == null || tx == null) {
+        throw StateError('JK data channel FFE1 not found. Is this a JK BMS?');
+      }
+      _rx = rx;
+      _tx = tx;
+      try {
+        await rx.setNotifyValue(true);
+      } catch (e) {
+        _log('notify failed: $e, retrying');
+        await Future.delayed(const Duration(milliseconds: 800));
+        await rx.setNotifyValue(true);
+      }
+      await _rxSub?.cancel();
+      _asm.reset();
+      _rxSub = rx.onValueReceived.listen(_asm.feed);
+      _set(LinkState.connected, 'Connected · ${d.platformName.isEmpty ? 'JK BMS' : d.platformName}');
+      _events.add('bms_connected');
+      if (cfg.bmsId != d.remoteId.str || (d.platformName.isNotEmpty && cfg.bmsName != d.platformName)) {
+        cfg.bmsId = d.remoteId.str;
+        if (d.platformName.isNotEmpty) cfg.bmsName = d.platformName;
+        await cfg.save();
+      }
+      await _send(jkCommand(kCmdDeviceInfo));
+      await Future.delayed(const Duration(milliseconds: 600));
+      await _send(jkCommand(kCmdCellInfo));
+      _startWatchdog();
+    } catch (e) {
+      _log('setup failed: $e');
+      _linkUp = false;
+      _set(LinkState.connecting, 'Setup failed, retrying…');
+      try {
+        await d.disconnect();
+      } catch (_) {}
+      if (_want) _scheduleReconnect(const Duration(seconds: 4));
+    } finally {
+      _setupBusy = false;
+    }
+  }
+
+  void _startWatchdog() {
+    _watchdog?.cancel();
+    var ticks = 0;
+    _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (state != LinkState.connected) return;
+      ticks++;
+      final age = lastFrameAt == null ? 999 : DateTime.now().difference(lastFrameAt!).inSeconds;
+      if (age > 6) {
+        if (info == null && ticks % 3 == 1) unawaited(_send(jkCommand(kCmdDeviceInfo)));
+        unawaited(_send(jkCommand(kCmdCellInfo)));
+      }
+      if (age > 45 && ticks > 9) {
+        _log('no data for ${age}s, reconnecting');
+        ticks = 0;
+        unawaited(_dev?.disconnect());
+      }
+    });
+  }
+
+  void _teardown() {
+    _watchdog?.cancel();
+    _rxSub?.cancel();
+    _rxSub = null;
+    _rx = null;
+    _tx = null;
+    _asm.reset();
+  }
+
+  Future<void> _dropLink() async {
+    _want = false;
+    _reconnectTimer?.cancel();
+    _teardown();
+    final wasUp = _linkUp;
+    _linkUp = false;
+    try {
+      await _dev?.disconnect();
+    } catch (_) {}
+    if (wasUp) _events.add('bms_disconnected');
+  }
+
+  Future<void> disconnect() async {
+    await _dropLink();
+    _set(LinkState.idle, 'Disconnected');
+  }
+
+  Future<void> reconnect() async {
+    if (cfg.bmsId.isEmpty) return;
+    await _dropLink();
+    _want = true;
+    await _connect(BluetoothDevice.fromId(cfg.bmsId), auto: false);
+  }
+
+  Future<void> forget() async {
+    await _dropLink();
+    cfg.bmsId = '';
+    cfg.bmsName = '';
+    await cfg.save();
+    info = null;
+    settings = null;
+    last = null;
+    _set(LinkState.idle, 'No BMS selected');
+  }
+
+  Future<bool> _send(List<int> frame) async {
+    final c = _tx;
+    if (c == null) return false;
+    try {
+      await c.write(frame, withoutResponse: c.properties.writeWithoutResponse);
+      return true;
+    } catch (e) {
+      _log('write failed: $e');
+      return false;
+    }
+  }
+
+  // ---------------- frames ----------------
+
+  void _onFrame(Uint8List f) {
+    lastFrame = f;
+    lastFrameAt = DateTime.now();
+    switch (f[4]) {
+      case 0x03:
+        info = JkDeviceInfo.parse(f);
+        _log('device ${info!.model} hw ${info!.hardware} sw ${info!.software} → ${info!.layout.name}');
+        if (lastSettingsFrame != null) settings = JkSettings.parse(lastSettingsFrame!, layout);
+        notifyListeners();
+        break;
+      case 0x01:
+        lastSettingsFrame = f;
+        if (layout != JkLayout.auto) {
+          settings = JkSettings.parse(f, layout);
+          final w = _settingsWait;
+          if (w != null && !w.isCompleted) w.complete();
+          notifyListeners();
+        }
+        break;
+      case 0x02:
+        final cells = settings?.cellCount;
+        BmsData? d;
+        if (layout != JkLayout.auto) {
+          d = decodeCellInfo(f, layout, cellCount: cells);
+        } else {
+          for (final l in [JkLayout.s32, JkLayout.s24]) {
+            d = decodeCellInfo(f, l, cellCount: cells);
+            if (d != null) {
+              _detected = l;
+              if (lastSettingsFrame != null) settings = JkSettings.parse(lastSettingsFrame!, l);
+              break;
+            }
+          }
+        }
+        if (d == null) {
+          _log('cell frame did not decode (layout ${layout.name})');
+          return;
+        }
+        last = d;
+        _data.add(d);
+        final now = DateTime.now();
+        if (now.difference(_lastNotify).inMilliseconds > 450) {
+          _lastNotify = now;
+          notifyListeners();
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  /// Asks the BMS to send its settings again.
+  Future<void> refreshSettings() async {
+    if (state != LinkState.connected) return;
+    await _send(jkCommand(kCmdCellInfo));
+  }
+
+  // ---------------- writing settings ----------------
+
+  Future<String?> _write(int reg, int value, int len, {required bool Function() verify}) async {
+    if (state != LinkState.connected) return 'BMS is not connected';
+    _ack = Completer<int>();
+    _log('write reg 0x${reg.toRadixString(16)} = $value (len $len)');
+    if (!await _send(jkCommand(reg, value: value & 0xFFFFFFFF, length: len))) return 'Could not send to the BMS';
+    int? ack;
+    try {
+      ack = await _ack!.future.timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (ack == 0) return 'The BMS rejected this value';
+    _settingsWait = Completer<void>();
+    await Future.delayed(const Duration(milliseconds: 400));
+    await _send(jkCommand(kCmdCellInfo));
+    try {
+      await _settingsWait!.future.timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return ack == 1 ? null : 'No confirmation from the BMS. Check the value in the JK app.';
+    }
+    return verify() ? null : 'The BMS kept its old value';
+  }
+
+  Future<String?> writeParam(JkParam p, double value) async {
+    final l = layout;
+    if (l == JkLayout.auto) return 'BMS model not identified yet. Wait a few seconds.';
+    final reg = p.reg(l);
+    if (reg == 0 || p.readOnly) return 'This setting cannot be changed on this BMS';
+    final raw = (value * p.scale).round();
+    final err = await _write(reg, raw, p.writeLen, verify: () {
+      final now = settings?.values[p.key];
+      return now != null && (now - value).abs() <= 1.0 / p.scale + 1e-9;
+    });
+    _events.add('setting:${p.key}=${value.toStringAsFixed(p.decimals)}${err == null ? '' : ' (failed)'}');
+    return err;
+  }
+
+  Future<String?> writeSwitch(JkSwitch s, bool on) async {
+    final l = layout;
+    if (l == JkLayout.auto) return 'BMS model not identified yet. Wait a few seconds.';
+    final reg = s.reg(l);
+    if (reg == 0) return 'Not available on this BMS';
+    final err = await _write(reg, on ? 1 : 0, 4, verify: () => settings?.switches[s.key] == on);
+    _events.add('switch:${s.key}=${on ? 'on' : 'off'}${err == null ? '' : ' (failed)'}');
+    return err;
+  }
+
+  // ---------------- demo ----------------
+
+  void startDemo(double ratedAh, int cells) {
+    if (state == LinkState.connected) return;
+    _demo = _Demo(cells, ratedAh);
+    info = JkDeviceInfo(
+        model: 'JK-DEMO24S',
+        hardware: '15A',
+        software: '15.38',
+        name: 'Demo',
+        serial: '0000',
+        mfgDate: '',
+        uptimeS: 0,
+        powerOnCount: 1);
+    _set(LinkState.demo, 'Demo mode (simulated car, 60× speed)');
+    _demoTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final d = _demo!.step(6, onDemoSpeed);
+      last = d;
+      lastFrameAt = DateTime.now();
+      _data.add(d);
+      final now = DateTime.now();
+      if (now.difference(_lastNotify).inMilliseconds > 300) {
+        _lastNotify = now;
+        notifyListeners();
+      }
+    });
+  }
+
+  void Function(double kmh, double dtSec)? onDemoSpeed;
+
+  void stopDemo() {
+    _demoTimer?.cancel();
+    _demo = null;
+    last = null;
+    info = null;
+    lastFrameAt = null;
+    onDemoSpeed?.call(0, 0);
+    _set(LinkState.idle, 'Not connected');
+    if (cfg.bmsId.isNotEmpty) {
+      _want = true;
+      _scheduleReconnect(const Duration(seconds: 1));
+    }
+  }
+}
+
+/// Simulated Mehran EV for demonstrations: drive → rest → charge → rest.
+class _Demo {
+  final int n;
+  final double ratedAh;
+  final rnd = math.Random(7);
+  double soc = 86, speed = 0, phaseT = 0;
+  int phase = 0;
+  DateTime clock = DateTime.now();
+  late final List<double> r = List.generate(n, (i) => i == 6 ? 0.00085 : 0.00042 + (i % 5) * 0.00002);
+  late final List<double> off = List.generate(n, (i) => ((i % 7) - 3) * 0.004);
+  _Demo(this.n, this.ratedAh);
+
+  static const _s = [0.0, 0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 0.97, 1.0];
+  static const _v = [2.50, 2.85, 3.00, 3.20, 3.22, 3.25, 3.26, 3.27, 3.30, 3.32, 3.335, 3.36, 3.42];
+  static double ocv(double s) {
+    s = s.clamp(0.0, 1.0).toDouble();
+    for (var i = 1; i < _s.length; i++) {
+      if (s <= _s[i]) return _v[i - 1] + (s - _s[i - 1]) / (_s[i] - _s[i - 1]) * (_v[i] - _v[i - 1]);
+    }
+    return _v.last;
+  }
+
+  BmsData step(double dt, void Function(double, double)? onSpeed) {
+    clock = clock.add(Duration(milliseconds: (dt * 1000).round()));
+    phaseT += dt;
+    double i;
+    switch (phase) {
+      case 0:
+        final target = 40 + 30 * math.sin(phaseT / 320) + rnd.nextDouble() * 8;
+        speed += (target - speed) * 0.3;
+        if (rnd.nextDouble() < 0.04) speed = math.max(0, speed - 30);
+        i = -(5 + speed * 1.35 + speed * speed * 0.012);
+        if (rnd.nextDouble() < 0.10) i -= 55;
+        if (rnd.nextDouble() < 0.05) i = 24;
+        if (soc < 7) {
+          phase = 1;
+          phaseT = 0;
+          speed = 0;
+        }
+        break;
+      case 1:
+        speed = 0;
+        i = -1.2;
+        if (phaseT > 1200) {
+          phase = 2;
+          phaseT = 0;
+        }
+        break;
+      case 2:
+        speed = 0;
+        i = soc < 95 ? 90 : math.max(3, 90 * (100 - soc) / 5);
+        if (soc >= 99.6) {
+          phase = 3;
+          phaseT = 0;
+        }
+        break;
+      default:
+        speed = 0;
+        i = -0.8;
+        if (phaseT > 900) {
+          phase = 0;
+          phaseT = 0;
+        }
+    }
+    onSpeed?.call(speed, dt);
+    soc = (soc + i * dt / 3600 / ratedAh * 100).clamp(0.0, 100.0).toDouble();
+    final cells = <double>[];
+    for (var k = 0; k < n; k++) {
+      final s = (soc / 100 + off[k]).clamp(0.0, 1.0).toDouble();
+      var v = ocv(s) + i * r[k] + (i > 0 ? 0.02 : 0);
+      if (i > 0 && soc > 97) v += (soc - 97) * 0.012;
+      cells.add(double.parse(v.clamp(2.5, 3.6).toStringAsFixed(3)));
+    }
+    final v = cells.reduce((a, b) => a + b);
+    return BmsData(
+      t: clock,
+      layout: JkLayout.s32,
+      cells: cells,
+      wireRes: List.generate(n, (k) => 0.06 + (k % 4) * 0.005),
+      voltage: v,
+      current: i,
+      mosTemp: 30 + i.abs() / 25,
+      balanceCurrent: cells.reduce(math.max) > 3.40 ? 0.4 : 0,
+      remainingAh: soc / 100 * ratedAh,
+      nominalAh: ratedAh,
+      cycleAh: 3200,
+      temps: [28 + i.abs() / 40, 27.5 + i.abs() / 45],
+      soc: soc.round(),
+      soh: 100,
+      cycles: 12,
+      balancing: cells.reduce(math.max) > 3.40 ? 1 : 0,
+      alarms: 0,
+      runtimeS: 0,
+      wireWarnings: 0,
+      chargeOn: true,
+      dischargeOn: true,
+      precharging: false,
+      heating: false,
+      demo: true,
+    );
+  }
+}

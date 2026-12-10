@@ -1,0 +1,1165 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../bms/bms_service.dart';
+import '../bms/jk_protocol.dart';
+import '../core/format.dart';
+import '../core/mathx.dart';
+import '../data/config.dart';
+import '../data/db.dart';
+import '../platform/native.dart';
+import '../sensors/gps_service.dart';
+
+class IrEvent {
+  final DateTime t;
+  final double rMilli, r25Milli, temp;
+  final List<double> cellsMilli;
+  IrEvent(this.t, this.rMilli, this.r25Milli, this.temp, this.cellsMilli);
+}
+
+class CurvePoint {
+  final DateTime t;
+  final double v, i;
+  final int soc;
+  CurvePoint(this.t, this.v, this.i, this.soc);
+}
+
+class AlertItem {
+  final String key, title, body;
+  final int level; // 0 info, 1 warning, 2 critical
+  AlertItem(this.key, this.level, this.title, this.body);
+}
+
+class Tip {
+  final int level;
+  final String text;
+  Tip(this.level, this.text);
+}
+
+class Summary {
+  double km = 0, outWh = 0, inWh = 0, regenWh = 0, driveS = 0, chargeS = 0;
+  int trips = 0, days = 0;
+  final AppConfig cfg;
+  Summary(this.cfg);
+  double get kwh => outWh / 1000;
+  double get gridKwh => kwh / cfg.chargerEff;
+  double get cost => gridKwh * cfg.kwhPrice;
+  double get petrolCost => cfg.petrolKmL > 0 ? km / cfg.petrolKmL * cfg.petrolPrice : 0;
+  double get saved => petrolCost - cost;
+  double get whPerKm => km > 0.5 ? outWh / km : double.nan;
+  double get rsPerKm => km > 0.5 ? cost / km : double.nan;
+  // ~2.31 kg CO2 per litre of petrol, ~0.45 kg per kWh from the Pakistan grid (estimates)
+  double get co2SavedKg => (cfg.petrolKmL > 0 ? km / cfg.petrolKmL * 2.31 : 0) - gridKwh * 0.45;
+}
+
+enum VehicleMode { parked, on, driving, charging }
+
+/// All the vehicle logic: trips, charging, energy, range, health and alerts.
+class Engine extends ChangeNotifier {
+  final Db db;
+  final AppConfig cfg;
+  final GpsService gps;
+  final BmsService bms;
+  Engine(this.db, this.cfg, this.gps, this.bms);
+
+  bool get persist => bms.state != LinkState.demo;
+
+  BmsData? d;
+  DateTime? _lastT;
+  DateTime _lastUi = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // ---- ignition ----
+  bool ignition = false;
+  DateTime? ignitionSince;
+  double _ignOn = 0, _ignOff = 0;
+
+  // ---- trip ----
+  bool tripActive = false;
+  int? tripId;
+  DateTime? tripStart;
+  double tripAh = 0, tripWh = 0, tripRegenAh = 0, tripRegenWh = 0, tripMaxA = 0, tripMaxKw = 0, tripMaxSpd = 0;
+  double tripMoveS = 0, tripMaxTemp = 0, _tripOdo0 = 0;
+  int tripSoc0 = 0, tripHarsh = 0;
+  double? tripLat0, tripLon0;
+  double _tripOn = 0, _tripOff = 0;
+  DateTime? _lastHarsh;
+  final List<List<double>> liveTrack = [];
+  Fix? _lastTrackFix;
+
+  // ---- charging ----
+  bool charging = false, chgFromLow = false, chgFull = false;
+  bool _chgCapDone = false;
+  DateTime? chgStart;
+  double chgAh = 0, chgWh = 0, chgMaxA = 0, chgMaxT = 0, chgV0 = 0;
+  int chgSoc0 = 0;
+  double _chgOn = 0, _chgOff = 0, _pendAh = 0, _pendWh = 0;
+  final List<CurvePoint> chgCurve = [];
+
+  // ---- persisted counters ----
+  double totalOutAh = 0, totalOutWh = 0, totalInWh = 0, totalRegenWh = 0, odoKm = 0;
+  bool fullAnchor = false, _deepCapDone = false;
+  double netAhSinceFull = 0;
+  DateTime? lowAnchorAt, lastFullAt;
+  List<int> lowCellCount = [];
+
+  // ---- daily accumulators (flushed every minute) ----
+  double _dOut = 0, _dIn = 0, _dRegen = 0, _dDrive = 0, _dCharge = 0, _dOn = 0, _dMaxSpd = 0, _dMaxDelta = 0;
+  int _dTrips = 0;
+  double _lastOdo = 0;
+  DateTime? _lastFlush, _lastSample, _lastNotif, _lastLowCell;
+  String _lastNotifText = '';
+
+  // ---- speed bins (window based) ----
+  double _wKm0 = -1, _wWh = 0, _wS = 0;
+  final Map<int, List<double>> speedBins = {}; // bin -> [km, wh]
+
+  // ---- caches for the screens ----
+  List<Map<String, Object?>> trips = [], charges = [], daily = [], capPts = [], recentEvents = [];
+  final List<IrEvent> ir = [];
+  double whPerKm = 110, loggedKm = 0;
+  bool whKmMeasured = false;
+  final List<AlertItem> active = [];
+  final Map<String, DateTime> _cooldown = {};
+  int _lastAlarms = 0;
+  Timer? _timer;
+
+  static const binLabels = ['0–20', '20–40', '40–60', '60–80', '80+'];
+
+  VehicleMode get mode {
+    if (charging) return VehicleMode.charging;
+    if (tripActive) return VehicleMode.driving;
+    if (ignition) return VehicleMode.on;
+    return VehicleMode.parked;
+  }
+
+  String get modeLabel => const ['Parked', 'Car on', 'Driving', 'Charging'][mode.index];
+
+  // ======================= load =======================
+
+  /// Counters, resistance history and speed bins as saved on the phone.
+  Future<void> _loadState() async {
+    totalOutAh = totalOutWh = totalInWh = totalRegenWh = odoKm = netAhSinceFull = 0;
+    fullAnchor = false;
+    _deepCapDone = false;
+    lastFullAt = null;
+    lowCellCount = [];
+    final js = await db.get('engine');
+    if (js != null) {
+      final m = jsonDecode(js) as Map<String, dynamic>;
+      double g(String k) => (m[k] as num?)?.toDouble() ?? 0;
+      totalOutAh = g('outAh');
+      totalOutWh = g('outWh');
+      totalInWh = g('inWh');
+      totalRegenWh = g('regenWh');
+      odoKm = g('odo');
+      netAhSinceFull = g('netAhSinceFull');
+      fullAnchor = m['fullAnchor'] == true;
+      _deepCapDone = m['deepCapDone'] == true;
+      final lf = (m['lastFullAt'] as num?)?.toInt();
+      if (lf != null && lf > 0) lastFullAt = DateTime.fromMillisecondsSinceEpoch(lf);
+      lowCellCount = ((m['lowCells'] as List?) ?? []).map((e) => (e as num).toInt()).toList();
+    }
+    ir.clear();
+    final rows = await db.query('ir', orderBy: 't DESC', limit: 3000);
+    for (final r in rows.reversed) {
+      final c = (r['cells'] as String?) ?? '';
+      ir.add(IrEvent(DateTime.fromMillisecondsSinceEpoch(r['t'] as int), (r['r'] as num).toDouble(),
+          (r['r25'] as num?)?.toDouble() ?? (r['r'] as num).toDouble(), (r['temp'] as num?)?.toDouble() ?? 25,
+          c.isEmpty ? <double>[] : c.split(',').map(double.parse).toList()));
+    }
+    speedBins.clear();
+    for (final r in await db.query('speedbins')) {
+      speedBins[r['bin'] as int] = [(r['km'] as num).toDouble(), (r['wh'] as num).toDouble()];
+    }
+  }
+
+  Future<void> load() async {
+    whPerKm = cfg.defaultWhKm;
+    await _loadState();
+    await refresh();
+    if (charges.isNotEmpty) {
+      final c = charges.first;
+      final pts = await db.query('samples',
+          where: 't >= ? AND t <= ?', whereArgs: [c['start_t'], c['end_t']], orderBy: 't ASC', limit: 3000);
+      chgCurve.addAll(pts.map((p) => CurvePoint(DateTime.fromMillisecondsSinceEpoch(p['t'] as int),
+          (p['v'] as num).toDouble(), (p['i'] as num).toDouble(), (p['soc'] as int?) ?? 0)));
+    }
+    // A trip left open because the app was killed: close it from its GPS points.
+    final open = await db.query('trips', where: 'end_t IS NULL');
+    for (final t in open) {
+      final pts = await db.query('gps', where: 'trip = ?', whereArgs: [t['id']], orderBy: 't');
+      if (pts.length < 2) {
+        await db.db.delete('trips', where: 'id = ?', whereArgs: [t['id']]);
+        continue;
+      }
+      var km = 0.0, maxSpd = 0.0;
+      for (var i = 1; i < pts.length; i++) {
+        km += haversineM((pts[i - 1]['lat'] as num).toDouble(), (pts[i - 1]['lon'] as num).toDouble(),
+                (pts[i]['lat'] as num).toDouble(), (pts[i]['lon'] as num).toDouble()) /
+            1000;
+        maxSpd = math.max(maxSpd, ((pts[i]['spd'] as num?) ?? 0).toDouble());
+      }
+      final endT = pts.last['t'] as int;
+      final hours = math.max(1, endT - (t['start_t'] as int)) / 3600000;
+      await db.update(
+          'trips',
+          {
+            'end_t': endT,
+            'km': km,
+            'ah': 0,
+            'wh': 0,
+            'regen_wh': 0,
+            'soc_end': t['soc_start'],
+            'max_spd': maxSpd,
+            'avg_spd': km / hours,
+            'end_lat': pts.last['lat'],
+            'end_lon': pts.last['lon'],
+            'up': 0,
+          },
+          'id = ?',
+          [t['id']]);
+    }
+    if (open.isNotEmpty) await refresh();
+    if (persist) await event('app_start', 'v2');
+  }
+
+  Future<void> refresh() async {
+    trips = await db.query('trips', where: 'end_t IS NOT NULL', orderBy: 'start_t DESC', limit: 500);
+    charges = await db.query('charges', orderBy: 'start_t DESC', limit: 200);
+    daily = await db.query('daily', orderBy: 'day DESC', limit: 400);
+    capPts = await db.query('capacity', orderBy: 't ASC');
+    recentEvents = await db.query('events', orderBy: 't DESC', limit: 60);
+    _calcConsumption();
+    notifyListeners();
+  }
+
+  void _calcConsumption() {
+    loggedKm = 0;
+    final e = Ewma(200);
+    for (final t in trips.reversed) {
+      final km = (t['km'] as num).toDouble(), wh = (t['wh'] as num).toDouble();
+      loggedKm += km;
+      if (km >= 1 && wh > 0) e.add(wh / km, km);
+    }
+    if (loggedKm >= 10 && e.value != null) {
+      whPerKm = clampD(e.value!, 40, 400);
+      whKmMeasured = true;
+    } else {
+      whPerKm = cfg.defaultWhKm;
+      whKmMeasured = false;
+    }
+  }
+
+  void startTimers() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
+  }
+
+  // ======================= events =======================
+
+  Future<void> event(String type, [String detail = '']) async {
+    final f = gps.hasFix ? gps.last : null;
+    final row = <String, Object?>{
+      't': DateTime.now().millisecondsSinceEpoch,
+      'type': type,
+      'detail': detail,
+      'lat': f?.lat,
+      'lon': f?.lon,
+    };
+    recentEvents.insert(0, row);
+    if (recentEvents.length > 60) recentEvents.removeLast();
+    if (persist) await db.insert('events', row);
+  }
+
+  void onLinkEvent(String e) {
+    if (!persist) return;
+    if (e.startsWith('setting:') || e.startsWith('switch:')) {
+      event('bms_setting', e);
+    } else {
+      event(e);
+    }
+  }
+
+  // ======================= live data =======================
+
+  void onBms(BmsData x) {
+    final p = d;
+    d = x;
+    final t = x.t;
+    if (p == null || _lastT == null) {
+      _lastT = t;
+      _lastFlush ??= t;
+      _lastOdo = gps.odoKm;
+      notifyListeners();
+      return;
+    }
+    var dt = t.difference(_lastT!).inMilliseconds / 1000.0;
+    _lastT = t;
+    if (dt <= 0) return;
+    final gap = dt > 20;
+    if (gap) dt = 0;
+
+    final iAvg = (x.current + p.current) / 2, vAvg = (x.voltage + p.voltage) / 2;
+    final ah = iAvg * dt / 3600, wh = iAvg * vAvg * dt / 3600; // + into the pack, - out
+    if (ah < 0) {
+      totalOutAh -= ah;
+      totalOutWh -= wh;
+      _dOut -= wh;
+    } else {
+      totalInWh += wh;
+      _dIn += wh;
+      if (tripActive) {
+        totalRegenWh += wh;
+        _dRegen += wh;
+      }
+    }
+    if (!gap) _detectIr(p, x, dt);
+    _stateStep(dt, x.current, t);
+    _charging(x, dt, ah, wh);
+    _tripEnergy(p, x, dt, ah, wh);
+    _speedWindow(dt, wh);
+    _anchors(x, ah);
+    _alerts(x);
+    if (x.current.abs() < 5 && x.soc > 15 && x.soc < 92) _dMaxDelta = math.max(_dMaxDelta, x.deltaMv);
+    _lowCell(x, t);
+    _sample(x, t);
+    if (_lastFlush == null || t.difference(_lastFlush!).inSeconds >= 60) {
+      _lastFlush = t;
+      unawaited(_flush(t));
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastUi).inMilliseconds > 450) {
+      _lastUi = now;
+      notifyListeners();
+    }
+  }
+
+  DateTime _tickLast = DateTime.now();
+  DateTime? _lastWake;
+  void _tick() {
+    final now = DateTime.now();
+    if (_lastWake == null || now.difference(_lastWake!).inMinutes >= 5) {
+      _lastWake = now;
+      _wakeLock();
+    }
+    final dt = now.difference(_tickLast).inMilliseconds / 1000.0;
+    _tickLast = now;
+    if (!bms.streaming && dt > 0 && dt < 30) {
+      // GPS-only operation when the BMS is not available.
+      _stateStep(dt, null, now);
+      if (_lastFlush == null || now.difference(_lastFlush!).inSeconds >= 60) {
+        _lastFlush = now;
+        unawaited(_flush(now));
+      }
+      notifyListeners();
+    }
+    if (_lastNotif == null || now.difference(_lastNotif!).inSeconds >= 20) {
+      _lastNotif = now;
+      _updateNotification();
+    }
+  }
+
+  void onFix(Fix f) {
+    if (!tripActive) return;
+    final l = _lastTrackFix;
+    final dtS = l == null ? 999 : f.t.difference(l.t).inSeconds;
+    final dist = l == null ? 999.0 : haversineM(l.lat, l.lon, f.lat, f.lon);
+    final turn = l == null ? 0.0 : ((f.heading - l.heading + 540) % 360 - 180).abs();
+    final due = l == null || dtS >= 30 || (dtS >= 4 && dist >= 25) || (dist >= 10 && turn > 35);
+    if (!due || f.accuracy > 40) return;
+    _lastTrackFix = f;
+    liveTrack.add([f.lat, f.lon]);
+    if (liveTrack.length > 5000) liveTrack.removeAt(0);
+    if (persist) {
+      db.insert('gps', {
+        't': f.t.millisecondsSinceEpoch,
+        'lat': f.lat,
+        'lon': f.lon,
+        'spd': f.speedKmh,
+        'acc': f.accuracy,
+        'hdg': f.heading,
+        'trip': tripId,
+      });
+    }
+  }
+
+  // ---- car on/off and trips ----
+  void _stateStep(double dt, double? current, DateTime t) {
+    final spd = gps.speedKmh;
+    final moving = spd > 5;
+    final drawing = current != null && current < -cfg.ignitionAmps;
+    final chg = current != null && current > 1.0;
+    if (!ignition) {
+      if ((drawing || moving) && !chg) {
+        _ignOn += dt;
+        if (_ignOn >= 8) _setIgnition(true, t);
+      } else {
+        _ignOn = 0;
+      }
+    } else {
+      _dOn += dt;
+      final off = !moving && (current == null || current > -cfg.ignitionAmps * 0.6 || chg);
+      if (off) {
+        _ignOff += dt;
+        if (_ignOff >= 90 || chg) _setIgnition(false, t);
+      } else {
+        _ignOff = 0;
+      }
+    }
+    // trips
+    final drive = moving || (current != null && current < -25);
+    if (!tripActive) {
+      if (drive && !charging && !chg) {
+        _tripOn += dt;
+        if (_tripOn >= 5) startTrip();
+      } else {
+        _tripOn = 0;
+      }
+    } else {
+      _dDrive += dt;
+      if (spd > 3) tripMoveS += dt;
+      tripMaxSpd = math.max(tripMaxSpd, spd);
+      _dMaxSpd = math.max(_dMaxSpd, spd);
+      final stopped = spd < 2 && (current == null || current.abs() < 10);
+      if (stopped) {
+        _tripOff += dt;
+        if (_tripOff >= 180 || (!ignition && _tripOff >= 40) || chg) endTrip();
+      } else {
+        _tripOff = 0;
+      }
+    }
+  }
+
+  void _setIgnition(bool on, DateTime t) {
+    ignition = on;
+    _ignOn = 0;
+    _ignOff = 0;
+    if (on) {
+      ignitionSince = t;
+      event('ignition_on', d == null ? '' : 'SOC ${d!.soc}%');
+    } else {
+      final s = ignitionSince == null ? '' : 'on for ${dur(t.difference(ignitionSince!))}';
+      ignitionSince = null;
+      event('ignition_off', s);
+    }
+    _wakeLock();
+    notifyListeners();
+  }
+
+  Future<void> startTrip() async {
+    if (tripActive) return;
+    tripActive = true;
+    tripStart = d?.t ?? DateTime.now();
+    if (bms.state != LinkState.demo && d != null && DateTime.now().difference(d!.t).inSeconds > 30) {
+      tripStart = DateTime.now();
+    }
+    tripAh = tripWh = tripRegenAh = tripRegenWh = tripMaxA = tripMaxKw = tripMaxSpd = 0;
+    tripMoveS = 0;
+    tripMaxTemp = d?.battTemp ?? 0;
+    tripHarsh = 0;
+    tripSoc0 = d?.soc ?? 0;
+    _tripOdo0 = gps.odoKm;
+    _tripOn = _tripOff = 0;
+    final f = gps.last;
+    tripLat0 = f?.lat;
+    tripLon0 = f?.lon;
+    liveTrack.clear();
+    _lastTrackFix = null;
+    if (persist) {
+      tripId = await db.insert('trips', {
+        'start_t': tripStart!.millisecondsSinceEpoch,
+        'soc_start': tripSoc0,
+        'start_lat': tripLat0,
+        'start_lon': tripLon0,
+        'up': 0,
+      });
+    }
+    if (f != null) onFix(f);
+    event('trip_start', 'SOC $tripSoc0%');
+    _wakeLock();
+    notifyListeners();
+  }
+
+  double get tripKm => math.max(0, gps.odoKm - _tripOdo0);
+  double get tripNetWh => tripWh - tripRegenWh;
+  double? get tripWhKm => tripKm > 0.2 ? tripNetWh / tripKm : null;
+  double? get tripKmAh => (tripAh - tripRegenAh) > 0.05 && tripKm > 0.2 ? tripKm / (tripAh - tripRegenAh) : null;
+  Duration get tripDuration => tripStart == null ? Duration.zero : (d?.t ?? DateTime.now()).difference(tripStart!);
+
+  Future<void> endTrip() async {
+    if (!tripActive) return;
+    tripActive = false;
+    final end = bms.state == LinkState.demo ? (d?.t ?? DateTime.now()) : DateTime.now();
+    final km = tripKm;
+    final id = tripId;
+    tripId = null;
+    final f = gps.last;
+    if (km < 0.3 && tripAh < 0.5) {
+      if (id != null) {
+        await db.db.delete('trips', where: 'id = ?', whereArgs: [id]);
+        await db.db.delete('gps', where: 'trip = ? AND up = 0', whereArgs: [id]);
+      }
+    } else {
+      final secs = math.max(1, end.difference(tripStart!).inSeconds);
+      final avg = tripMoveS > 30 ? km / (tripMoveS / 3600) : km / (secs / 3600);
+      final whKm = km > 0.2 ? tripNetWh / km : 0.0;
+      final score = _score(whKm, km);
+      _dTrips++;
+      if (id != null) {
+        await db.update(
+            'trips',
+            {
+              'end_t': end.millisecondsSinceEpoch,
+              'km': km,
+              'ah': tripAh - tripRegenAh,
+              'wh': tripNetWh,
+              'regen_wh': tripRegenWh,
+              'soc_end': d?.soc ?? tripSoc0,
+              'max_a': tripMaxA,
+              'max_kw': tripMaxKw,
+              'max_spd': tripMaxSpd,
+              'avg_spd': avg,
+              'move_s': tripMoveS.round(),
+              'end_lat': f?.lat,
+              'end_lon': f?.lon,
+              'max_temp': tripMaxTemp,
+              'harsh': tripHarsh,
+              'score': score,
+              'up': 0,
+            },
+            'id = ?',
+            [id]);
+      }
+      event('trip_end', '${f1(km)} km, ${whKm > 0 ? '${f0(whKm)} Wh/km' : ''}');
+    }
+    await refresh();
+    _wakeLock();
+  }
+
+  int? _score(double whKm, double km) {
+    if (km < 2 || whKm <= 0) return null;
+    final hist = trips
+        .where((t) => (t['km'] as num).toDouble() >= 2 && (t['wh'] as num).toDouble() > 0)
+        .map((t) => (t['wh'] as num).toDouble() / (t['km'] as num).toDouble())
+        .toList();
+    if (hist.length < 3) return null;
+    final best = percentile(hist, 15);
+    return (100 * best / whKm).clamp(0, 100).round();
+  }
+
+  void _tripEnergy(BmsData p, BmsData x, double dt, double ah, double wh) {
+    if (!tripActive) return;
+    if (ah < 0) {
+      tripAh -= ah;
+      tripWh -= wh;
+    } else {
+      tripRegenAh += ah;
+      tripRegenWh += wh;
+    }
+    tripMaxA = math.max(tripMaxA, -x.current);
+    tripMaxKw = math.max(tripMaxKw, -x.powerKw);
+    final bt = x.battTemp;
+    if (bt != null) tripMaxTemp = math.max(tripMaxTemp, bt);
+    // hard acceleration: current rising by more than 80 A per second to above 120 A
+    if (dt > 0 && dt < 3 && (p.current - x.current) / dt > 80 && -x.current > 120) {
+      final now = x.t;
+      if (_lastHarsh == null || now.difference(_lastHarsh!).inSeconds > 8) {
+        _lastHarsh = now;
+        tripHarsh++;
+      }
+    }
+  }
+
+  void _speedWindow(double dt, double wh) {
+    if (!tripActive) {
+      _wKm0 = -1;
+      return;
+    }
+    if (_wKm0 < 0) {
+      _wKm0 = gps.odoKm;
+      _wWh = 0;
+      _wS = 0;
+    }
+    _wWh -= wh; // net energy out of the pack
+    _wS += dt;
+    if (_wS >= 20) {
+      final km = gps.odoKm - _wKm0;
+      if (km > 0.03 && _wWh > -50) {
+        final spd = km / (_wS / 3600);
+        final bin = math.min(4, spd ~/ 20);
+        final b = speedBins.putIfAbsent(bin, () => [0, 0]);
+        b[0] += km;
+        b[1] += _wWh;
+        if (persist) db.addSpeedBin(bin, km, _wWh);
+      }
+      _wKm0 = gps.odoKm;
+      _wWh = 0;
+      _wS = 0;
+    }
+  }
+
+  // ---- charging sessions ----
+  void _charging(BmsData x, double dt, double ah, double wh) {
+    if (!charging) {
+      if (x.current > 1.0 && gps.speedKmh < 3) {
+        _chgOn += dt;
+        _pendAh += math.max(0, ah);
+        _pendWh += math.max(0, wh);
+        if (_chgOn >= 20) _startCharge(x);
+      } else {
+        _chgOn = _pendAh = _pendWh = 0;
+      }
+      return;
+    }
+    if (ah > 0) {
+      chgAh += ah;
+      chgWh += wh;
+    }
+    _dCharge += dt;
+    chgMaxA = math.max(chgMaxA, x.current);
+    final bt = x.battTemp;
+    if (bt != null) chgMaxT = math.max(chgMaxT, bt);
+    if (x.current < 0.3) {
+      _chgOff += dt;
+      if (_chgOff >= 60) _endCharge(x);
+    } else {
+      _chgOff = 0;
+    }
+  }
+
+  void _startCharge(BmsData x) {
+    if (tripActive) endTrip();
+    charging = true;
+    chgStart = x.t.subtract(Duration(seconds: _chgOn.round()));
+    chgAh = _pendAh;
+    chgWh = _pendWh;
+    chgMaxA = x.current;
+    chgMaxT = x.battTemp ?? 0;
+    chgV0 = x.voltage;
+    chgSoc0 = x.soc;
+    chgFull = false;
+    _chgCapDone = false;
+    chgFromLow = lowAnchorAt != null && x.t.difference(lowAnchorAt!).inMinutes < 120;
+    chgCurve.clear();
+    _chgOn = _pendAh = _pendWh = 0;
+    event('charge_start', 'SOC ${x.soc}%');
+    _wakeLock();
+  }
+
+  Future<void> _endCharge(BmsData x) async {
+    charging = false;
+    _chgOff = 0;
+    final grid = chgWh / cfg.chargerEff;
+    if (persist) {
+      await db.insert('charges', {
+        'start_t': chgStart!.millisecondsSinceEpoch,
+        'end_t': x.t.millisecondsSinceEpoch,
+        'ah': chgAh,
+        'wh': chgWh,
+        'soc_start': chgSoc0,
+        'soc_end': x.soc,
+        'v_start': chgV0,
+        'v_end': x.voltage,
+        'max_a': chgMaxA,
+        'max_temp': chgMaxT,
+        'full': chgFull ? 1 : 0,
+        'grid_wh': grid,
+        'cost': grid / 1000 * cfg.kwhPrice,
+      });
+    }
+    event('charge_end', '${f1(chgAh)} Ah, SOC $chgSoc0% → ${x.soc}%');
+    if (chgFull) _raise(AlertItem('chgdone', 0, 'Charging complete', 'Battery is full (${x.soc}%). You can unplug.'));
+    await refresh();
+    _wakeLock();
+  }
+
+  double get effCapacity => capacityAh ?? cfg.ratedAh;
+
+  double get remainingAh {
+    final x = d;
+    if (x == null) return 0;
+    return x.remainingAh > 1 ? x.remainingAh : x.soc / 100 * effCapacity;
+  }
+
+  double get toFullAh => d == null ? 0 : math.max(0, effCapacity - remainingAh);
+  double get expectedTotalAh => chgAh + toFullAh;
+
+  /// Constant-current to ~95 %, then a taper that averages ~35 % of the charge current.
+  double? get etaMin {
+    final x = d;
+    if (x == null || x.current < 0.5) return null;
+    final cap = effCapacity;
+    final soc = x.soc.toDouble();
+    final iCc = math.max(x.current, chgMaxA * 0.9);
+    var minutes = 0.0;
+    if (soc < 95) minutes += (95 - soc) / 100 * cap / iCc * 60;
+    minutes += (100 - math.max(soc, 95)) / 100 * cap / math.max(1.0, iCc * 0.35) * 60;
+    return minutes;
+  }
+
+  // ---- capacity anchors (coulomb counting between full and nearly empty) ----
+  void _anchors(BmsData x, double ah) {
+    final full = x.soc >= 100 || (charging && x.maxCell >= 3.44 && x.current < 0.05 * cfg.ratedAh);
+    if (full) {
+      if (charging) {
+        chgFull = true;
+        if (chgFromLow && !_chgCapDone && chgAh > 0.5 * cfg.ratedAh) {
+          _addCapacity(chgAh * 0.995 / 0.93, 'Charge from ~7% to full');
+          _chgCapDone = true;
+        }
+      }
+      fullAnchor = true;
+      netAhSinceFull = 0;
+      _deepCapDone = false;
+      lastFullAt = x.t;
+      return;
+    }
+    if (fullAnchor) netAhSinceFull -= ah;
+    final light = x.current.abs() < 0.05 * cfg.ratedAh;
+    if (light && x.minCell <= 3.00 && x.minCell > 2.5) {
+      lowAnchorAt = x.t;
+      if (fullAnchor && !_deepCapDone && netAhSinceFull > 0.5 * cfg.ratedAh) {
+        _addCapacity(netAhSinceFull / 0.93, 'Discharge from full to ~7%');
+        _deepCapDone = true;
+        fullAnchor = false;
+      }
+    }
+  }
+
+  Future<void> _addCapacity(double ah, String method) async {
+    if (!persist) return;
+    await db.insert('capacity', {'t': DateTime.now().millisecondsSinceEpoch, 'ah': ah, 'efc': efc, 'method': method});
+    event('capacity', '${f1(ah)} Ah ($method)');
+    await refresh();
+  }
+
+  double? get capacityAh {
+    if (capPts.isEmpty) return null;
+    return median(capPts.reversed.take(3).map((r) => (r['ah'] as num).toDouble()));
+  }
+
+  double? get sohPct => capacityAh == null ? null : clampD(capacityAh! / cfg.ratedAh * 100, 0, 110);
+
+  // ---- internal resistance from load steps, normalised to 25 °C ----
+  void _detectIr(BmsData p, BmsData x, double dt) {
+    if (dt > (x.demo ? 10 : 2.5)) return;
+    final dI = x.current - p.current;
+    if (dI.abs() < 30 || x.soc < 10 || x.soc > 95) return;
+    final r = (x.voltage - p.voltage) / dI;
+    if (r <= 0.002 || r > 0.3) return;
+    final temp = clampD(x.battTemp ?? 25, 0, 45);
+    // LiFePO4 resistance rises roughly 1.5 % per °C below 25 °C.
+    final r25 = r / (1 + 0.015 * (25 - temp));
+    final cells = <double>[];
+    if (x.cells.length == p.cells.length) {
+      for (var k = 0; k < x.cells.length; k++) {
+        cells.add(clampD((x.cells[k] - p.cells[k]) / dI * 1000, 0, 20));
+      }
+    }
+    final e = IrEvent(x.t, r * 1000, r25 * 1000, temp, cells);
+    ir.add(e);
+    if (ir.length > 3000) ir.removeAt(0);
+    if (persist) {
+      db.insert('ir', {
+        't': x.t.millisecondsSinceEpoch,
+        'r': e.rMilli,
+        'r25': e.r25Milli,
+        'temp': temp,
+        'cells': cells.map((c) => c.toStringAsFixed(3)).join(','),
+      });
+    }
+  }
+
+  double? get packIrMilli => ir.isEmpty ? null : median(ir.reversed.take(30).map((e) => e.r25Milli));
+
+  List<double> get cellIrMilli {
+    final rec = ir.reversed.where((e) => e.cellsMilli.isNotEmpty).take(40).toList();
+    if (rec.isEmpty) return [];
+    final n = rec.first.cellsMilli.length;
+    final same = rec.where((e) => e.cellsMilli.length == n).toList();
+    return List<double>.generate(n, (k) => median(same.map((e) => e.cellsMilli[k])));
+  }
+
+  List<MapEntry<DateTime, double>> get irDaily {
+    final m = <String, List<double>>{};
+    for (final e in ir) {
+      (m[dayKey(e.t)] ??= []).add(e.r25Milli);
+    }
+    final out = m.entries.map((en) => MapEntry(dayFromKey(en.key), median(en.value))).toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return out;
+  }
+
+  void _lowCell(BmsData x, DateTime t) {
+    if (x.soc > 30 || x.current > -5) return;
+    if (_lastLowCell != null && t.difference(_lastLowCell!).inSeconds < 60) return;
+    _lastLowCell = t;
+    if (lowCellCount.length != x.cells.length) lowCellCount = List.filled(x.cells.length, 0);
+    lowCellCount[x.minIdx]++;
+  }
+
+  int? get weakestCell {
+    if (lowCellCount.isEmpty) return null;
+    final total = lowCellCount.reduce((a, b) => a + b);
+    if (total < 20) return null;
+    var best = 0;
+    for (var i = 1; i < lowCellCount.length; i++) {
+      if (lowCellCount[i] > lowCellCount[best]) best = i;
+    }
+    return lowCellCount[best] / total > 0.4 ? best : null;
+  }
+
+  double get weakestShare {
+    final w = weakestCell;
+    if (w == null) return 0;
+    return lowCellCount[w] / lowCellCount.reduce((a, b) => a + b);
+  }
+
+  // ---- range ----
+  double get usableAh => math.max(0, remainingAh - cfg.reservePct / 100 * effCapacity);
+  double get usableWh => usableAh * cfg.nominalPackV;
+  double get rangeKm => whPerKm > 0 ? usableWh / whPerKm : 0;
+  double get fullRangeKm => whPerKm > 0 ? effCapacity * (1 - cfg.reservePct / 100) * cfg.nominalPackV / whPerKm : 0;
+  double get kmPerAh => whPerKm > 0 ? cfg.nominalPackV / whPerKm : 0;
+
+  double? binWhKm(int bin) {
+    final b = speedBins[bin];
+    if (b == null || b[0] < 3) return null;
+    return clampD(b[1] / b[0], 30, 500);
+  }
+
+  double? rangeAtBin(int bin) {
+    final w = binWhKm(bin);
+    return w == null ? null : usableWh / w;
+  }
+
+  /// Minutes left at the current power draw.
+  double? get minutesLeftNow {
+    final x = d;
+    if (x == null || x.powerKw > -0.3) return null;
+    return usableWh / 1000 / (-x.powerKw) * 60;
+  }
+
+  String get rangeBasis => whKmMeasured
+      ? 'From your last ${f0(math.min(loggedKm, 1000))} km'
+      : 'Estimate. Learns your driving after 10 km';
+
+  // ---- life ----
+  double get efc => totalOutAh / effCapacity;
+
+  ({double cycles, String basis}) get cyclesLeft {
+    final used = math.max(efc, (d?.cycles ?? 0).toDouble());
+    if (capPts.length >= 3) {
+      final xs = capPts.map((r) => (r['efc'] as num).toDouble()).toList();
+      final ys = capPts.map((r) => (r['ah'] as num).toDouble() / cfg.ratedAh).toList();
+      if (xs.last - xs.first >= 20) {
+        final fit = linearFit(xs, ys);
+        if (fit != null && fit.b < 0) {
+          final soh = (sohPct ?? 100) / 100;
+          return (
+            cycles: math.max(0.0, (soh - 0.8) / -fit.b),
+            basis: 'Measured fade ${f2(-fit.b * 1e4)}% per 100 cycles'
+          );
+        }
+        return (cycles: math.max(0.0, cfg.ratedCycles - used), basis: 'No measurable fade yet, using cell rating');
+      }
+    }
+    return (cycles: math.max(0.0, cfg.ratedCycles - used), basis: 'Cell rating (${f0(cfg.ratedCycles)}) minus cycles used');
+  }
+
+  /// Average full cycles per day over the last 30 days of data.
+  double get cyclesPerDay {
+    final rows = daily.take(30).toList();
+    if (rows.isEmpty) return 0;
+    final wh = rows.fold<double>(0, (a, r) => a + (r['out_wh'] as num).toDouble());
+    return wh / 1000 / cfg.ratedKwh / rows.length;
+  }
+
+  // ---- summaries ----
+  Summary summarize(int days) {
+    final s = Summary(cfg);
+    final cut = dayKey(DateTime.now().subtract(Duration(days: days - 1)));
+    for (final r in daily) {
+      if (days > 0 && (r['day'] as String).compareTo(cut) < 0) continue;
+      s.km += (r['km'] as num).toDouble();
+      s.outWh += (r['out_wh'] as num).toDouble();
+      s.inWh += (r['in_wh'] as num).toDouble();
+      s.regenWh += (r['regen_wh'] as num).toDouble();
+      s.driveS += (r['drive_s'] as num).toDouble();
+      s.chargeS += (r['charge_s'] as num).toDouble();
+      s.trips += (r['trips'] as num).toInt();
+      s.days++;
+    }
+    // add what has not been flushed yet (it belongs to today)
+    s.km += math.max(0, gps.odoKm - _lastOdo);
+    s.outWh += _dOut;
+    s.inWh += _dIn;
+    return s;
+  }
+
+  double? get paybackMonths {
+    if (cfg.conversionCost <= 0) return null;
+    final s = summarize(30);
+    if (s.days < 3 || s.saved <= 0) return null;
+    final perMonth = s.saved / s.days * 30;
+    return cfg.conversionCost / perMonth;
+  }
+
+  // ---- tips ----
+  List<Tip> get tips {
+    final out = <Tip>[];
+    final x = d;
+    if (x != null && x.noTempSensor && !x.demo) {
+      out.add(Tip(2, 'No battery temperature sensor is reading. The BMS cannot protect the pack from heat or cold until it is fixed.'));
+    }
+    if (x != null && x.hasFault) out.add(Tip(2, 'BMS protection active: ${x.alarmNames.join(', ')}.'));
+    final cIr = cellIrMilli;
+    if (cIr.length > 3) {
+      final m = median(cIr);
+      for (var i = 0; i < cIr.length; i++) {
+        if (m > 0 && cIr[i] > m * 1.35) {
+          out.add(Tip(1, 'Cell ${i + 1} resistance is ${f0((cIr[i] / m - 1) * 100)}% above the others. Check its busbar bolts first.'));
+        }
+      }
+    }
+    final w = weakestCell;
+    if (w != null) {
+      out.add(Tip(1, 'Cell ${w + 1} is the lowest cell ${f0(weakestShare * 100)}% of the time when the battery is low. Watch it.'));
+    }
+    if (x != null && x.deltaMv > cfg.deltaAlertMv && x.current.abs() < 5 && x.soc > 15 && x.soc < 92) {
+      out.add(Tip(1, 'Cells differ by ${f0(x.deltaMv)} mV. Charge to full and leave the charger on 1–2 hours so the balancer can work.'));
+    }
+    if (capacityAh == null) {
+      out.add(Tip(0, 'To measure real capacity: drive down to about 10% once, then charge to full without stopping.'));
+    }
+    if (lastFullAt == null || DateTime.now().difference(lastFullAt!).inDays > 14) {
+      out.add(Tip(0, 'Charge to 100% at least every two weeks so the SOC reading stays accurate.'));
+    }
+    final hot = charges.take(10).where((c) => ((c['max_temp'] as num?)?.toDouble() ?? 0) > 45).length;
+    if (hot >= 2) out.add(Tip(1, 'Recent charging sessions got above 45 °C. Lower the charge current or improve airflow.'));
+    final hiI = charges.take(10).where((c) => ((c['max_a'] as num?)?.toDouble() ?? 0) > 0.5 * cfg.ratedAh).length;
+    if (hiI >= 2) out.add(Tip(1, 'Charging above 0.5C (${f0(0.5 * cfg.ratedAh)} A) shortens battery life. 0.3C is ideal.'));
+    if (out.isEmpty) out.add(Tip(0, 'Everything looks healthy. Keep charging regularly and avoid parking at 0%.'));
+    return out;
+  }
+
+  // ---- alerts ----
+  void _raise(AlertItem a, {Duration cool = const Duration(minutes: 30)}) {
+    active.removeWhere((e) => e.key == a.key);
+    active.add(a);
+    final last = _cooldown[a.key];
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < cool) return;
+    _cooldown[a.key] = now;
+    if (!persist) return;
+    Native.alert(a.key.hashCode & 0x7fffffff, a.title, a.body);
+    event('alert', '${a.title}: ${a.body}');
+  }
+
+  void _clear(String key) => active.removeWhere((e) => e.key == key);
+
+  void _alerts(BmsData x) {
+    if (x.current < 0 && x.soc <= 10) {
+      _raise(AlertItem('soc10', 2, 'Battery critically low', '${x.soc}% left, about ${f0(rangeKm)} km. Charge now.'),
+          cool: const Duration(minutes: 10));
+    } else if (x.current < 0 && x.soc <= cfg.lowSocAlert) {
+      _raise(AlertItem('soclow', 1, 'Battery low', '${x.soc}% left, about ${f0(rangeKm)} km.'));
+    } else if (x.soc > cfg.lowSocAlert + 3) {
+      _clear('soclow');
+      _clear('soc10');
+    }
+    final bt = x.battTemp;
+    if (bt != null && bt >= cfg.highTempAlert) {
+      _raise(AlertItem('hot', 2, 'Battery hot', '${f0(bt)} °C. Reduce load or stop charging.'), cool: const Duration(minutes: 10));
+    } else if (bt != null && bt < cfg.highTempAlert - 3) {
+      _clear('hot');
+    }
+    if (x.mosTemp >= 75) {
+      _raise(AlertItem('moshot', 1, 'BMS hot', 'MOSFET temperature ${f0(x.mosTemp)} °C.'));
+    } else if (x.mosTemp < 70) {
+      _clear('moshot');
+    }
+    if (x.deltaMv >= cfg.deltaAlertMv && x.current.abs() < 5 && x.soc > 15 && x.soc < 92) {
+      _raise(AlertItem('delta', 1, 'Cell imbalance', 'Cells differ by ${f0(x.deltaMv)} mV (cell ${x.minIdx + 1} lowest).'),
+          cool: const Duration(hours: 6));
+    } else if (x.deltaMv < cfg.deltaAlertMv * 0.7) {
+      _clear('delta');
+    }
+    final faults = x.alarms & ~(1 << 3);
+    if (faults != _lastAlarms) {
+      final newBits = faults & ~_lastAlarms;
+      _lastAlarms = faults;
+      final names = [
+        for (var b = 0; b < 32; b++)
+          if ((newBits >> b) & 1 == 1 && kJkAlarms[b].isNotEmpty && !kInfoAlarmBits.contains(b)) kJkAlarms[b]
+      ];
+      if (names.isNotEmpty) {
+        _raise(AlertItem('bms', 2, 'BMS protection', names.join(', ')), cool: const Duration(minutes: 5));
+      }
+      if (!x.hasFault) _clear('bms');
+    }
+    if (x.noTempSensor && !x.demo) {
+      _raise(AlertItem('notemp', 1, 'Temperature sensor', 'No battery temperature sensor is reading.'),
+          cool: const Duration(hours: 24));
+    } else {
+      _clear('notemp');
+    }
+  }
+
+  // ---- sampling, flushing, notification ----
+  void _sample(BmsData x, DateTime t) {
+    final busy = tripActive || charging || ignition;
+    final every = busy ? 10 : 300;
+    if (_lastSample != null && t.difference(_lastSample!).inSeconds < every) return;
+    _lastSample = t;
+    final f = gps.hasFix ? gps.last : null;
+    if (charging) chgCurve.add(CurvePoint(t, x.voltage, x.current, x.soc));
+    if (!persist) return;
+    db.insert('samples', {
+      't': t.millisecondsSinceEpoch,
+      'v': x.voltage,
+      'i': x.current,
+      'soc': x.soc,
+      'cmin': x.minCell,
+      'cmax': x.maxCell,
+      'temp': x.battTemp,
+      'mos': x.mosTemp,
+      'spd': gps.speedKmh,
+      'lat': f?.lat,
+      'lon': f?.lon,
+    });
+  }
+
+  Future<void> _flush(DateTime t) async {
+    final km = math.max(0.0, gps.odoKm - _lastOdo);
+    _lastOdo = gps.odoKm;
+    if (persist) odoKm += km;
+    final vals = (_dOut, _dIn, _dRegen, _dDrive, _dCharge, _dOn, _dMaxSpd, _dMaxDelta, _dTrips);
+    _dOut = _dIn = _dRegen = _dDrive = _dCharge = _dOn = _dMaxSpd = _dMaxDelta = 0;
+    _dTrips = 0;
+    if (!persist) return;
+    await db.addDaily(t,
+        km: km,
+        outWh: vals.$1,
+        inWh: vals.$2,
+        regenWh: vals.$3,
+        driveS: vals.$4.round(),
+        chargeS: vals.$5.round(),
+        onS: vals.$6.round(),
+        maxSpd: vals.$7,
+        maxDelta: vals.$8,
+        trips: vals.$9);
+    await db.set(
+        'engine',
+        jsonEncode({
+          'outAh': totalOutAh,
+          'outWh': totalOutWh,
+          'inWh': totalInWh,
+          'regenWh': totalRegenWh,
+          'odo': odoKm,
+          'netAhSinceFull': netAhSinceFull,
+          'fullAnchor': fullAnchor,
+          'deepCapDone': _deepCapDone,
+          'lastFullAt': lastFullAt?.millisecondsSinceEpoch ?? 0,
+          'lowCells': lowCellCount,
+        }));
+    daily = await db.query('daily', orderBy: 'day DESC', limit: 400);
+  }
+
+  void _updateNotification() {
+    final x = d;
+    String text;
+    switch (mode) {
+      case VehicleMode.charging:
+        final eta = etaMin;
+        text = 'Charging · ${x?.soc ?? 0}%${eta == null ? '' : ' · ${dur(Duration(minutes: eta.round()))} to full'}';
+        break;
+      case VehicleMode.driving:
+        final w = tripWhKm;
+        text = 'Driving · ${f1(tripKm)} km${w == null ? '' : ' · ${f0(w)} Wh/km'} · ${x?.soc ?? '--'}%';
+        break;
+      default:
+        text = x == null
+            ? (bms.state == LinkState.connected ? 'Connected to BMS' : 'Waiting for BMS · ${gps.status}')
+            : '${x.soc}% · about ${f0(rangeKm)} km range · $modeLabel';
+    }
+    if (text == _lastNotifText) return;
+    _lastNotifText = text;
+    if (persist) Native.updateService('EcoSafar · ${cfg.displayName}', text);
+  }
+
+  void _wakeLock() {
+    final on = bms.state == LinkState.connected && (tripActive || charging || ignition);
+    if (persist) Native.setWakeLock(on || tripActive);
+  }
+
+  /// Snapshot sent with every upload (one row per vehicle in the fleet sheet).
+  static num? _r(double? v, [int dp = 1]) => (v == null || !v.isFinite) ? null : double.parse(v.toStringAsFixed(dp));
+
+  Map<String, Object?> statusJson() {
+    final x = d;
+    final f = gps.last;
+    final today = summarize(1);
+    return {
+      't': DateTime.now().millisecondsSinceEpoch,
+      'mode': modeLabel,
+      'bms': bms.streaming ? 'live' : (bms.state == LinkState.connected ? 'connected' : 'offline'),
+      'soc': x?.soc,
+      'range_km': x == null ? null : _r(rangeKm),
+      'voltage': _r(x?.voltage, 2),
+      'current': _r(x?.current, 1),
+      'cell_min': _r(x?.minCell, 3),
+      'cell_max': _r(x?.maxCell, 3),
+      'delta_mv': x == null ? null : _r(x.deltaMv, 0),
+      'batt_temp': _r(x?.battTemp),
+      'mos_temp': _r(x?.mosTemp),
+      'alarms': x == null ? '' : x.alarmNames.join('; '),
+      'cycles': x?.cycles,
+      'soh': _r(sohPct),
+      'capacity_ah': _r(capacityAh),
+      'ir_mohm': _r(packIrMilli),
+      'odo_km': _r(odoKm),
+      'today_km': _r(today.km),
+      'wh_km': _r(whPerKm, 0),
+      'km_ah': _r(kmPerAh, 2),
+      'energy_kwh': _r(totalOutWh / 1000),
+      'lat': f?.lat,
+      'lon': f?.lon,
+      'gps_t': f?.t.millisecondsSinceEpoch,
+      'ignition': ignition,
+    };
+  }
+
+  /// Clears live trip/charge state (used when demo mode starts or stops).
+  Future<void> resetLive() async {
+    tripActive = false;
+    tripId = null;
+    charging = false;
+    ignition = false;
+    d = null;
+    _lastT = null;
+    liveTrack.clear();
+    chgCurve.clear();
+    active.clear();
+    _dOut = _dIn = _dRegen = _dDrive = _dCharge = _dOn = _dMaxSpd = _dMaxDelta = 0;
+    _lastOdo = gps.odoKm;
+    _lastAlarms = 0;
+    await _loadState();
+    await refresh();
+  }
+
+  Future<void> wipe() async {
+    await db.wipe();
+    ir.clear();
+    chgCurve.clear();
+    speedBins.clear();
+    lowCellCount = [];
+    totalOutAh = totalOutWh = totalInWh = totalRegenWh = netAhSinceFull = odoKm = 0;
+    fullAnchor = false;
+    lastFullAt = null;
+    await refresh();
+  }
+}

@@ -17,21 +17,24 @@ jobs:
         with:
           flutter-version: '3.27.4'
           channel: stable
+          cache: true
       - name: Generate Android project
-        run: flutter create . --platforms android --org pk.ecosafar --project-name ecosafar_drive
-      - run: rm -rf test
-      - name: Add permissions and app name
-        run: python3 tool/patch_android.py
+        run: |
+          flutter create . --platforms android --org pk.ecosafar --project-name ecosafar_drive
+          rm -f test/widget_test.dart
       - run: flutter pub get
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: EcoSafar-Drive-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Unit tests
+        run: flutter test
+      - name: Patch Android project
+        run: python3 tool/patch_android.py
+      - name: Build APK
+        run: flutter build apk --release || (sleep 60 && flutter build apk --release)
       - name: Publish APK as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk EcoSafar-Drive.apk
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest EcoSafar-Drive.apk -t "EcoSafar Drive - latest" -n "Install EcoSafar-Drive.apk on your Android phone."
+          gh release create latest EcoSafar-Drive.apk -t "EcoSafar Drive - latest" -n "Install EcoSafar-Drive.apk on your Android phone. Built from ${{ github.sha }}."
