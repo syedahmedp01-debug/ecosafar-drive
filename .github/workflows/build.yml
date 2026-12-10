@@ -46,17 +46,38 @@ jobs:
       - name: Build APK
         env:
           ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
-        run: flutter build apk --release || (sleep 60 && flutter build apk --release)
+          CLOUD_URL: ${{ secrets.ECOSAFAR_CLOUD_URL }}
+          CLOUD_KEY: ${{ secrets.ECOSAFAR_CLOUD_KEY }}
+        run: |
+          ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
+          flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
+      - name: Build EcoSafar Admin
+        env:
+          ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
+          CLOUD_URL: ${{ secrets.ECOSAFAR_CLOUD_URL }}
+        run: |
+          bash tool/sync_admin.sh
+          cd admin
+          flutter create . --platforms android --org pk.ecosafar --project-name ecosafar_admin
+          rm -f test/widget_test.dart
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          python3 ../tool/patch_admin.py
+          ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL"
+          flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
+          cp build/app/outputs/flutter-apk/app-release.apk ../build/app/outputs/flutter-apk/admin-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/admin-release.apk
           retention-days: 7
 
   emulator:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -123,6 +144,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp apk/app-release.apk EcoSafar-Drive.apk
+          cp apk/admin-release.apk EcoSafar-Admin.apk
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create latest EcoSafar-Drive.apk -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive - latest" \
-            -n "Tested before publishing: Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, background, auto-reconnect). Built from ${GITHUB_SHA}."
+          gh release create latest EcoSafar-Drive.apk EcoSafar-Admin.apk -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive + Admin - latest" \
+            -n "Tested before publishing: Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, settings write, background, auto-reconnect, both module types), uploads to a test cloud server and the Admin app reading them. Built from ${GITHUB_SHA}."

@@ -1,0 +1,37 @@
+name: ecosafar_admin
+description: EcoSafar Admin - the owner's view of every EcoSafar car.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  url_launcher: ^6.3.0
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  fl_chart: ^0.69.0
+
+flutter:
+  uses-material-design: true
+  # assets/ and the shared lib/core + lib/ui/widgets files are copied from the
+  # EcoSafar Drive app by tool/sync_admin.sh before every build
+  assets:
+    - assets/brand/
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/Barlow-Regular.ttf
+        - asset: assets/fonts/Barlow-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Barlow-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Barlow-Bold.ttf
+          weight: 700
+    - family: DMSerif
+      fonts:
+        - asset: assets/fonts/DMSerifDisplay-Regular.ttf

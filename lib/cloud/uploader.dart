@@ -11,7 +11,7 @@ import '../data/config.dart';
 import '../data/db.dart';
 import '../logic/engine.dart';
 
-const kAppVersion = '2.1.0';
+const kAppVersion = '2.2.0';
 
 class _Batch {
   final Map<String, Object?> payload;
@@ -97,6 +97,14 @@ class Uploader extends ChangeNotifier {
       return status;
     }
     if (!force && _nextAllowed != null && DateTime.now().isBefore(_nextAllowed!)) return null;
+    // Parked with nothing new: a status update every 15 minutes is enough (saves the
+    // customer's mobile data and the server). Driving or charging: every run (3 min).
+    final active = engine.tripActive || engine.charging || engine.ignition;
+    if (!force && !active) await countPending();
+    if (!force && !active && pending == 0 && lastOk != null &&
+        DateTime.now().difference(lastOk!).inMinutes < 15) {
+      return null;
+    }
     busy = true;
     lastTry = DateTime.now();
     status = 'Syncing…';
@@ -254,7 +262,7 @@ class Uploader extends ChangeNotifier {
 
   /// Checks the web-app link and key, and creates the Drive folder and sheet.
   Future<String> test() async {
-    if (!cfg.cloudUrl.startsWith('https://')) return 'Enter the web app link (https://script.google.com/…/exec)';
+    if (!cfg.cloudUrl.startsWith('http')) return 'Enter the web app link (https://script.google.com/…/exec)';
     if (cfg.cloudKey.isEmpty) return 'Enter the secret key';
     final err = await _send(jsonEncode({'key': cfg.cloudKey, 'ping': true, 'device': _device()}));
     return err ?? 'Connected. Data will appear in Google Drive › EcoSafar Fleet.';

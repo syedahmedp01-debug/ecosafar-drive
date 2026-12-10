@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../api.dart';
+import '../core/format.dart';
+import '../core/theme.dart';
+import '../ui/widgets/kit.dart';
+
+Color carColor(Car c) {
+  if (c.alarms.isNotEmpty) return C.danger;
+  if (!c.online) return C.faint;
+  if (c.charging) return C.green;
+  if (c.driving) return C.blue;
+  if (c.lowBattery) return C.warn;
+  return C.teal;
+}
+
+String carState(Car c) {
+  if (!c.online) return c.seen == null ? 'Never seen' : 'Offline · ${ago(c.seen)}';
+  if (c.charging) return 'Charging';
+  if (c.driving) return 'Driving';
+  if (c.mode == 'Car on') return 'Car on';
+  return 'Parked';
+}
+
+IconData carIcon(Car c) {
+  if (c.charging) return Icons.ev_station;
+  if (c.driving) return Icons.directions_car;
+  if (!c.online) return Icons.cloud_off_outlined;
+  return Icons.local_parking;
+}
+
+/// One car in the fleet list.
+class CarCard extends StatelessWidget {
+  final Car car;
+  final VoidCallback onTap;
+  const CarCard(this.car, {super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = car;
+    final col = carColor(c);
+    final soc = c.soc;
+    return MergeSemantics(
+      child: Box(
+        onTap: onTap,
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          GaugeRing(
+            value: (soc ?? 0) / 100,
+            size: 62,
+            color: soc != null && soc <= 20 ? C.danger : null,
+            child: Text(soc == null ? '—' : f0(soc), style: numStyle(18, weight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: Text(c.id, style: tTitle, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 8),
+                Pill(carState(c), color: col, icon: carIcon(c)),
+              ]),
+              const SizedBox(height: 3),
+              Text([c.customer, c.model].where((s) => s.isNotEmpty).join(' · '), style: tSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  if (c.rangeKm != null) 'Range ${f0(c.rangeKm!)} km',
+                  if (c.todayKm != null) 'Today ${f1(c.todayKm!)} km',
+                  if (c.online && c.seen != null) 'Updated ${ago(c.seen)}',
+                ].join('  ·  '),
+                style: tSmall.copyWith(color: C.text),
+              ),
+              if (c.alarms.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('⚠ ${c.alarms}', style: tSmall.copyWith(color: C.danger, fontWeight: FontWeight.w600)),
+              ],
+            ]),
+          ),
+          const Icon(Icons.chevron_right, color: C.faint),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Call and WhatsApp buttons for a customer.
+class ContactButtons extends StatelessWidget {
+  final String phone;
+  const ContactButtons(this.phone, {super.key});
+
+  static String intl(String p) {
+    var d = p.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (d.startsWith('+')) return d.substring(1);
+    if (d.startsWith('00')) return d.substring(2);
+    if (d.startsWith('0')) return '92${d.substring(1)}'; // Pakistan
+    return d;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (phone.trim().isEmpty) return const SizedBox();
+    return Row(children: [
+      Expanded(
+        child: OutlinedButton.icon(
+          onPressed: () => launchUrl(Uri.parse('tel:${phone.replaceAll(' ', '')}')),
+          icon: const Icon(Icons.call_outlined, size: 18),
+          label: const Text('Call customer'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: OutlinedButton.icon(
+          onPressed: () => launchUrl(Uri.parse('https://wa.me/${intl(phone)}'), mode: LaunchMode.externalApplication),
+          icon: const Icon(Icons.chat_outlined, size: 18),
+          label: const Text('WhatsApp'),
+        ),
+      ),
+    ]);
+  }
+}
+
+String eventTitle(String type) => switch (type) {
+      'alert' => 'Alert',
+      'trip_start' => 'Trip started',
+      'trip_end' => 'Trip ended',
+      'charge_start' => 'Charging started',
+      'charge_end' => 'Charging ended',
+      'ignition_on' => 'Car switched on',
+      'ignition_off' => 'Car switched off',
+      'bms_connected' => 'BMS connected',
+      'bms_disconnected' => 'BMS disconnected',
+      'bms_setting' => 'BMS setting changed',
+      'app_start' => 'App started',
+      'app_crash' => 'App crashed',
+      'app_error' => 'App error',
+      _ => type.replaceAll('_', ' '),
+    };
+
+IconData eventIcon(String type) => switch (type) {
+      'alert' => Icons.warning_amber_rounded,
+      'trip_start' || 'trip_end' => Icons.route,
+      'charge_start' || 'charge_end' => Icons.ev_station,
+      'ignition_on' || 'ignition_off' => Icons.power_settings_new,
+      'bms_connected' || 'bms_disconnected' => Icons.bluetooth,
+      'bms_setting' => Icons.tune,
+      'app_crash' || 'app_error' => Icons.bug_report_outlined,
+      _ => Icons.info_outline,
+    };
+
+Color eventColor(String type) => switch (type) {
+      'alert' || 'app_crash' => C.danger,
+      'app_error' || 'bms_disconnected' || 'bms_setting' => C.warn,
+      'charge_start' || 'charge_end' => C.green,
+      'trip_start' || 'trip_end' => C.blue,
+      _ => C.muted,
+    };
+
+/// One event row (alerts list, vehicle history).
+class EventTile extends StatelessWidget {
+  final Map<String, dynamic> e;
+  final bool showVehicle;
+  final VoidCallback? onTap;
+  const EventTile(this.e, {super.key, this.showVehicle = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final type = '${e['type'] ?? ''}';
+    final t = n(e['t']);
+    final when = t == null ? '' : dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(t.toInt()));
+    final lat = n(e['lat']), lon = n(e['lon']);
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(eventIcon(type), color: eventColor(type), size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(showVehicle ? '${e['vehicle']} · ${eventTitle(type)}' : eventTitle(type), style: tBody),
+                if ('${e['detail'] ?? ''}'.isNotEmpty) Text('${e['detail']}', style: tSmall),
+                Text(when, style: tSmall.copyWith(color: C.faint)),
+              ]),
+            ),
+            if (lat != null && lon != null)
+              IconButton(
+                tooltip: 'Open in Google Maps',
+                icon: const Icon(Icons.place_outlined, color: C.muted, size: 20),
+                onPressed: () => launchUrl(Uri.parse('https://maps.google.com/?q=$lat,$lon'), mode: LaunchMode.externalApplication),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

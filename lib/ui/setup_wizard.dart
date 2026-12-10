@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../bms/bms_service.dart';
 import '../core/theme.dart';
+import '../data/config.dart';
 import '../platform/native.dart';
 import '../platform/perms.dart';
 import 'widgets/common.dart';
@@ -22,6 +23,7 @@ class _SetupWizardState extends State<SetupWizard> {
   String? err;
   bool busy = false;
   String? cloudMsg;
+  bool customServer = !kHasBuiltInCloud;
   PermState? perms;
 
   final pwd1 = TextEditingController(), pwd2 = TextEditingController();
@@ -216,8 +218,15 @@ class _SetupWizardState extends State<SetupWizard> {
           const Text('Trips, GPS and battery data are uploaded to the EcoSafar Google Drive whenever the phone has internet.',
               style: tBody),
           const SizedBox(height: 14),
-          TextIn(url, 'Web app link', hint: 'https://script.google.com/macros/s/…/exec'),
-          TextIn(key, 'Secret key', obscure: true),
+          if (!customServer) ...[
+            const Hint('This app is already linked to the EcoSafar cloud. Nothing to enter.',
+                color: C.green, icon: Icons.check_circle_outline),
+            const SizedBox(height: 8),
+          ],
+          if (customServer) ...[
+            TextIn(url, 'Web app link', hint: 'https://script.google.com/macros/s/…/exec'),
+            TextIn(key, 'Secret key', obscure: true),
+          ],
           Row(children: [
             OutlinedButton.icon(
               onPressed: busy
@@ -239,7 +248,10 @@ class _SetupWizardState extends State<SetupWizard> {
           ]),
           if (cloudMsg != null)
             Hint(cloudMsg!, color: cloudMsg!.startsWith('Connected') ? C.green : C.warn),
-          const Hint('You can skip this and add it later in More › Admin › Cloud upload.'),
+          if (!customServer)
+            TextButton(onPressed: () => setState(() => customServer = true), child: const Text('Use a different server'))
+          else
+            const Hint('You can skip this and add it later in More › Admin › Cloud upload.'),
         ]);
       case 4:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

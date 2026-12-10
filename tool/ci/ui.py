@@ -244,6 +244,109 @@ def wait_live(timeout, what, after=0):
     return wait_log(r'BMS: live frames=', timeout, after, what)
 
 
+class Drive:
+    """Moves the emulator's GPS along a road-like line (~40 km/h), like a car driving in Islamabad."""
+
+    def __init__(self):
+        import threading
+        self.stop = threading.Event()
+        self.t = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        import math
+        lat, lon, k = 33.6844, 73.0479, 0
+        while not self.stop.is_set():
+            heading = math.radians(40 + 35 * math.sin(k / 40))
+            lat += 0.00020 * math.cos(heading)  # about 22 m per 2 s
+            lon += 0.00024 * math.sin(heading)
+            k += 1
+            adb('emu', 'geo', 'fix', f'{lon:.6f}', f'{lat:.6f}', '540', '8', '22', timeout=10)  # 22 knots = 40 km/h
+            self.stop.wait(2)
+
+
+def server_state():
+    import json
+    import urllib.request
+    try:
+        return json.loads(urllib.request.urlopen('http://127.0.0.1:8787/state', timeout=10).read())
+    except Exception as e:  # noqa
+        return {'error': str(e)}
+
+
+ADMIN = 'pk.ecosafar.ecosafar_admin'
+ANAV = ['Fleet', 'Map', 'Alerts', 'Settings']
+
+
+def admin_nav(name):
+    n = find(name, timeout=6, bottom=True)
+    if n is not None and center(n)[1] > H * 0.85:
+        tap_xy(*center(n), f'admin nav {name}')
+    else:
+        i = ANAV.index(name)
+        tap_xy(int(W * (2 * i + 1) / 8), H - 150, f'admin nav {name} (by position)')
+
+
+def admin_app():
+    """The owner's app: connect to the (test) cloud, create the owner password, see the car."""
+    print('== EcoSafar Admin ==')
+    adb('shell', 'am', 'start', '-n', f'{ADMIN}/.MainActivity')
+    time.sleep(5)
+    if adb('shell', 'pidof', ADMIN).strip() == '':
+        fail('admin: app not running after launch')
+        return
+    shot('40_admin_start')
+    if not has('Server link', timeout=8):
+        tap('Change server', timeout=15)
+    type_field(0, 'http://10.0.2.2:8787/exec')
+    hide_keyboard()
+    tap('Continue')
+    if not has('Create the owner password', timeout=25):
+        fail('admin: did not reach "Create the owner password": ' + screen_text()[:300])
+        return
+    shot('41_admin_password')
+    type_field(0, 'Owner-Pass-1', verify=False)
+    type_field(1, 'Owner-Pass-1', verify=False)
+    hide_keyboard()
+    tap('Create and open')
+    if not wait_log(r'ADMIN: fleet [1-9]\d* cars', 40, what='admin fleet'):
+        fail('admin: fleet list did not load: ' + ' | '.join(l[-100:] for l in log_lines('ADMIN:')[-3:]))
+        return
+    time.sleep(2)
+    shot('42_admin_fleet')
+    if not tap('ES-01', timeout=15):
+        return
+    if not wait_log(r'ADMIN: vehicle ES-01', 40, what='admin vehicle page'):
+        fail('admin: vehicle page did not load')
+    time.sleep(4)
+    shot('43_admin_vehicle')
+    swipe_up()
+    shot('44_admin_vehicle2')
+    swipe_up()
+    shot('45_admin_vehicle3')
+    adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.9)), '300')
+    adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.9)), '300')
+    time.sleep(1)
+    before = len(log_lines(r'ADMIN: route'))
+    if tap("Today's route", timeout=10, required=False):
+        if not wait_log(r'ADMIN: route [1-9]', 40, after=before, what='admin route with GPS points'):
+            fail('admin: today\'s route has no GPS points')
+        time.sleep(4)
+        shot('46_admin_route')
+        back()
+    back()
+    admin_nav('Map')
+    time.sleep(5)
+    shot('47_admin_map')
+    admin_nav('Alerts')
+    time.sleep(2)
+    shot('48_admin_alerts')
+    admin_nav('Settings')
+    time.sleep(1.5)
+    shot('49_admin_settings')
+    if adb('shell', 'pidof', ADMIN).strip() == '':
+        fail('admin: app crashed')
+
+
 def wizard():
     next_step('Admin password', button='Start setup')
     shot('03_password')
@@ -266,10 +369,21 @@ def wizard():
     type_field(3, '03001234567')
     next_step('Cloud upload')
     check('vehicle')
+    if BLE:  # send this car's data to the test copy of the EcoSafar cloud
+        tap('Use a different server', timeout=4, required=False)
+        type_field(0, 'http://10.0.2.2:8787/exec')
+        type_field(1, 'test-key-123', verify=False)
+        hide_keyboard()
+        tap('Test connection')
+        if not has('Connected', timeout=25):
+            fail('cloud: "Test connection" to the test server failed: ' + screen_text()[:300])
     shot('05_cloud')
     next_step('Customer consent')
     shot('06_consent')
-    tap('I agree')  # this button moves on by itself
+    if BLE:
+        tap('I agree')  # this button moves on by itself
+    else:
+        tap("Don't share")  # demo run: nothing to upload
     check('consent')
     if not has('Permissions', timeout=10):
         fail('wizard did not reach "Permissions"')
@@ -388,6 +502,9 @@ def main():
     shot('09_home')
 
     if BLE:
+        drive = Drive()
+        drive.t.start()
+        print('  simulated driving started (GPS moves every 2 s)')
         time.sleep(3)
         shot('10_home_live')
         swipe_up()
@@ -514,6 +631,17 @@ def main():
         time.sleep(2)
         shot('36_old_module_live')
         check('older module')
+        # Cloud: the car's data must have reached the (test) EcoSafar server.
+        drive.stop.set()
+        st = server_state()
+        print('  test cloud server:', st)
+        if 'ES-01' not in st.get('vehicles', []):
+            fail('cloud: the car never appeared on the server')
+        if not any(f.endswith('.csv') and '/gps_' in f for f in st.get('files', [])):
+            fail('cloud: no GPS file was uploaded')
+        if st.get('posts', 0) < 3:
+            fail(f'cloud: only {st.get("posts", 0)} uploads')
+        admin_app()
     else:
         nav('More')
         shot('10_more')

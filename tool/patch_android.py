@@ -68,6 +68,8 @@ if 'BLUETOOTH_CONNECT' not in s:
     s = s.replace('<application', block + '    <application', 1)
 s = re.sub(r'android:label="[^"]*"', 'android:label="EcoSafar Drive"', s, count=1)
 s = s.replace('android:name="${applicationName}"', 'android:name=".App"', 1)
+if 'networkSecurityConfig' not in s:
+    s = s.replace('<application', '<application android:networkSecurityConfig="@xml/network_security_config"', 1)
 components = '''        <service
             android:name=".LoggerService"
             android:exported="false"

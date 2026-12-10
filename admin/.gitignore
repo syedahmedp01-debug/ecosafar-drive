@@ -1,0 +1,7 @@
+/build/
+.dart_tool/
+/android/
+# copied from the main app by tool/sync_admin.sh
+/assets/
+/lib/core/
+/lib/ui/

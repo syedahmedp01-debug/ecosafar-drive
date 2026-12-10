@@ -7,6 +7,12 @@ import 'package:flutter/foundation.dart';
 import '../bms/jk_protocol.dart';
 import 'db.dart';
 
+/// EcoSafar cloud server, built into the app (from private GitHub secrets).
+/// Empty in builds without them: then the link is entered in More › Admin › Cloud upload.
+const String kBuiltInCloudUrl = String.fromEnvironment('ECOSAFAR_CLOUD_URL');
+const String kBuiltInCloudKey = String.fromEnvironment('ECOSAFAR_CLOUD_KEY');
+bool get kHasBuiltInCloud => kBuiltInCloudUrl.isNotEmpty && kBuiltInCloudKey.isNotEmpty;
+
 /// All app settings. Saved as one JSON blob in the kv table.
 class AppConfig extends ChangeNotifier {
   final Db db;
@@ -34,8 +40,8 @@ class AppConfig extends ChangeNotifier {
 
   // cloud upload (Google Apps Script web app)
   bool cloudEnabled = true;
-  String cloudUrl = '';
-  String cloudKey = '';
+  String cloudUrl = kBuiltInCloudUrl;
+  String cloudKey = kBuiltInCloudKey;
 
   // costs
   double kwhPrice = 60;
@@ -65,7 +71,8 @@ class AppConfig extends ChangeNotifier {
   double get nominalPackV => cellsSeries * nominalCellV;
   double get ratedKwh => ratedAh * nominalPackV / 1000;
   bool get hasPassword => pwdHash.isNotEmpty;
-  bool get cloudReady => cloudEnabled && consent && cloudUrl.startsWith('https://') && cloudKey.isNotEmpty;
+  bool get cloudReady => cloudEnabled && consent && cloudUrl.startsWith('http') && cloudKey.isNotEmpty;
+  bool get usingBuiltInCloud => kHasBuiltInCloud && cloudUrl == kBuiltInCloudUrl;
   String get displayName => vehicleId.isEmpty ? 'My EV' : vehicleId;
 
   Future<void> load() async {
@@ -91,8 +98,9 @@ class AppConfig extends ChangeNotifier {
     nominalCellV = d('nominalCellV', nominalCellV);
     supportPhone = st('supportPhone', supportPhone);
     cloudEnabled = b('cloudEnabled', cloudEnabled);
-    cloudUrl = st('cloudUrl', cloudUrl);
-    cloudKey = st('cloudKey', cloudKey);
+    // a saved empty link means "not set": the built-in server is used
+    cloudUrl = st('cloudUrl', '').isEmpty ? kBuiltInCloudUrl : st('cloudUrl', cloudUrl);
+    cloudKey = st('cloudKey', '').isEmpty ? kBuiltInCloudKey : st('cloudKey', cloudKey);
     kwhPrice = d('kwhPrice', kwhPrice);
     petrolPrice = d('petrolPrice', petrolPrice);
     petrolKmL = d('petrolKmL', petrolKmL);
