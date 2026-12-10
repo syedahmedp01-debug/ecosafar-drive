@@ -84,6 +84,10 @@ class Pack:
         name = b'EcoSafar-ES01'
         self.dev_info[46:62] = name + bytes(16 - len(name))
         crc_fix(self.dev_info)
+        if self.settings is not None:  # the captured settings are for 16 cells: make them a 24S 305 Ah pack
+            struct.pack_into('<I', self.settings, 114, self.CELLS)
+            struct.pack_into('<I', self.settings, 130, 305000)
+            crc_fix(self.settings)
 
     def cell_frame(self):
         """Builds the next 0x02 frame: 24 cells about 3.30 V, current swinging."""

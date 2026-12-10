@@ -34,6 +34,7 @@ class BmsService extends ChangeNotifier {
   DateTime? lastFrameAt, connectedAt;
   JkLayout? _detected;
   int framesOk = 0;
+  bool _countWarned = false;
 
   final _data = StreamController<BmsData>.broadcast();
   final _events = StreamController<String>.broadcast();
@@ -332,12 +333,24 @@ class BmsService extends ChangeNotifier {
         break;
       case 0x02:
         final cells = settings?.cellCount;
+        // The cell count from the BMS settings is only a hint: if it does not
+        // match the cells that actually report, use the cells that report.
+        BmsData? dec(JkLayout l) {
+          final r = decodeCellInfo(f, l, cellCount: cells);
+          if (r != null || cells == null) return r;
+          final r2 = decodeCellInfo(f, l);
+          if (r2 != null && !_countWarned) {
+            _countWarned = true;
+            _log('BMS settings say $cells cells but ${r2.cells.length} cells report. Check "Cell count" in the BMS.');
+          }
+          return r2;
+        }
         BmsData? d;
         if (layout != JkLayout.auto) {
-          d = decodeCellInfo(f, layout, cellCount: cells);
+          d = dec(layout);
         } else {
           for (final l in [JkLayout.s32, JkLayout.s24]) {
-            d = decodeCellInfo(f, l, cellCount: cells);
+            d = dec(l);
             if (d != null) {
               _detected = l;
               if (lastSettingsFrame != null) settings = JkSettings.parse(lastSettingsFrame!, l);

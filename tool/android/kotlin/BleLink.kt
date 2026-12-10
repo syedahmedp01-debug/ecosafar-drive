@@ -250,7 +250,7 @@ object BleLink {
             setState("off", "Bluetooth is off")
             return
         }
-        val dev = try {
+        val dev = scanned[m] ?: try {
             a.getRemoteDevice(m)
         } catch (e: Exception) {
             setState("error", "Saved BMS address is not valid")
@@ -320,6 +320,13 @@ object BleLink {
         }
         val n = attempt
         when {
+            n == 1 && mac != null && scanned[mac!!] == null -> {
+                // not seen since the app started: a short search tells Android how to reach it
+                setState("connecting", "Looking for ${label()}…")
+                if (!startScanNow(10_000, user = false)) {
+                    h.postDelayed({ if (gatt == null && want) directConnect() }, 1800)
+                }
+            }
             n <= 2 -> {
                 setState("connecting", "Connecting to ${label()}… (try ${n + 1})")
                 h.postDelayed({ if (gatt == null && want) directConnect() }, 1200L * n + 600)
@@ -343,7 +350,7 @@ object BleLink {
     private fun armAuto() {
         val m = mac ?: return
         val a = adapter() ?: return
-        val dev = try {
+        val dev = scanned[m] ?: try {
             a.getRemoteDevice(m)
         } catch (e: Exception) {
             return
@@ -651,6 +658,9 @@ object BleLink {
 
     private val lastSeen = HashMap<String, Long>()
 
+    /** Devices seen in a scan, by MAC. They carry the right address type (public or random). */
+    private val scanned = HashMap<String, BluetoothDevice>()
+
     private fun onScan(r: ScanResult) {
         if (!scanning) return
         val dev = r.device ?: return
@@ -662,6 +672,7 @@ object BleLink {
             null
         } ?: "").trim()
         val hasSvc = rec?.serviceUuids?.any { it.uuid == SVC } == true
+        scanned[addr.uppercase()] = dev
         if (addr.equals(mac, ignoreCase = true) && want && gatt == null || addr.equals(mac, ignoreCase = true) && want && state == "waiting") {
             log("BMS seen (${r.rssi} dBm), connecting")
             if (!scanForUser) stopScanNow("found")
