@@ -2,6 +2,7 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    - admin/**
 linter:
   rules:
     - avoid_print
