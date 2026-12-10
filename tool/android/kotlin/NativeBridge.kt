@@ -12,7 +12,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 object NativeBridge {
+    private val attached = java.util.Collections.newSetFromMap(java.util.WeakHashMap<FlutterEngine, Boolean>())
+
     fun attach(app: Application, engine: FlutterEngine) {
+        synchronized(attached) {
+            if (!attached.add(engine)) return // same engine (background start, then the screen): already wired
+        }
+        try {
+            BleChannel.attach(app, engine)
+        } catch (e: Throwable) {
+            CrashLog.write(app, "Bluetooth channel failed", e)
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "ecosafar/native").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {

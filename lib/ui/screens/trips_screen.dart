@@ -175,6 +175,16 @@ class _TripDetailPageState extends State<TripDetailPage> {
 
   Future<void> _load() async {
     final t = widget.trip!;
+    final id = (t['id'] as num?)?.toInt() ?? 0;
+    if (id < 0) {
+      // a demo trip: its route is kept in memory only
+      final track = AppState.I.engine.demoTracks[id] ?? const [];
+      setState(() {
+        pts = [for (final p in track) LatLng(p[0], p[1])];
+        loaded = true;
+      });
+      return;
+    }
     final db = AppState.I.db;
     final g = await db.query('gps', where: 'trip = ?', whereArgs: [t['id']], orderBy: 't', limit: 20000);
     final s = await db.query('samples',

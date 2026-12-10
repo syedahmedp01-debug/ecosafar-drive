@@ -143,6 +143,12 @@ class LoggerService : Service() {
             return START_NOT_STICKY
         }
         ensureEngine(application) // after a restart by the system, make sure the Dart side runs
+        try {
+            BleLink.init(application)
+            BleLink.resume() // keep the BMS link up even before the Dart side is ready
+        } catch (e: Exception) {
+            CrashLog.write(this, "Bluetooth resume failed", e)
+        }
         return START_STICKY
     }
 

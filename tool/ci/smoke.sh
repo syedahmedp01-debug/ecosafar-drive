@@ -1,18 +1,34 @@
 #!/bin/bash
 # Usage: smoke.sh <api> <apk>   (runs inside the emulator job)
+# On API 34 a simulated JK BMS joins the emulator's Bluetooth (netsim) and the
+# UI test connects to it for real.
 API=$1
 APK=$2
 mkdir -p shots
 adb wait-for-device
 adb install -r -g "$APK" || { echo "INSTALL FAILED"; exit 1; }
 adb logcat -c
-python3 tool/ci/ui.py "$API" 2>&1 | tee shots/steps.txt
+UIARGS="$API"
+if [ "$API" -ge 33 ]; then
+  adb shell cmd bluetooth_manager enable >/dev/null 2>&1
+  sleep 3
+  python3 tool/ci/fake_jk.py --transport android-netsim --profile new --seconds 2400 > shots/fake_jk.log 2>&1 &
+  for i in $(seq 1 20); do grep -q "advertising as" shots/fake_jk.log && break; sleep 1; done
+  cat shots/fake_jk.log
+  if grep -q "advertising as" shots/fake_jk.log; then UIARGS="$API --ble"; else echo "SIMULATED BMS DID NOT START"; exit 1; fi
+fi
+python3 tool/ci/ui.py $UIARGS 2>&1 | tee shots/steps.txt
 code=${PIPESTATUS[0]}
+pkill -f fake_jk.py || true
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d > shots/logcat_full.txt
-grep -E "flutter|AndroidRuntime|EcoSafar|BMS:|FATAL|ForegroundService" shots/logcat_full.txt | tail -400 > shots/log.txt
+grep -E "flutter|AndroidRuntime|EcoSafar|BMS:|FATAL|ForegroundService" shots/logcat_full.txt | tail -600 > shots/log.txt
 echo "================ CRASH BUFFER ================"
 head -120 shots/crash.txt
+echo "================ BLUETOOTH LINK LOG ================"
+grep -E "EcoSafarBle" shots/logcat_full.txt | tail -80
+echo "================ SIMULATED BMS LOG (tail) ================"
+[ -f shots/fake_jk.log ] && tail -40 shots/fake_jk.log
 echo "================ APP LOG ================"
-grep -E "flutter|EcoSafar|AndroidRuntime" shots/log.txt | tail -120
+grep -E "flutter|EcoSafar|AndroidRuntime" shots/log.txt | grep -v EcoSafarBle | tail -120
 exit $code

@@ -16,15 +16,31 @@ class Splash extends StatefulWidget {
 
 class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
   late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  AppLifecycleListener? _life;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
+    // The app's engine is started with the phone (for background logging), so
+    // this widget can exist long before anyone looks at it. The animation only
+    // starts once the app is actually on screen.
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _start();
+    } else {
+      _life = AppLifecycleListener(onResume: _start, onShow: _start);
+    }
+  }
+
+  void _start() {
+    if (_started || !mounted) return;
+    _started = true;
     c.forward().whenComplete(widget.onDone);
   }
 
   @override
   void dispose() {
+    _life?.dispose();
     c.dispose();
     super.dispose();
   }

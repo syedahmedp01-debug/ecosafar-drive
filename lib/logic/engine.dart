@@ -118,6 +118,16 @@ class Engine extends ChangeNotifier {
 
   // ---- caches for the screens ----
   List<Map<String, Object?>> trips = [], charges = [], daily = [], capPts = [], recentEvents = [];
+
+  // ---- demo ledger: what a demo run "recorded", kept in memory only ----
+  final List<Map<String, Object?>> _demoTrips = [], _demoCharges = [];
+  final Map<int, List<List<double>>> demoTracks = {};
+  final Map<String, double> _demoDay = {};
+  double _demoOdo = 0;
+  int _demoIds = 0;
+
+  /// Odometer including what has not been saved yet (and demo kilometres in demo mode).
+  double get odoNowKm => odoKm + _demoOdo + math.max(0, gps.odoKm - _lastOdo);
   final List<IrEvent> ir = [];
   double whPerKm = 110, loggedKm = 0;
   bool whKmMeasured = false;
@@ -232,8 +242,35 @@ class Engine extends ChangeNotifier {
     daily = List.of(await db.query('daily', orderBy: 'day DESC', limit: 400));
     capPts = List.of(await db.query('capacity', orderBy: 't ASC'));
     recentEvents = List.of(await db.query('events', orderBy: 't DESC', limit: 60));
+    if (_demoTrips.isNotEmpty) trips = [..._demoTrips, ...trips];
+    if (_demoCharges.isNotEmpty) charges = [..._demoCharges, ...charges];
+    if (_demoDay.isNotEmpty) {
+      final key = dayKey(DateTime.now());
+      final i = daily.indexWhere((r) => r['day'] == key);
+      final row = i >= 0 ? Map<String, Object?>.of(daily[i]) : <String, Object?>{'day': key};
+      for (final e in _demoDay.entries) {
+        final cur = (row[e.key] as num?)?.toDouble() ?? 0;
+        row[e.key] = e.key.startsWith('max_') ? math.max(cur, e.value) : cur + e.value;
+      }
+      for (final k in ['km', 'out_wh', 'in_wh', 'regen_wh', 'drive_s', 'charge_s', 'on_s', 'trips', 'max_spd', 'max_delta']) {
+        row[k] ??= 0;
+      }
+      if (i >= 0) {
+        daily[i] = row;
+      } else {
+        daily.insert(0, row);
+      }
+    }
     _calcConsumption();
     notifyListeners();
+  }
+
+  void _clearDemoLedger() {
+    _demoTrips.clear();
+    _demoCharges.clear();
+    demoTracks.clear();
+    _demoDay.clear();
+    _demoOdo = 0;
   }
 
   void _calcConsumption() {
@@ -275,6 +312,10 @@ class Engine extends ChangeNotifier {
   }
 
   void onLinkEvent(String e) {
+    if (e == 'demo_stopped') {
+      unawaited(resetLive());
+      return;
+    }
     if (!persist) return;
     if (e.startsWith('setting:') || e.startsWith('switch:')) {
       event('bms_setting', e);
@@ -533,6 +574,34 @@ class Engine extends ChangeNotifier {
             'id = ?',
             [id]);
       }
+      if (!persist) {
+        final did = -(++_demoIds);
+        _demoTrips.insert(0, {
+          'id': did,
+          'start_t': tripStart!.millisecondsSinceEpoch,
+          'end_t': end.millisecondsSinceEpoch,
+          'km': km,
+          'ah': tripAh - tripRegenAh,
+          'wh': tripNetWh,
+          'regen_wh': tripRegenWh,
+          'soc_start': tripSoc0,
+          'soc_end': d?.soc ?? tripSoc0,
+          'max_a': tripMaxA,
+          'max_kw': tripMaxKw,
+          'max_spd': tripMaxSpd,
+          'avg_spd': avg,
+          'move_s': tripMoveS.round(),
+          'start_lat': tripLat0,
+          'start_lon': tripLon0,
+          'end_lat': f?.lat,
+          'end_lon': f?.lon,
+          'max_temp': tripMaxTemp,
+          'harsh': tripHarsh,
+          'score': score,
+          'up': 1,
+        });
+        demoTracks[did] = [for (final p in liveTrack) List.of(p)];
+      }
       event('trip_end', '${f1(km)} km, ${whKm > 0 ? '${f0(whKm)} Wh/km' : ''}');
     }
     await refresh();
@@ -668,6 +737,25 @@ class Engine extends ChangeNotifier {
         'full': chgFull ? 1 : 0,
         'grid_wh': grid,
         'cost': grid / 1000 * cfg.kwhPrice,
+      });
+    }
+    if (!persist) {
+      _demoCharges.insert(0, {
+        'id': -(++_demoIds),
+        'start_t': chgStart!.millisecondsSinceEpoch,
+        'end_t': x.t.millisecondsSinceEpoch,
+        'ah': chgAh,
+        'wh': chgWh,
+        'soc_start': chgSoc0,
+        'soc_end': x.soc,
+        'v_start': chgV0,
+        'v_end': x.voltage,
+        'max_a': chgMaxA,
+        'max_temp': chgMaxT,
+        'full': chgFull ? 1 : 0,
+        'grid_wh': grid,
+        'cost': grid / 1000 * cfg.kwhPrice,
+        'up': 1,
       });
     }
     event('charge_end', '${f1(chgAh)} Ah, SOC $chgSoc0% → ${x.soc}%');
@@ -950,6 +1038,7 @@ class Engine extends ChangeNotifier {
   void _raise(AlertItem a, {Duration cool = const Duration(minutes: 30)}) {
     active.removeWhere((e) => e.key == a.key);
     active.add(a);
+    active.sort((p, q) => q.level.compareTo(p.level)); // most serious first
     final last = _cooldown[a.key];
     final now = DateTime.now();
     if (last != null && now.difference(last) < cool) return;
@@ -962,15 +1051,19 @@ class Engine extends ChangeNotifier {
   void _clear(String key) => active.removeWhere((e) => e.key == key);
 
   void _alerts(BmsData x) {
-    if (x.current < 0 && x.soc <= 10) {
+    if (x.current > 0.5 || x.soc > cfg.lowSocAlert + 3) {
+      // charging, or charged again: low-battery warnings no longer apply
+      _clear('soclow');
+      _clear('soc10');
+    } else if (x.current < 0 && x.soc <= 10) {
+      _clear('soclow');
       _raise(AlertItem('soc10', 2, 'Battery critically low', '${x.soc}% left, about ${f0(rangeKm)} km. Charge now.'),
           cool: const Duration(minutes: 10));
     } else if (x.current < 0 && x.soc <= cfg.lowSocAlert) {
-      _raise(AlertItem('soclow', 1, 'Battery low', '${x.soc}% left, about ${f0(rangeKm)} km.'));
-    } else if (x.soc > cfg.lowSocAlert + 3) {
-      _clear('soclow');
       _clear('soc10');
+      _raise(AlertItem('soclow', 1, 'Battery low', '${x.soc}% left, about ${f0(rangeKm)} km.'));
     }
+    if (x.current < -2 || x.soc < 95) _clear('chgdone'); // driving again: "charging complete" is old news
     final bt = x.battTemp;
     if (bt != null && bt >= cfg.highTempAlert) {
       _raise(AlertItem('hot', 2, 'Battery hot', '${f0(bt)} °C. Reduce load or stop charging.'), cool: const Duration(minutes: 10));
@@ -1040,7 +1133,22 @@ class Engine extends ChangeNotifier {
     final vals = (_dOut, _dIn, _dRegen, _dDrive, _dCharge, _dOn, _dMaxSpd, _dMaxDelta, _dTrips);
     _dOut = _dIn = _dRegen = _dDrive = _dCharge = _dOn = _dMaxSpd = _dMaxDelta = 0;
     _dTrips = 0;
-    if (!persist) return;
+    if (!persist) {
+      _demoOdo += km;
+      void add(String k, double v) => _demoDay[k] = (_demoDay[k] ?? 0) + v;
+      add('km', km);
+      add('out_wh', vals.$1);
+      add('in_wh', vals.$2);
+      add('regen_wh', vals.$3);
+      add('drive_s', vals.$4);
+      add('charge_s', vals.$5);
+      add('on_s', vals.$6);
+      add('trips', vals.$9.toDouble());
+      _demoDay['max_spd'] = math.max(_demoDay['max_spd'] ?? 0, vals.$7);
+      _demoDay['max_delta'] = math.max(_demoDay['max_delta'] ?? 0, vals.$8);
+      await refresh();
+      return;
+    }
     await db.addDaily(t,
         km: km,
         outWh: vals.$1,
@@ -1135,6 +1243,7 @@ class Engine extends ChangeNotifier {
 
   /// Clears live trip/charge state (used when demo mode starts or stops).
   Future<void> resetLive() async {
+    _clearDemoLedger();
     tripActive = false;
     tripId = null;
     charging = false;

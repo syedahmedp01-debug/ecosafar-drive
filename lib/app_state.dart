@@ -104,7 +104,6 @@ class AppState {
   }
 
   Future<void> stopDemo() async {
-    bms.stopDemo();
-    await engine.resetLive();
+    bms.stopDemo(); // the engine resets itself on the 'demo_stopped' event
   }
 }

@@ -159,7 +159,7 @@ class AdminBmsPage extends StatelessWidget {
         listenable: a.bms,
         builder: (context, _) {
           final b = a.bms;
-          final scanning = b.state == LinkState.scanning;
+          final scanning = b.scanning;
           return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
             Box(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -167,6 +167,10 @@ class AdminBmsPage extends StatelessWidget {
                 const SizedBox(height: 6),
                 KV('Paired BMS', a.cfg.bmsId.isEmpty ? 'none' : '${a.cfg.bmsName} (${a.cfg.bmsId})'),
                 if (b.info != null) KV('Model', '${b.info!.model} · sw ${b.info!.software}'),
+                if (b.state == LinkState.connected) ...[
+                  KV('Bluetooth module', b.dualChannel ? 'new type (two FFE1 channels)' : 'classic (one FFE1 channel)'),
+                  KV('Frames received', '${b.framesOk}'),
+                ],
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   if (b.state != LinkState.demo)
@@ -178,7 +182,8 @@ class AdminBmsPage extends StatelessWidget {
                                 if (context.mounted) toast(context, 'Bluetooth and location permission are needed');
                                 return;
                               }
-                              await b.scan();
+                              final e = await b.scan();
+                              if (e != null && context.mounted) toast(context, e);
                             },
                       icon: const Icon(Icons.bluetooth_searching, size: 18),
                       label: Text(scanning ? 'Searching…' : 'Search'),
@@ -197,15 +202,17 @@ class AdminBmsPage extends StatelessWidget {
                 ]),
               ]),
             ),
-            for (final r in b.found)
+            if (scanning && b.found.isEmpty)
+              const Box(child: Hint('Searching… the BMS shows up within a few seconds when it is awake.')),
+            for (final r in b.found.where((x) => x.name.isNotEmpty || x.jk))
               Box(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                onTap: () => b.pick(r.device),
+                onTap: () => b.pick(r),
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.battery_charging_full, color: b.looksJk(r.device.platformName) ? C.green : C.muted),
-                  title: Text(r.device.platformName, style: tBody),
-                  subtitle: Text('${r.device.remoteId.str} · ${r.rssi} dBm', style: tSmall),
+                  leading: Icon(Icons.battery_charging_full, color: r.jk ? C.green : C.muted),
+                  title: Text(r.name.isEmpty ? 'JK module (no name)' : r.name, style: tBody),
+                  subtitle: Text('${r.mac} · ${r.rssi} dBm', style: tSmall),
                   trailing: const Text('Connect', style: TextStyle(fontFamily: kFont, color: C.green)),
                 ),
               ),
@@ -233,7 +240,7 @@ class AdminBmsPage extends StatelessWidget {
             Box(
               title: 'Demo mode',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Shows a simulated car at 60× speed, for showing customers. Nothing is saved or uploaded.', style: tSmall),
+                const Text('Shows a simulated car at 20× speed, for showing customers. Nothing is saved or uploaded.', style: tSmall),
                 const SizedBox(height: 10),
                 b.state == LinkState.demo
                     ? OutlinedButton(onPressed: a.stopDemo, child: const Text('Stop demo'))

@@ -40,6 +40,10 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = AppState.I;
+    return ListenableBuilder(listenable: a.bms, builder: (context, _) => _bar(a));
+  }
+
+  Widget _bar(AppState a) {
     final b = a.bms;
     final (txt, col, ic) = switch (b.state) {
       LinkState.connected => (b.streaming ? 'BMS live' : 'BMS connected', C.green, Icons.bluetooth_connected),
@@ -159,7 +163,7 @@ class _Now extends StatelessWidget {
             icon: Icons.thermostat, color: bt == null ? C.warn : (bt >= 45 ? C.danger : null)),
         Stat('Cell spread', d == null ? '—' : f0(d.deltaMv), 'mV',
             icon: Icons.align_vertical_center, color: d != null && d.deltaMv > 50 ? C.warn : null),
-        Stat('Odometer', thousands(e.odoKm), 'km', icon: Icons.add_road),
+        Stat('Odometer', thousands(e.odoNowKm), 'km', icon: Icons.add_road),
         left != null
             ? Stat('At this power', left >= 90 ? f1(left / 60) : f0(left), left >= 90 ? 'h' : 'min', icon: Icons.timer_outlined)
             : Stat('Cycles', d == null ? '—' : '${d.cycles}', '', icon: Icons.loop),
@@ -274,6 +278,10 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = AppState.I;
+    return ListenableBuilder(listenable: a.uploader, builder: (context, _) => _body(a));
+  }
+
+  Widget _body(AppState a) {
     final phone = a.cfg.supportPhone.replaceAll(' ', '');
     return Column(children: [
       Row(children: [

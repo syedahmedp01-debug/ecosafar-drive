@@ -22,7 +22,8 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt', 'CrashLog.kt']
+REQUIRED = ['App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+            'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
     raise SystemExit(f'Missing native sources {missing}: the manifest would point to classes that do not exist.')
@@ -125,7 +126,17 @@ if store and pw and pathlib.Path(store).exists():
 else:
     print('No signing secret: using the debug key')
 
-# 5. Kotlin new enough for the plugins
+# 5. Android 6.0+ (the Bluetooth code uses the LE transport API from Android 6)
+for p in [groovy, kts]:
+    if p.exists():
+        t = p.read_text()
+        t = t.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+        t = t.replace('minSdkVersion flutter.minSdkVersion', 'minSdkVersion 23')
+        if 'minSdk = 23' not in t and 'minSdkVersion 23' not in t:
+            raise SystemExit('Could not set minSdk 23 in ' + p.name)
+        p.write_text(t)
+
+# 6. Kotlin new enough for the plugins
 for name in ['settings.gradle', 'settings.gradle.kts']:
     p = ROOT / 'android' / name
     if p.exists():

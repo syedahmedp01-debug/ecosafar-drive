@@ -318,7 +318,7 @@ class _SetupWizardState extends State<SetupWizard> {
           builder: (context, _) {
             final b = a.bms;
             final d = b.last;
-            final scanning = b.state == LinkState.scanning;
+            final scanning = b.scanning;
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Switch on the BMS and stay next to the car. Close the JK app on all phones first: '
                   'the BMS accepts only one connection.', style: tBody),
@@ -346,7 +346,8 @@ class _SetupWizardState extends State<SetupWizard> {
                           setState(() => err = 'Bluetooth and location permission are needed.');
                           return;
                         }
-                        await b.scan();
+                        final e = await b.scan();
+                        if (e != null) setState(() => err = e);
                       },
                 icon: scanning
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
@@ -354,15 +355,14 @@ class _SetupWizardState extends State<SetupWizard> {
                 label: Text(scanning ? 'Searching…' : 'Search for BMS'),
               ),
               const SizedBox(height: 8),
-              for (final r in b.found)
+              for (final r in b.found.where((x) => x.name.isNotEmpty || x.jk))
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.battery_charging_full,
-                      color: b.looksJk(r.device.platformName) ? C.green : C.muted),
-                  title: Text(r.device.platformName, style: tBody),
-                  subtitle: Text('${r.device.remoteId.str} · ${r.rssi} dBm', style: tSmall),
+                  leading: Icon(Icons.battery_charging_full, color: r.jk ? C.green : C.muted),
+                  title: Text(r.name.isEmpty ? 'JK module (no name)' : r.name, style: tBody),
+                  subtitle: Text('${r.mac} · ${r.rssi} dBm', style: tSmall),
                   trailing: const Icon(Icons.chevron_right, color: C.muted),
-                  onTap: () => b.pick(r.device),
+                  onTap: () => b.pick(r),
                 ),
               const Hint('You can finish without a BMS and connect it later from More › Admin.'),
             ]);

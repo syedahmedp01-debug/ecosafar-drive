@@ -58,13 +58,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        include:
+          - api: 30
+            extra: ''
+          - api: 34
+            extra: '-packet-streamer-endpoint default'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: apk
           path: apk
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Simulated JK BMS (Bumble)
+        if: matrix.api >= 33
+        run: |
+          pip install "bumble[android]"
+          python3 tool/ci/fake_jk.py --selftest --profile new
+          python3 tool/ci/fake_jk.py --selftest --profile old
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -78,7 +91,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot ${{ matrix.extra }}
           script: bash tool/ci/smoke.sh ${{ matrix.api }} apk/app-release.apk
       - name: Save screenshots to branch ci-shots-${{ matrix.api }}
         if: always()
@@ -108,4 +121,4 @@ jobs:
           cp apk/app-release.apk EcoSafar-Drive.apk
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create latest EcoSafar-Drive.apk -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive - latest" \
-            -n "Tested on Android 11 and 14 emulators before publishing. Built from ${GITHUB_SHA}."
+            -n "Tested before publishing: Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, background, auto-reconnect). Built from ${GITHUB_SHA}."

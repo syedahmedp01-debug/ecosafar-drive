@@ -3,51 +3,51 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../data/config.dart';
+import 'ble_link.dart';
 import 'jk_protocol.dart';
 
 enum LinkState { idle, scanning, connecting, connected, demo }
 
-/// Connection manager for the JK BMS.
+/// JK BMS session on top of EcoSafar's native Bluetooth link (BleLink.kt).
 ///
-/// Fixes over v1:
-///  * newer JK modules expose two FFE1 characteristics (one write-only, one
-///    notify-only); we pick each by its properties instead of taking the last;
-///  * frames are rebuilt by searching for the preamble anywhere, because the
-///    BMS mixes "AT\r\n" filler and acknowledgements into notifications;
-///  * no MTU request (some modules never answer it), retries with delays,
-///    and background auto-reconnect through Android's autoConnect.
+/// The Android side keeps the connection up by itself, also with the screen
+/// closed, and handles both JK module types (one FFE1 channel, or the newer
+/// pair of FFE1 channels: write-only + notify). This class speaks the JK
+/// protocol: asks for device info and live data whenever the link opens,
+/// rebuilds 300-byte frames, decodes them and writes settings.
 class BmsService extends ChangeNotifier {
   final AppConfig cfg;
   BmsService(this.cfg);
 
   LinkState state = LinkState.idle;
   String status = 'Not connected';
+  String nativeState = 'idle';
+  bool scanning = false;
+  bool dualChannel = false;
   final List<String> log = [];
-  List<ScanResult> found = [];
+  List<BleHit> found = [];
   BmsData? last;
   JkDeviceInfo? info;
   JkSettings? settings;
   Uint8List? lastFrame, lastSettingsFrame;
-  DateTime? lastFrameAt;
+  DateTime? lastFrameAt, connectedAt;
   JkLayout? _detected;
+  int framesOk = 0;
 
   final _data = StreamController<BmsData>.broadcast();
   final _events = StreamController<String>.broadcast();
   Stream<BmsData> get stream => _data.stream;
   Stream<String> get events => _events.stream;
 
-  BluetoothDevice? _dev;
-  BluetoothCharacteristic? _tx, _rx;
-  StreamSubscription? _rxSub, _connSub, _scanSub, _adapterSub;
-  Timer? _watchdog, _demoTimer, _reconnectTimer;
-  bool _want = false, _linkUp = false, _setupBusy = false, _connecting = false;
+  StreamSubscription? _sub;
+  Timer? _watchdog, _demoTimer, _scanTimer;
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
   Completer<int>? _ack;
   Completer<void>? _settingsWait;
   _Demo? _demo;
+  int _session = 0;
 
   late final JkAssembler _asm = JkAssembler(onFrame: _onFrame, onAck: (s) {
     final a = _ack;
@@ -63,10 +63,13 @@ class BmsService extends ChangeNotifier {
     return info?.layout ?? _detected ?? JkLayout.auto;
   }
 
-  void _log(String s) {
-    final t = DateTime.now();
-    log.add('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
-        '${t.second.toString().padLeft(2, '0')}  $s');
+  void _log(String s, {bool stamp = true}) {
+    if (stamp) {
+      final t = DateTime.now();
+      s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
+          '${t.second.toString().padLeft(2, '0')}  $s';
+    }
+    log.add(s);
     if (log.length > 300) log.removeRange(0, log.length - 300);
     debugPrint('BMS: $s');
   }
@@ -77,59 +80,148 @@ class BmsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Call once at start-up (works without UI). Reconnects to the saved BMS.
+  /// Call once at start-up (works without UI). The native side reconnects to
+  /// the saved BMS by itself; this only listens and keeps the target in sync.
+  /// Starts listening to the native link (safe to call many times).
+  void _listen() {
+    _sub ??= BleLink.events.listen(_onNative, onError: (e) => _log('link events error: $e'));
+  }
+
   Future<void> init() async {
-    try {
-      FlutterBluePlus.setLogLevel(LogLevel.warning, color: false);
-    } catch (_) {}
-    await _adapterSub?.cancel();
-    _adapterSub = FlutterBluePlus.adapterState.listen((s) {
-      _log('Bluetooth adapter: ${s.name}');
-      if (s == BluetoothAdapterState.on && _want && !_linkUp && state != LinkState.demo) {
-        _scheduleReconnect(const Duration(seconds: 2));
-      } else if (s == BluetoothAdapterState.off && state != LinkState.demo) {
-        _set(LinkState.idle, 'Bluetooth is off');
-      }
-    });
-    if (cfg.bmsId.isNotEmpty && !_linkUp && state != LinkState.demo) {
-      _want = true;
-      unawaited(_connect(BluetoothDevice.fromId(cfg.bmsId), auto: false));
+    _listen();
+    final snap = await BleLink.snapshot();
+    final nativeMac = (snap['mac'] as String?) ?? '';
+    final logLines = (snap['log'] as List?)?.cast<String>() ?? const [];
+    for (final l in logLines.skip(math.max(0, logLines.length - 40))) {
+      _log(l, stamp: false);
     }
+    if (cfg.bmsId.isNotEmpty && nativeMac.toUpperCase() != cfg.bmsId.toUpperCase()) {
+      await BleLink.setTarget(cfg.bmsId, cfg.bmsName);
+    } else if (snap.isNotEmpty) {
+      _applyNativeState('${snap['state']}', '${snap['msg']}', snap['dual'] == true);
+    }
+  }
+
+  void _onNative(Map<dynamic, dynamic> e) {
+    switch (e['e']) {
+      case 'rx':
+        final data = e['d'];
+        if (state != LinkState.demo && data is Uint8List) _asm.feed(data);
+        break;
+      case 'state':
+        _applyNativeState('${e['state']}', '${e['msg']}', e['dual'] == true);
+        break;
+      case 'lost':
+        _log('link lost');
+        _watchdog?.cancel();
+        _events.add('bms_disconnected');
+        break;
+      case 'scan':
+        _onScanHit(BleHit('${e['mac']}', '${e['name'] ?? ''}', (e['rssi'] as num?)?.toInt() ?? -100, e['jk'] == true));
+        break;
+      case 'scanEnd':
+        _scanDone(e['err'] as String?);
+        break;
+      case 'log':
+        _log('${e['m']}', stamp: false);
+        break;
+    }
+  }
+
+  void _applyNativeState(String s, String msg, bool dual) {
+    final was = nativeState;
+    nativeState = s;
+    dualChannel = dual;
+    if (state == LinkState.demo) {
+      if (s == 'ready') {
+        _log('real BMS connected, demo stopped');
+        stopDemo(reconnect: false);
+      } else {
+        return;
+      }
+    }
+    switch (s) {
+      case 'ready':
+        _set(LinkState.connected, msg);
+        if (was != 'ready') unawaited(_onReady());
+        break;
+      case 'connecting':
+      case 'discovering':
+      case 'waiting':
+        _set(LinkState.connecting, msg);
+        break;
+      default:
+        _set(LinkState.idle, msg);
+    }
+  }
+
+  Future<void> _onReady() async {
+    final session = ++_session;
+    connectedAt = DateTime.now();
+    _asm.reset();
+    _events.add('bms_connected');
+    await Future.delayed(const Duration(milliseconds: 250));
+    if (session != _session || nativeState != 'ready') return;
+    await _send(jkCommand(kCmdDeviceInfo));
+    await Future.delayed(const Duration(milliseconds: 700));
+    if (session != _session || nativeState != 'ready') return;
+    await _send(jkCommand(kCmdCellInfo));
+    _startWatchdog(session);
   }
 
   // ---------------- scanning ----------------
 
-  Future<void> scan() async {
-    if (state == LinkState.scanning || state == LinkState.demo) return;
-    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
-      try {
-        await FlutterBluePlus.turnOn();
-      } catch (_) {}
+  Future<String?> scan() async {
+    _listen();
+    if (state == LinkState.demo) return 'Stop the demo first';
+    if (!await BleLink.adapterOn()) {
+      await BleLink.requestEnable();
+      return 'Turn on Bluetooth, then search again';
     }
     found = [];
-    _set(LinkState.scanning, 'Searching for JK BMS…');
-    await _scanSub?.cancel();
-    _scanSub = FlutterBluePlus.scanResults.listen((rs) {
-      final named = rs.where((r) => r.device.platformName.trim().isNotEmpty).toList();
-      named.sort((a, b) {
-        final ja = _looksJk(a.device.platformName) ? 1 : 0, jb = _looksJk(b.device.platformName) ? 1 : 0;
-        if (ja != jb) return jb - ja;
-        return b.rssi.compareTo(a.rssi);
-      });
-      found = named;
+    final err = await BleLink.startScan(const Duration(seconds: 12));
+    if (err != null) {
+      _log('search: $err');
       notifyListeners();
+      return err;
+    }
+    scanning = true;
+    notifyListeners();
+    _scanTimer?.cancel();
+    _scanTimer = Timer(const Duration(seconds: 14), () => _scanDone(null));
+    return null;
+  }
+
+  void _onScanHit(BleHit h) {
+    if (!scanning) return;
+    final i = found.indexWhere((x) => x.mac == h.mac);
+    final hit = (h.name.isEmpty && i >= 0) ? BleHit(h.mac, found[i].name, h.rssi, found[i].jk || h.jk) : h;
+    if (i >= 0) {
+      found[i] = hit;
+    } else {
+      found.add(hit);
+    }
+    found.sort((a, b) {
+      final ja = a.jk ? 1 : 0, jb = b.jk ? 1 : 0;
+      if (ja != jb) return jb - ja;
+      final na = a.name.isNotEmpty ? 1 : 0, nb = b.name.isNotEmpty ? 1 : 0;
+      if (na != nb) return nb - na;
+      return b.rssi.compareTo(a.rssi);
     });
-    try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 12));
-    } catch (e) {
-      _log('scan failed: $e');
-      _set(LinkState.idle, 'Scan failed: $e');
-      return;
-    }
-    await Future.delayed(const Duration(seconds: 12));
-    if (state == LinkState.scanning) {
-      _set(LinkState.idle, found.isEmpty ? 'No BMS found. Is it awake and nearby?' : 'Tap your BMS');
-    }
+    notifyListeners();
+  }
+
+  void _scanDone(String? err) {
+    _scanTimer?.cancel();
+    if (!scanning) return;
+    scanning = false;
+    if (err != null) _log('search ended: $err');
+    notifyListeners();
+  }
+
+  Future<void> stopScan() async {
+    await BleLink.stopScan();
+    _scanDone(null);
   }
 
   static bool _looksJk(String n) {
@@ -139,173 +231,29 @@ class BmsService extends ChangeNotifier {
 
   bool looksJk(String n) => _looksJk(n);
 
-  Future<void> pick(BluetoothDevice d) async {
-    try {
-      await FlutterBluePlus.stopScan();
-    } catch (_) {}
-    await _dropLink();
-    _want = true;
-    cfg.bmsId = d.remoteId.str;
-    cfg.bmsName = d.platformName;
+  Future<void> pick(BleHit d) async {
+    _listen();
+    await stopScan();
+    cfg.bmsId = d.mac;
+    cfg.bmsName = d.name;
     await cfg.save();
     info = null;
     settings = null;
+    lastSettingsFrame = null;
     _detected = null;
-    await _connect(d, auto: false);
+    last = null;
+    _log('selected ${d.name.isEmpty ? d.mac : d.name}');
+    _set(LinkState.connecting, 'Connecting to ${d.name.isEmpty ? 'BMS' : d.name}…');
+    await BleLink.setTarget(d.mac, d.name);
   }
 
   // ---------------- connection ----------------
 
-  void _scheduleReconnect(Duration after) {
-    _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(after, () {
-      if (!_want || _linkUp || state == LinkState.demo || cfg.bmsId.isEmpty) return;
-      final d = _dev ?? BluetoothDevice.fromId(cfg.bmsId);
-      unawaited(_connect(d, auto: true));
-    });
-  }
-
-  Future<void> _connect(BluetoothDevice d, {required bool auto}) async {
-    if (state == LinkState.demo || _connecting) return;
-    if (_linkUp && _dev?.remoteId == d.remoteId) return;
-    _connecting = true;
-    _dev = d;
-    await _connSub?.cancel();
-    _connSub = d.connectionState.listen(_onConnState);
-    try {
-      if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
-        _set(LinkState.idle, 'Bluetooth is off');
-        return;
-      }
-      _set(LinkState.connecting, auto ? 'Waiting for BMS…' : 'Connecting to ${d.platformName.isEmpty ? 'BMS' : d.platformName}…');
-      if (!auto) {
-        for (var attempt = 1; attempt <= 3; attempt++) {
-          try {
-            _log('connect ${d.remoteId.str} attempt $attempt');
-            await d.connect(timeout: const Duration(seconds: 20), autoConnect: false, mtu: null);
-            _log('link up');
-            return;
-          } catch (e) {
-            _log('connect failed: $e');
-            try {
-              await d.disconnect();
-            } catch (_) {}
-            await Future.delayed(Duration(milliseconds: 1200 * attempt));
-            if (!_want) return;
-          }
-        }
-      }
-      // Background auto-connect: Android connects as soon as the BMS is in range.
-      _log('auto-connect armed');
-      _set(LinkState.connecting, 'Waiting for BMS (it will connect when in range)');
-      await d.connect(autoConnect: true, mtu: null);
-    } catch (e) {
-      _log('auto-connect failed: $e');
-      _set(LinkState.idle, 'BMS not reachable');
-      if (_want) _scheduleReconnect(const Duration(seconds: 30));
-    } finally {
-      _connecting = false;
-    }
-  }
-
-  void _onConnState(BluetoothConnectionState s) {
-    if (s == BluetoothConnectionState.connected) {
-      if (!_linkUp) unawaited(_setup());
-    } else if (s == BluetoothConnectionState.disconnected) {
-      if (!_linkUp) return; // initial value or a failed attempt, handled by _connect
-      _linkUp = false;
-      _log('link lost');
-      _teardown();
-      _events.add('bms_disconnected');
-      if (state != LinkState.demo) {
-        _set(LinkState.connecting, 'Reconnecting…');
-        if (_want) _scheduleReconnect(const Duration(seconds: 3));
-      }
-    }
-  }
-
-  static bool _isUuid(Guid g, String short) {
-    final s = g.toString().toLowerCase();
-    return s == short || s.startsWith('0000$short-');
-  }
-
-  static String _props(CharacteristicProperties p) => [
-        if (p.read) 'read',
-        if (p.write) 'write',
-        if (p.writeWithoutResponse) 'writeNoResp',
-        if (p.notify) 'notify',
-        if (p.indicate) 'indicate',
-      ].join('|');
-
-  Future<void> _setup() async {
-    if (_setupBusy) return;
-    final d = _dev;
-    if (d == null) return;
-    _setupBusy = true;
-    _linkUp = true;
-    try {
-      await Future.delayed(const Duration(milliseconds: 700));
-      List<BluetoothService> services;
-      try {
-        services = await d.discoverServices();
-      } catch (e) {
-        _log('discover failed: $e, retrying');
-        await Future.delayed(const Duration(seconds: 1));
-        services = await d.discoverServices();
-      }
-      BluetoothCharacteristic? rx, tx;
-      for (final s in services) {
-        for (final c in s.characteristics) {
-          _log('char ${s.uuid}/${c.uuid} ${_props(c.properties)}');
-          if (!_isUuid(c.uuid, 'ffe1')) continue;
-          if (rx == null && (c.properties.notify || c.properties.indicate)) rx = c;
-          if (tx == null && (c.properties.write || c.properties.writeWithoutResponse)) tx = c;
-        }
-      }
-      if (rx == null || tx == null) {
-        throw StateError('JK data channel FFE1 not found. Is this a JK BMS?');
-      }
-      _rx = rx;
-      _tx = tx;
-      try {
-        await rx.setNotifyValue(true);
-      } catch (e) {
-        _log('notify failed: $e, retrying');
-        await Future.delayed(const Duration(milliseconds: 800));
-        await rx.setNotifyValue(true);
-      }
-      await _rxSub?.cancel();
-      _asm.reset();
-      _rxSub = rx.onValueReceived.listen(_asm.feed);
-      _set(LinkState.connected, 'Connected · ${d.platformName.isEmpty ? 'JK BMS' : d.platformName}');
-      _events.add('bms_connected');
-      if (cfg.bmsId != d.remoteId.str || (d.platformName.isNotEmpty && cfg.bmsName != d.platformName)) {
-        cfg.bmsId = d.remoteId.str;
-        if (d.platformName.isNotEmpty) cfg.bmsName = d.platformName;
-        await cfg.save();
-      }
-      await _send(jkCommand(kCmdDeviceInfo));
-      await Future.delayed(const Duration(milliseconds: 600));
-      await _send(jkCommand(kCmdCellInfo));
-      _startWatchdog();
-    } catch (e) {
-      _log('setup failed: $e');
-      _linkUp = false;
-      _set(LinkState.connecting, 'Setup failed, retrying…');
-      try {
-        await d.disconnect();
-      } catch (_) {}
-      if (_want) _scheduleReconnect(const Duration(seconds: 4));
-    } finally {
-      _setupBusy = false;
-    }
-  }
-
-  void _startWatchdog() {
+  void _startWatchdog(int session) {
     _watchdog?.cancel();
     var ticks = 0;
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (state != LinkState.connected) return;
+      if (session != _session || state != LinkState.connected) return;
       ticks++;
       final age = lastFrameAt == null ? 999 : DateTime.now().difference(lastFrameAt!).inSeconds;
       if (age > 6) {
@@ -313,48 +261,30 @@ class BmsService extends ChangeNotifier {
         unawaited(_send(jkCommand(kCmdCellInfo)));
       }
       if (age > 45 && ticks > 9) {
-        _log('no data for ${age}s, reconnecting');
+        _log('no data for ${age > 900 ? 'a while' : '${age}s'}, reconnecting');
         ticks = 0;
-        unawaited(_dev?.disconnect());
+        unawaited(BleLink.reconnect());
       }
     });
   }
 
-  void _teardown() {
-    _watchdog?.cancel();
-    _rxSub?.cancel();
-    _rxSub = null;
-    _rx = null;
-    _tx = null;
-    _asm.reset();
-  }
-
-  Future<void> _dropLink() async {
-    _want = false;
-    _reconnectTimer?.cancel();
-    _teardown();
-    final wasUp = _linkUp;
-    _linkUp = false;
-    try {
-      await _dev?.disconnect();
-    } catch (_) {}
-    if (wasUp) _events.add('bms_disconnected');
-  }
-
   Future<void> disconnect() async {
-    await _dropLink();
+    _session++;
+    _watchdog?.cancel();
+    await BleLink.disconnect();
     _set(LinkState.idle, 'Disconnected');
   }
 
   Future<void> reconnect() async {
     if (cfg.bmsId.isEmpty) return;
-    await _dropLink();
-    _want = true;
-    await _connect(BluetoothDevice.fromId(cfg.bmsId), auto: false);
+    await BleLink.setTarget(cfg.bmsId, cfg.bmsName);
+    await BleLink.reconnect();
   }
 
   Future<void> forget() async {
-    await _dropLink();
+    _session++;
+    _watchdog?.cancel();
+    await BleLink.setTarget(null, null);
     cfg.bmsId = '';
     cfg.bmsName = '';
     await cfg.save();
@@ -365,15 +295,9 @@ class BmsService extends ChangeNotifier {
   }
 
   Future<bool> _send(List<int> frame) async {
-    final c = _tx;
-    if (c == null) return false;
-    try {
-      await c.write(frame, withoutResponse: c.properties.writeWithoutResponse);
-      return true;
-    } catch (e) {
-      _log('write failed: $e');
-      return false;
-    }
+    final ok = await BleLink.write(frame);
+    if (!ok) _log('command not sent (no link)');
+    return ok;
   }
 
   // ---------------- frames ----------------
@@ -381,6 +305,7 @@ class BmsService extends ChangeNotifier {
   void _onFrame(Uint8List f) {
     lastFrame = f;
     lastFrameAt = DateTime.now();
+    framesOk++;
     switch (f[4]) {
       case 0x03:
         info = JkDeviceInfo.parse(f);
@@ -484,6 +409,9 @@ class BmsService extends ChangeNotifier {
 
   // ---------------- demo ----------------
 
+  /// Demo speed: one real second = [kDemoSpeed] simulated seconds.
+  static const double kDemoSpeed = 20;
+
   void startDemo(double ratedAh, int cells) {
     if (state == LinkState.connected) return;
     _demo = _Demo(cells, ratedAh);
@@ -496,14 +424,14 @@ class BmsService extends ChangeNotifier {
         mfgDate: '',
         uptimeS: 0,
         powerOnCount: 1);
-    _set(LinkState.demo, 'Demo mode (simulated car, 60× speed)');
+    _set(LinkState.demo, 'Demo: simulated car at ${kDemoSpeed.round()}× speed');
     _demoTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      final d = _demo!.step(6, onDemoSpeed);
+      final d = _demo!.step(kDemoSpeed / 10, onDemoSpeed);
       last = d;
       lastFrameAt = DateTime.now();
       _data.add(d);
       final now = DateTime.now();
-      if (now.difference(_lastNotify).inMilliseconds > 300) {
+      if (now.difference(_lastNotify).inMilliseconds > 900) {
         _lastNotify = now;
         notifyListeners();
       }
@@ -512,18 +440,18 @@ class BmsService extends ChangeNotifier {
 
   void Function(double kmh, double dtSec)? onDemoSpeed;
 
-  void stopDemo() {
+  void stopDemo({bool reconnect = true}) {
     _demoTimer?.cancel();
     _demo = null;
     last = null;
     info = null;
     lastFrameAt = null;
     onDemoSpeed?.call(0, 0);
-    _set(LinkState.idle, 'Not connected');
-    if (cfg.bmsId.isNotEmpty) {
-      _want = true;
-      _scheduleReconnect(const Duration(seconds: 1));
-    }
+    state = LinkState.idle;
+    _applyNativeState(nativeState, nativeState == 'ready' ? 'Connected' : 'Not connected', dualChannel);
+    if (reconnect && cfg.bmsId.isNotEmpty) unawaited(BleLink.connect());
+    notifyListeners();
+    _events.add('demo_stopped');
   }
 }
 
@@ -532,7 +460,7 @@ class _Demo {
   final int n;
   final double ratedAh;
   final rnd = math.Random(7);
-  double soc = 86, speed = 0, phaseT = 0;
+  double soc = 62, speed = 0, phaseT = 0;
   int phase = 0;
   DateTime clock = DateTime.now();
   late final List<double> r = List.generate(n, (i) => i == 6 ? 0.00085 : 0.00042 + (i % 5) * 0.00002);
@@ -561,7 +489,7 @@ class _Demo {
         i = -(5 + speed * 1.35 + speed * speed * 0.012);
         if (rnd.nextDouble() < 0.10) i -= 55;
         if (rnd.nextDouble() < 0.05) i = 24;
-        if (soc < 7) {
+        if (soc < 18) {
           phase = 1;
           phaseT = 0;
           speed = 0;

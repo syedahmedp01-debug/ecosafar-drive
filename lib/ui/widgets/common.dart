@@ -397,11 +397,11 @@ class NumField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: EdgeInsets.only(bottom: hint == null ? 14 : 22),
         child: TextField(
           controller: controller,
           keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: true),
-          decoration: InputDecoration(labelText: label, helperText: hint),
+          decoration: InputDecoration(labelText: label, helperText: hint, helperMaxLines: 3),
         ),
       );
 }
@@ -416,12 +416,12 @@ class TextIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: EdgeInsets.only(bottom: hint == null ? 14 : 22),
         child: TextField(
           controller: controller,
           keyboardType: type,
           obscureText: obscure,
-          decoration: InputDecoration(labelText: label, helperText: hint),
+          decoration: InputDecoration(labelText: label, helperText: hint, helperMaxLines: 3),
         ),
       );
 }
