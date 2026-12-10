@@ -1,0 +1,38 @@
+name: BLE probe
+on:
+  push:
+    branches: [ble-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "bumble[android]"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Probe
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -packet-streamer-endpoint default
+          script: bash tool/ci/ble_probe.sh
+      - name: Save screenshots
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          cd shots && git init -q && git checkout -q -b ci-shots-probe && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm probe
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-shots-probe
