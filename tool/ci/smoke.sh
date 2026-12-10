@@ -22,11 +22,11 @@ if [ "$API" -ge 33 ]; then
   cat shots/fake_jk.log
   if grep -q "advertising as" shots/fake_jk.log; then UIARGS="$API --ble"; else echo "SIMULATED BMS DID NOT START"; exit 1; fi
 fi
-python3 tool/ci/ui.py $UIARGS 2>&1 | tee shots/steps.txt
+timeout 1500 python3 tool/ci/ui.py $UIARGS 2>&1 | tee shots/steps.txt
 code=${PIPESTATUS[0]}
 pkill -f fake_jk.py || true
-adb logcat -d -b crash > shots/crash.txt
-adb logcat -d > shots/logcat_full.txt
+timeout 120 adb logcat -d -b crash > shots/crash.txt
+timeout 180 adb logcat -d > shots/logcat_full.txt
 grep -E "flutter|AndroidRuntime|EcoSafar|BMS:|FATAL|ForegroundService" shots/logcat_full.txt | tail -600 > shots/log.txt
 echo "================ CRASH BUFFER ================"
 head -120 shots/crash.txt

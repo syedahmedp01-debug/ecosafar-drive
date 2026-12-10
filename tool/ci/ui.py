@@ -46,8 +46,11 @@ def shot(name):
     print(f'  [shot] {name}  alive={alive()}')
 
 
+BUSY = False  # set once live data streams: screens never go idle, so do not try to read them
+
+
 def _dump_once():
-    out = adb('exec-out', 'uiautomator', 'dump', '/dev/tty', timeout=40)
+    out = adb('exec-out', 'uiautomator', 'dump', '/dev/tty', timeout=15)
     i, j = out.find('<?xml'), out.rfind('</hierarchy>')
     if i >= 0 and j > i:
         try:
@@ -66,8 +69,8 @@ def center(n):
     return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 
 
-def nodes():
-    for _ in range(4):
+def nodes(attempts=2):
+    for _ in range(attempts):
         r = _dump_once()
         if r is None:
             time.sleep(1)
@@ -94,7 +97,7 @@ def find(text, timeout=20, bottom=False):
     end = time.time() + timeout
     t = text.lower()
     while time.time() < end:
-        hits = [n for n in nodes() if t in label(n).lower()]
+        hits = [n for n in nodes(1) if t in label(n).lower()]
         if hits:
             hits.sort(key=lambda n: center(n)[1], reverse=bottom)
             return hits[0]
@@ -130,7 +133,7 @@ NAV = ['Home', 'Battery', 'Trips', 'Charging', 'More']
 
 def nav(name):
     """Bottom navigation: by its label when the screen can be read, else by position."""
-    n = find(name, timeout=6, bottom=True)
+    n = None if BUSY else find(name, timeout=6, bottom=True)
     if n is not None and center(n)[1] > H * 0.85:
         tap_xy(*center(n), f'nav {name}')
         return
@@ -279,10 +282,32 @@ def wizard():
         tap('Search for BMS')
         time.sleep(3)
         shot('08a_search')
-        if not tap('JK-PB2A16S20P', timeout=40):
-            fail('BLE: simulated JK BMS not found by the search')
+        # let the search finish so the list stops moving, then pick the BMS
+        has('Search for BMS', timeout=25)
+        picked = False
+        for attempt in range(3):
+            n = find('JK-PB2A16S20P', timeout=20)
+            if n is None:
+                break
+            print(f'  device row: {label(n)!r} bounds {n.get("bounds")}')
+            tap_xy(*center(n), '"JK-PB2A16S20P"')
+            if wait_log(r'selected JK-PB2A16S20P', 8, what='device picked'):
+                picked = True
+                break
+            print('  tap did not select the device, trying again')
+        if not picked:
+            # last try: the first row sits right under the search button
+            btn = find('Search for BMS', timeout=10)
+            if btn is not None:
+                b = [int(x) for x in re.findall(r'-?\d+', btn.get('bounds'))]
+                tap_xy(W // 2, b[3] + 95, 'first device row (below the button)')
+                picked = bool(wait_log(r'selected JK-PB2A16S20P', 8, what='device picked'))
+        if not picked:
+            fail('BLE: could not pick the simulated JK BMS from the search list')
         elif not wait_live(60, 'in the setup wizard'):
             fail('BLE: no live data in the setup wizard within 60 s')
+        global BUSY
+        BUSY = True
         time.sleep(2)
         shot('08b_connected')
         ch = log_lines(r'two FFE1 channels')
@@ -302,7 +327,7 @@ def swipe_left():
 
 def tab(name):
     """Battery screen tabs: by label when readable, else swipe to the next tab."""
-    n = find(name, timeout=6)
+    n = None if BUSY else find(name, timeout=6)
     if n is not None and center(n)[1] < H * 0.3:
         tap_xy(*center(n), f'tab {name}')
     else:
@@ -404,8 +429,11 @@ def main():
         print('  simulated BMS switched off')
         time.sleep(25)
         shot('33_bms_gone')
-        subprocess.Popen(['bash', '-c', 'python3 tool/ci/fake_jk.py --transport android-netsim --profile new '
-                                        '--seconds 1500 >> shots/fake_jk.log 2>&1'])
+        # detached, so it does not hold this script's output pipe open
+        subprocess.Popen(['bash', '-c', 'exec python3 tool/ci/fake_jk.py --transport android-netsim --profile new '
+                                        '--seconds 600 >> shots/fake_jk.log 2>&1'],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
         print('  simulated BMS switched on again')
         if not wait_log(r'data channel open', 150, after=opens, what='reconnect'):
             fail('BLE: did not reconnect by itself within 150 s')

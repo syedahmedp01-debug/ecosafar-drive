@@ -29,6 +29,8 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Unit tests
         run: flutter test
+      - name: Cloud script test (Apps Script logic with the app's payload)
+        run: node tool/ci/gs_mock_test.js
       - name: Signing key (optional private secret)
         env:
           KEY_B64: ${{ secrets.ECOSAFAR_KEYSTORE_B64 }}

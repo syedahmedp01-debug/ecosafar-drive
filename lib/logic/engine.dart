@@ -1229,7 +1229,7 @@ class Engine extends ChangeNotifier {
       'soh': _r(sohPct),
       'capacity_ah': _r(capacityAh),
       'ir_mohm': _r(packIrMilli),
-      'odo_km': _r(odoKm),
+      'odo_km': _r(odoNowKm),
       'today_km': _r(today.km),
       'wh_km': _r(whPerKm, 0),
       'km_ah': _r(kmPerAh, 2),
