@@ -6,6 +6,7 @@ import '../../app_state.dart';
 import '../../bms/bms_service.dart';
 import '../../bms/jk_protocol.dart';
 import '../../cloud/uploader.dart';
+import '../../core/errors.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../platform/native.dart';
@@ -628,6 +629,23 @@ class DiagnosticsPage extends StatelessWidget {
               ),
               child: SelectableText(log.isEmpty ? 'Empty' : log,
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: C.muted, height: 1.35)),
+            ),
+            Box(
+              title: 'Errors',
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                KV('Phone', a.phoneModel),
+                if (AppErrors.lastNativeCrash != null)
+                  SelectableText('Last crash:\n${AppErrors.lastNativeCrash}',
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.warn)),
+                if (AppErrors.recent.isEmpty && AppErrors.lastNativeCrash == null)
+                  const Text('No errors recorded.', style: tSmall)
+                else
+                  for (final e in AppErrors.recent)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: SelectableText(e, style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.muted)),
+                    ),
+              ]),
             ),
             if (f != null)
               Box(

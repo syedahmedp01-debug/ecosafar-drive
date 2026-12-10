@@ -21,6 +21,13 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 
 # 1. Kotlin sources (replaces the template MainActivity)
+SRC = ROOT / 'tool' / 'android' / 'kotlin'
+REQUIRED = ['App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt', 'CrashLog.kt']
+missing = [f for f in REQUIRED if not (SRC / f).exists()]
+if missing:
+    raise SystemExit(f'Missing native sources {missing}: the manifest would point to classes that do not exist.')
+if not (ROOT / 'tool' / 'android' / 'res' / 'drawable' / 'ic_stat_ecosafar.xml').exists():
+    raise SystemExit('Missing tool/android/res resources')
 PKG.mkdir(parents=True, exist_ok=True)
 for f in (ROOT / 'tool' / 'android' / 'kotlin').glob('*.kt'):
     shutil.copy(f, PKG / f.name)
@@ -74,6 +81,10 @@ components = '''        <service
 '''
 if 'LoggerService' not in s:
     s = s.replace('</application>', components + '    </application>', 1)
+if 'EnableImpeller' not in s:
+    s = s.replace('</application>',
+                  '        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />\n'
+                  '    </application>', 1)
 queries = '''
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
@@ -85,7 +96,36 @@ if 'android:scheme="tel"' not in s:
         s = s.replace('</manifest>', '    <queries>' + queries + '\n    </queries>\n</manifest>', 1)
 man.write_text(s)
 
-# 4. Kotlin new enough for the plugins
+# 4. Signing: use the private EcoSafar key when the build provides it (GitHub secret),
+#    otherwise Flutter's default debug key.
+import os
+store = os.environ.get('ECOSAFAR_STORE_FILE', '')
+pw = os.environ.get('ECOSAFAR_STORE_PASSWORD', '')
+alias = os.environ.get('ECOSAFAR_KEY_ALIAS', 'ecosafar')
+groovy = ROOT / 'android' / 'app' / 'build.gradle'
+kts = ROOT / 'android' / 'app' / 'build.gradle.kts'
+if store and pw and pathlib.Path(store).exists():
+    if groovy.exists():
+        g = groovy.read_text()
+        cfg = (f'    signingConfigs {{\n        release {{\n            storeFile file("{store}")\n'
+               f'            storePassword System.getenv("ECOSAFAR_STORE_PASSWORD")\n            keyAlias "{alias}"\n'
+               f'            keyPassword System.getenv("ECOSAFAR_STORE_PASSWORD")\n        }}\n    }}\n\n    buildTypes {{')
+        g = g.replace('    buildTypes {', cfg, 1)
+        g = re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug', 'signingConfig = signingConfigs.release', g)
+        groovy.write_text(g)
+    elif kts.exists():
+        g = kts.read_text()
+        cfg = (f'    signingConfigs {{\n        create("release") {{\n            storeFile = file("{store}")\n'
+               f'            storePassword = System.getenv("ECOSAFAR_STORE_PASSWORD")\n            keyAlias = "{alias}"\n'
+               f'            keyPassword = System.getenv("ECOSAFAR_STORE_PASSWORD")\n        }}\n    }}\n\n    buildTypes {{')
+        g = g.replace('    buildTypes {', cfg, 1)
+        g = g.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+        kts.write_text(g)
+    print('Signing with the EcoSafar release key')
+else:
+    print('No signing secret: using the debug key')
+
+# 5. Kotlin new enough for the plugins
 for name in ['settings.gradle', 'settings.gradle.kts']:
     p = ROOT / 'android' / name
     if p.exists():
@@ -99,4 +139,3 @@ for name in ['settings.gradle', 'settings.gradle.kts']:
         p.write_text(t)
 
 print('Android project patched')
-print(s)

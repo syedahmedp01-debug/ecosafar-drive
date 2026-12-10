@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_state.dart';
+import 'core/errors.dart';
 import 'core/theme.dart';
 import 'ui/screens/battery_screen.dart';
 import 'ui/screens/charging_screen.dart';
@@ -13,17 +15,33 @@ import 'ui/screens/trips_screen.dart';
 import 'ui/setup_wizard.dart';
 import 'ui/splash.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: C.bg2,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
-  // Starts logging even when the app is launched in the background by the system.
-  unawaited(AppState.I.init());
-  runApp(const EcoSafarApp());
+void main() {
+  runZonedGuarded(() {
+    WidgetsFlutterBinding.ensureInitialized();
+    FlutterError.onError = (d) {
+      FlutterError.presentError(d);
+      AppErrors.record(d.exception, d.stack);
+    };
+    PlatformDispatcher.instance.onError = (e, s) {
+      AppErrors.record(e, s);
+      return true;
+    };
+    ErrorWidget.builder = (d) => Container(
+          padding: const EdgeInsets.all(12),
+          color: C.card,
+          child: const Text('This part could not be shown. It has been reported to EcoSafar.',
+              style: TextStyle(fontFamily: kFont, color: C.muted, fontSize: 13)),
+        );
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: C.bg2,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ));
+    // Starts logging even when the app is launched in the background by the system.
+    unawaited(AppState.I.init());
+    runApp(const EcoSafarApp());
+  }, AppErrors.record);
 }
 
 class EcoSafarApp extends StatelessWidget {
@@ -77,11 +95,15 @@ class _RootGateState extends State<RootGate> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: AppState.I.ready,
-      builder: (context, ready, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.I.ready, AppState.I.startError]),
+      builder: (context, _) {
+        final ready = AppState.I.ready.value;
         final Widget main;
-        if (!ready) {
+        final err = AppState.I.startError.value;
+        if (!ready && err != null) {
+          main = _StartError(err);
+        } else if (!ready) {
           main = const Scaffold(backgroundColor: C.bg, body: Center(child: CircularProgressIndicator()));
         } else if (!AppState.I.cfg.setupDone) {
           main = SetupWizard(onDone: () => setState(() {}));
@@ -133,4 +155,30 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+}
+
+class _StartError extends StatelessWidget {
+  final String error;
+  const _StartError(this.error);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: C.bg,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Spacer(),
+              const Icon(Icons.error_outline, color: C.warn, size: 40),
+              const SizedBox(height: 12),
+              const Text('EcoSafar Drive could not start', style: tHeader),
+              const SizedBox(height: 8),
+              Text(error, style: tSmall, maxLines: 8, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: AppState.I.retry, child: const Text('Try again')),
+              const Spacer(),
+            ]),
+          ),
+        ),
+      );
 }

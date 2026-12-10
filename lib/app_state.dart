@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'bms/bms_service.dart';
 import 'cloud/uploader.dart';
+import 'core/errors.dart';
 import 'data/config.dart';
 import 'data/db.dart';
 import 'logic/engine.dart';
@@ -17,19 +18,37 @@ class AppState {
   static final AppState I = AppState._();
   AppState._();
 
-  late final Db db;
-  late final AppConfig cfg;
-  late final AdminGuard admin;
-  late final GpsService gps;
-  late final BmsService bms;
-  late final Engine engine;
-  late final Uploader uploader;
+  late Db db;
+  late AppConfig cfg;
+  late AdminGuard admin;
+  late GpsService gps;
+  late BmsService bms;
+  late Engine engine;
+  late Uploader uploader;
 
   final ValueNotifier<bool> ready = ValueNotifier(false);
+  final ValueNotifier<String?> startError = ValueNotifier(null);
+  String phoneModel = '';
   bool _running = false;
   Future<void>? _initFuture;
 
-  Future<void> init() => _initFuture ??= _init();
+  Future<void> init() => _initFuture ??= _safeInit();
+
+  Future<void> _safeInit() async {
+    try {
+      await _init();
+    } catch (e, s) {
+      AppErrors.record(e, s);
+      startError.value = e.toString();
+    }
+  }
+
+  /// Used by the error screen.
+  Future<void> retry() async {
+    startError.value = null;
+    _initFuture = null;
+    await init();
+  }
 
   Future<void> _init() async {
     db = Db();
@@ -50,6 +69,13 @@ class AppState {
     bms.events.listen(engine.onLinkEvent);
     bms.onDemoSpeed = gps.demoTick;
     gps.onFix = engine.onFix;
+    AppErrors.sink = (m) => engine.event('app_error', m);
+    phoneModel = await Native.deviceInfo();
+    final crash = await Native.takeCrash();
+    if (crash != null) {
+      AppErrors.lastNativeCrash = crash;
+      await engine.event('app_crash', crash.length > 900 ? crash.substring(0, 900) : crash);
+    }
     ready.value = true;
     if (cfg.setupDone) await startRuntime();
   }
@@ -60,7 +86,11 @@ class AppState {
   Future<void> startRuntime() async {
     if (_running) return;
     _running = true;
-    await Native.startService('EcoSafar · ${cfg.displayName}', 'Starting…');
+    try {
+      await Native.startService('EcoSafar · ${cfg.displayName}', 'Starting…');
+    } catch (e, s) {
+      AppErrors.record(e, s);
+    }
     await Native.setAutostart(true);
     engine.startTimers();
     await bms.init();

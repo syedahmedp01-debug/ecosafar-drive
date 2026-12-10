@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -62,14 +61,19 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                     child: Opacity(
                       opacity: appear,
                       child: SizedBox(
-                        width: 190,
-                        height: 190,
+                        width: 220,
+                        height: 220,
                         child: Stack(alignment: Alignment.center, children: [
-                          Opacity(
-                            opacity: 0.85 * glow,
-                            child: ImageFiltered(
-                              imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                              child: const BrandMark(size: 170),
+                          Container(
+                            width: 220,
+                            height: 220,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(colors: [
+                                C.green.withOpacity(0.38 * glow),
+                                C.blue.withOpacity(0.16 * glow),
+                                C.bg.withOpacity(0),
+                              ], stops: const [0.0, 0.55, 1.0]),
                             ),
                           ),
                           const BrandMark(size: 170),
@@ -82,12 +86,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                     opacity: word,
                     child: Transform.translate(
                       offset: Offset(0, 12 * (1 - word)),
-                      child: Container(
-                        decoration: BoxDecoration(boxShadow: [
-                          BoxShadow(color: C.green.withOpacity(0.35 * glow), blurRadius: 40, spreadRadius: 2),
-                        ]),
-                        child: const BrandWordmark(size: 44),
-                      ),
+                      child: const BrandWordmark(size: 44),
                     ),
                   ),
                   const SizedBox(height: 10),

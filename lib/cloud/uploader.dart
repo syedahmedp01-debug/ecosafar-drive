@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../app_state.dart';
 import '../data/config.dart';
 import '../data/db.dart';
 import '../logic/engine.dart';
@@ -85,6 +86,7 @@ class Uploader extends ChangeNotifier {
         'battery': '${cfg.cellsSeries}S ${cfg.ratedAh.toStringAsFixed(0)}Ah',
         'bms': cfg.bmsName,
         'app': kAppVersion,
+        'phone_model': AppState.I.phoneModel,
       };
 
   Future<String?> run({bool force = false}) async {

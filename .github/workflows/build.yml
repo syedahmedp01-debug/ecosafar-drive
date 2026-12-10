@@ -1,12 +1,14 @@
-name: Build APK
+name: Build, test on emulators, publish
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,14 +29,83 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Unit tests
         run: flutter test
+      - name: Signing key (optional private secret)
+        env:
+          KEY_B64: ${{ secrets.ECOSAFAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/ecosafar.jks"
+            echo "ECOSAFAR_STORE_FILE=$RUNNER_TEMP/ecosafar.jks" >> "$GITHUB_ENV"
+          fi
       - name: Patch Android project
+        env:
+          ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
         run: python3 tool/patch_android.py
       - name: Build APK
+        env:
+          ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
         run: flutter build apk --release || (sleep 60 && flutter build apk --release)
-      - name: Publish APK as a release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on Android API ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tool/ci/smoke.sh ${{ matrix.api }} apk/app-release.apk
+      - name: Save screenshots to branch ci-shots-${{ matrix.api }}
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          cd shots
+          git init -q
+          git checkout -q -b ci-shots-${{ matrix.api }}
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screens ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-shots-${{ matrix.api }}
+
+  publish:
+    needs: emulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: Publish APK as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk EcoSafar-Drive.apk
-          gh release delete latest -y --cleanup-tag || true
-          gh release create latest EcoSafar-Drive.apk -t "EcoSafar Drive - latest" -n "Install EcoSafar-Drive.apk on your Android phone. Built from ${{ github.sha }}."
+          cp apk/app-release.apk EcoSafar-Drive.apk
+          gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create latest EcoSafar-Drive.apk -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive - latest" \
+            -n "Tested on Android 11 and 14 emulators before publishing. Built from ${GITHUB_SHA}."

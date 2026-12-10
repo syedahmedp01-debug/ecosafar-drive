@@ -255,10 +255,9 @@ class _RingPainter extends CustomPainter {
         Paint()
           ..shader = shader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 1.6
+          ..strokeWidth = w * 2.0
           ..strokeCap = StrokeCap.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9)
-          ..color = Colors.white.withOpacity(0.35));
+          ..color = Colors.white.withOpacity(0.16));
     canvas.drawArc(
         rect,
         start,

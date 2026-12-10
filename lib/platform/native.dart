@@ -15,8 +15,8 @@ class Native {
     }
   }
 
-  static Future<void> startService(String title, String text) =>
-      _call<bool>('startService', {'title': title, 'text': text});
+  static Future<bool> startService(String title, String text) async =>
+      (await _call<bool>('startService', {'title': title, 'text': text})) ?? false;
   static Future<void> updateService(String title, String text) =>
       _call<bool>('updateService', {'title': title, 'text': text});
   static Future<void> stopService() => _call<bool>('stopService');
@@ -29,4 +29,6 @@ class Native {
   static Future<void> requestIgnoreBatteryOptimizations() => _call<bool>('requestIgnoreBatteryOptimizations');
   static Future<bool> openAutostartSettings() async => (await _call<bool>('openAutostartSettings')) ?? false;
   static Future<bool> serviceRunning() async => (await _call<bool>('serviceRunning')) ?? false;
+  static Future<String?> takeCrash() => _call<String>('takeCrash');
+  static Future<String> deviceInfo() async => (await _call<String>('deviceInfo')) ?? 'unknown';
 }

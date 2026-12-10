@@ -1,4 +1,6 @@
-build/
+/build/
 .dart_tool/
 .packages
-android/
+/android/
+/apk/
+/shots/
