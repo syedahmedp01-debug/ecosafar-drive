@@ -152,7 +152,7 @@ def fields():
     return fs
 
 
-def type_field(index, text, verify=True):
+def type_field(index, text, verify=True, clear=False):
     """Types into the index-th text field. Retypes when the text did not land
     (slow emulators sometimes drop key events)."""
     for attempt in range(3):
@@ -160,12 +160,13 @@ def type_field(index, text, verify=True):
         if index >= len(fs):
             time.sleep(1)
             continue
-        x, y = center(fs[index])
-        adb('shell', 'input', 'tap', str(x), str(y))
+        b = [int(v) for v in re.findall(r'-?\d+', fs[index].get('bounds', '0,0,0,0'))]
+        # tap near the right end, so the cursor lands after any text already there
+        adb('shell', 'input', 'tap', str(max(b[0] + 10, b[2] - 40)), str((b[1] + b[3]) // 2))
         time.sleep(0.8)
-        if attempt > 0:
+        if attempt > 0 or clear:
             adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
-            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 30))
+            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 45)))
         adb('shell', 'input', 'text', text.replace(' ', '%s'))
         time.sleep(0.8)
         if not verify:
@@ -376,7 +377,12 @@ def wizard():
         hide_keyboard()
         tap('Test connection')
         if not has('Connected', timeout=25):
-            fail('cloud: "Test connection" to the test server failed: ' + screen_text()[:300])
+            print('  test connection failed, typing the link again')
+            type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
+            hide_keyboard()
+            tap('Test connection')
+            if not has('Connected', timeout=25):
+                fail('cloud: "Test connection" to the test server failed: ' + screen_text()[:300])
     shot('05_cloud')
     next_step('Customer consent')
     shot('06_consent')
