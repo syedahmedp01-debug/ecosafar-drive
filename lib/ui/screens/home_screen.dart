@@ -77,7 +77,7 @@ class _Hero extends StatelessWidget {
       return Box(
         gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
         child: Row(children: [
-          GaugeRing(value: 0, size: 120, child: Icon(Icons.bluetooth_searching, color: C.muted.withOpacity(0.7), size: 34)),
+          GaugeRing(value: 0, size: 120, child: Icon(Icons.bluetooth_searching, color: C.muted.withValues(alpha: 0.7), size: 34)),
           const SizedBox(width: 16),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -109,7 +109,7 @@ if store and pw and pathlib.Path(store).exists():
     if groovy.exists():
         g = groovy.read_text()
         cfg = (f'    signingConfigs {{\n        release {{\n            storeFile file("{store}")\n'
-               f'            storePassword System.getenv("ECOSAFAR_STORE_PASSWORD")\n            keyAlias "{alias}"\n'
+               f'            storePassword System.getenv("ECOSAFAR_STORE_PASSWORD")\n            storeType "pkcs12"\n            keyAlias "{alias}"\n'
                f'            keyPassword System.getenv("ECOSAFAR_STORE_PASSWORD")\n        }}\n    }}\n\n    buildTypes {{')
         g = g.replace('    buildTypes {', cfg, 1)
         g = re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug', 'signingConfig = signingConfigs.release', g)
@@ -117,7 +117,7 @@ if store and pw and pathlib.Path(store).exists():
     elif kts.exists():
         g = kts.read_text()
         cfg = (f'    signingConfigs {{\n        create("release") {{\n            storeFile = file("{store}")\n'
-               f'            storePassword = System.getenv("ECOSAFAR_STORE_PASSWORD")\n            keyAlias = "{alias}"\n'
+               f'            storePassword = System.getenv("ECOSAFAR_STORE_PASSWORD")\n            storeType = "pkcs12"\n            keyAlias = "{alias}"\n'
                f'            keyPassword = System.getenv("ECOSAFAR_STORE_PASSWORD")\n        }}\n    }}\n\n    buildTypes {{')
         g = g.replace('    buildTypes {', cfg, 1)
         g = g.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')

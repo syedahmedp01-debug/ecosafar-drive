@@ -46,7 +46,7 @@ class _TripsScreenState extends State<TripsScreen> {
                   label: Text(d == 365 ? '1 yr' : '$d d'),
                   selected: days == d,
                   onSelected: (_) => setState(() => days = d),
-                  selectedColor: C.green.withOpacity(0.2),
+                  selectedColor: C.green.withValues(alpha: 0.2),
                   side: const BorderSide(color: C.line),
                   labelStyle: TextStyle(fontFamily: kFont, color: days == d ? C.green : C.muted, fontWeight: FontWeight.w600),
                   showCheckmark: false,
@@ -116,7 +116,7 @@ class _TripRow extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(color: C.blue.withOpacity(0.12), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: C.blue.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
             child: const Icon(Icons.route, color: C.blue, size: 20),
           ),
           const SizedBox(width: 12),
@@ -136,7 +136,7 @@ class _TripRow extends StatelessWidget {
               width: 34,
               padding: const EdgeInsets.symmetric(vertical: 4),
               decoration: BoxDecoration(
-                  color: (score >= 80 ? C.green : (score >= 60 ? C.warn : C.danger)).withOpacity(0.15),
+                  color: (score >= 80 ? C.green : (score >= 60 ? C.warn : C.danger)).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8)),
               child: Text('$score',
                   textAlign: TextAlign.center,
@@ -327,7 +327,7 @@ class _RouteMap extends StatelessWidget {
           tileBuilder: darkModeTileBuilder,
         ),
         PolylineLayer(polylines: [
-          Polyline(points: points, strokeWidth: 8, color: C.blue.withOpacity(0.25)),
+          Polyline(points: points, strokeWidth: 8, color: C.blue.withValues(alpha: 0.25)),
           Polyline(points: points, strokeWidth: 4, color: C.blue),
         ]),
         MarkerLayer(markers: [

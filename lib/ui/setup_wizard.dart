@@ -360,7 +360,7 @@ class _SetupWizardState extends State<SetupWizard> {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.battery_charging_full, color: r.jk ? C.green : C.muted),
                   title: Text(r.name.isEmpty ? 'JK module (no name)' : r.name, style: tBody),
-                  subtitle: Text('${r.mac} · ${r.rssi} dBm', style: tSmall),
+                  subtitle: Text('${r.mac} · ${r.signal}', style: tSmall),
                   trailing: const Icon(Icons.chevron_right, color: C.muted),
                   onTap: () => b.pick(r),
                 ),

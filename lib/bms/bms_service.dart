@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -179,6 +178,7 @@ class BmsService extends ChangeNotifier {
       return 'Turn on Bluetooth, then search again';
     }
     found = [];
+    _seenOrder.clear();
     final err = await BleLink.startScan(const Duration(seconds: 12));
     if (err != null) {
       _log('search: $err');
@@ -192,21 +192,29 @@ class BmsService extends ChangeNotifier {
     return null;
   }
 
+  final Map<String, int> _seenOrder = {};
+
   void _onScanHit(BleHit h) {
     if (!scanning) return;
     final i = found.indexWhere((x) => x.mac == h.mac);
-    final hit = (h.name.isEmpty && i >= 0) ? BleHit(h.mac, found[i].name, h.rssi, found[i].jk || h.jk) : h;
     if (i >= 0) {
-      found[i] = hit;
+      final old = found[i];
+      final name = h.name.isEmpty ? old.name : h.name;
+      final jk = old.jk || h.jk;
+      final changed = name != old.name || jk != old.jk || old.signal != h.signal;
+      found[i] = BleHit(h.mac, name, h.rssi, jk);
+      if (!changed) return; // only the signal number moved: no need to redraw
     } else {
-      found.add(hit);
+      _seenOrder.putIfAbsent(h.mac, () => _seenOrder.length);
+      found.add(h);
     }
+    // JK-looking devices first, then named ones, otherwise in the order found (no jumping around)
     found.sort((a, b) {
       final ja = a.jk ? 1 : 0, jb = b.jk ? 1 : 0;
       if (ja != jb) return jb - ja;
       final na = a.name.isNotEmpty ? 1 : 0, nb = b.name.isNotEmpty ? 1 : 0;
       if (na != nb) return nb - na;
-      return b.rssi.compareTo(a.rssi);
+      return (_seenOrder[a.mac] ?? 0).compareTo(_seenOrder[b.mac] ?? 0);
     });
     notifyListeners();
   }
@@ -343,6 +351,11 @@ class BmsService extends ChangeNotifier {
         }
         last = d;
         _data.add(d);
+        if (framesOk % 20 == 1) {
+          // one line every ~20 s: lets support (and the test bench) see data is flowing
+          debugPrint('BMS: live frames=$framesOk V=${d.voltage.toStringAsFixed(2)} '
+              'I=${d.current.toStringAsFixed(1)} soc=${d.soc} cells=${d.cells.length}');
+        }
         final now = DateTime.now();
         if (now.difference(_lastNotify).inMilliseconds > 450) {
           _lastNotify = now;
@@ -425,6 +438,7 @@ class BmsService extends ChangeNotifier {
         uptimeS: 0,
         powerOnCount: 1);
     _set(LinkState.demo, 'Demo: simulated car at ${kDemoSpeed.round()}× speed');
+    _log('demo started');
     _demoTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       final d = _demo!.step(kDemoSpeed / 10, onDemoSpeed);
       last = d;

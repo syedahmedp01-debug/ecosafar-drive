@@ -9,6 +9,8 @@ class BleHit {
   final bool jk;
   final DateTime seen;
   BleHit(this.mac, this.name, this.rssi, this.jk) : seen = DateTime.now();
+
+  String get signal => rssi >= -67 ? 'strong signal' : (rssi >= -82 ? 'good signal' : 'weak signal');
 }
 
 /// Dart side of EcoSafar's native Bluetooth link (BleLink.kt).

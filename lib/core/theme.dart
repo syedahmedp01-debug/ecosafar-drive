@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 
 /// EcoSafar design tokens (brand: green #6ABF00, sky blue #00B5E2).
@@ -63,7 +61,7 @@ ThemeData buildTheme() {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: C.bg2,
       height: 66,
-      indicatorColor: C.green.withOpacity(0.16),
+      indicatorColor: C.green.withValues(alpha: 0.16),
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
             fontFamily: kFont,
             fontSize: 12,

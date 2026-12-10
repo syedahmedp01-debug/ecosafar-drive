@@ -123,7 +123,7 @@ class ChargingScreen extends StatelessWidget {
                           Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(color: C.green.withOpacity(0.12), borderRadius: BorderRadius.circular(12)),
+                            decoration: BoxDecoration(color: C.green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
                             child: Icon(c['full'] == 1 ? Icons.battery_full : Icons.battery_charging_full, color: C.green, size: 20),
                           ),
                           const SizedBox(width: 12),

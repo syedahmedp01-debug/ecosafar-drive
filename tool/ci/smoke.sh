@@ -6,6 +6,11 @@ API=$1
 APK=$2
 mkdir -p shots
 adb wait-for-device
+# CI emulators are slow: the Pixel Launcher keeps raising "isn't responding"
+# dialogs that swallow taps and key presses. Crashes of our app are still
+# caught (process check + crash buffer).
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
 adb install -r -g "$APK" || { echo "INSTALL FAILED"; exit 1; }
 adb logcat -c
 UIARGS="$API"

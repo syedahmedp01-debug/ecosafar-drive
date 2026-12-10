@@ -149,17 +149,44 @@ def fields():
     return fs
 
 
-def type_field(index, text):
-    fs = fields()
-    if index >= len(fs):
-        fail(f'field {index} missing ({len(fs)} fields)')
-        return
-    x, y = center(fs[index])
-    adb('shell', 'input', 'tap', str(x), str(y))
-    time.sleep(0.8)
-    adb('shell', 'input', 'text', text.replace(' ', '%s'))
-    time.sleep(0.6)
-    print(f'  typed into field {index}')
+def type_field(index, text, verify=True):
+    """Types into the index-th text field. Retypes when the text did not land
+    (slow emulators sometimes drop key events)."""
+    for attempt in range(3):
+        fs = fields()
+        if index >= len(fs):
+            time.sleep(1)
+            continue
+        x, y = center(fs[index])
+        adb('shell', 'input', 'tap', str(x), str(y))
+        time.sleep(0.8)
+        if attempt > 0:
+            adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 30))
+        adb('shell', 'input', 'text', text.replace(' ', '%s'))
+        time.sleep(0.8)
+        if not verify:
+            print(f'  typed into field {index}')
+            return True
+        fs = fields()
+        if index < len(fs) and text in (fs[index].get('text') or ''):
+            print(f'  typed into field {index}')
+            return True
+        print(f'  field {index} does not show the text yet, retyping')
+    fail(f'could not type into field {index}')
+    return False
+
+
+def next_step(expect, button='Next'):
+    """Presses the wizard button until the next step's title shows."""
+    for attempt in range(3):
+        hide_keyboard()
+        tap(button, bottom=True, required=False)
+        if has(expect, timeout=8):
+            return True
+        print(f'  "{expect}" not shown yet (try {attempt + 1})')
+    fail(f'wizard did not reach "{expect}"')
+    return False
 
 
 def hide_keyboard():
@@ -190,52 +217,97 @@ def fake_jk_log():
         return ''
 
 
-def wait_live(timeout, what):
-    """Waits for the Home screen pill 'BMS live' (real frames decoded)."""
-    end = time.time() + timeout
-    while time.time() < end:
-        if has('BMS live', timeout=3):
-            print(f'  BMS live ({what}) after {int(timeout - (end - time.time()))} s')
-            return True
+def log_lines(pattern):
+    """App log lines (Dart 'flutter' tag and the native Bluetooth link) matching pattern.
+    Data checks use the log, not the screen: a screen that updates every second
+    never looks 'idle' to uiautomator, so it cannot be read reliably."""
+    out = adb('logcat', '-d', '-s', 'flutter:*', 'EcoSafarBle:*', timeout=40)
+    return [l for l in out.splitlines() if re.search(pattern, l)]
+
+
+def wait_log(pattern, timeout, after=0, what=''):
+    """Waits until more than `after` log lines match. Returns the count (0 = timed out)."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        n = len(log_lines(pattern))
+        if n > after:
+            print(f'  log "{pattern}" seen ({what}) after {int(time.time() - t0)} s')
+            return n
         time.sleep(3)
-    return False
+    return 0
+
+
+def wait_live(timeout, what, after=0):
+    return wait_log(r'BMS: live frames=', timeout, after, what)
 
 
 def wizard():
-    tap('Start setup')
+    next_step('Admin password', button='Start setup')
     shot('03_password')
-    type_field(0, 'Eco12345')
-    type_field(1, 'Eco12345')
-    hide_keyboard()
-    tap('Next', bottom=True)
+    for attempt in range(3):
+        type_field(0, 'Eco12345', verify=False)
+        type_field(1, 'Eco12345', verify=False)
+        if next_step('Vehicle & customer') or attempt == 2:
+            break
+        problems.pop()  # retry the password page before calling it a failure
+        for i in (0, 1):  # clear both and type again
+            fs = fields()
+            if i < len(fs):
+                adb('shell', 'input', 'tap', *map(str, center(fs[i])))
+                adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+                adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 30))
     check('password')
     shot('04_vehicle')
     type_field(0, 'ES-01')
     type_field(2, 'Ahmed Test')
     type_field(3, '03001234567')
-    hide_keyboard()
-    tap('Next', bottom=True)
+    next_step('Cloud upload')
     check('vehicle')
     shot('05_cloud')
-    hide_keyboard()
-    tap('Next', bottom=True)
+    next_step('Customer consent')
     shot('06_consent')
-    tap('I agree')
+    tap('I agree')  # this button moves on by itself
     check('consent')
+    if not has('Permissions', timeout=10):
+        fail('wizard did not reach "Permissions"')
     shot('07_permissions')
-    tap('Next', bottom=True)
+    next_step('Connect the BMS')
     shot('08_connect')
+    fin = find('Finish', timeout=10, bottom=True)
+    fin_xy = center(fin) if fin is not None else (int(W * 0.66), H - 230)
     if BLE:
         tap('Search for BMS')
-        if not tap('JK-PB2A16S20P', timeout=30):
+        time.sleep(3)
+        shot('08a_search')
+        if not tap('JK-PB2A16S20P', timeout=40):
             fail('BLE: simulated JK BMS not found by the search')
-        else:
-            ok = has('Cells', timeout=60)  # the wizard shows SOC / Voltage / Cells once data decodes
-            shot('08b_connected')
-            if not ok:
-                fail('BLE: no live data in the setup wizard within 60 s')
-    tap('Finish', bottom=True)
+        elif not wait_live(60, 'in the setup wizard'):
+            fail('BLE: no live data in the setup wizard within 60 s')
+        time.sleep(2)
+        shot('08b_connected')
+        ch = log_lines(r'two FFE1 channels')
+        print('  ' + (ch[-1].strip() if ch else 'no channel line'))
+        if not ch:
+            fail('BLE: the app did not use the two-channel (new) JK module layout')
+    hide_keyboard()
+    tap_xy(*fin_xy, '"Finish"')
     time.sleep(4)
+
+
+def swipe_left():
+    y = int(H * 0.22)
+    adb('shell', 'input', 'swipe', str(int(W * 0.85)), str(y), str(int(W * 0.12)), str(y), '250')
+    time.sleep(1.5)
+
+
+def tab(name):
+    """Battery screen tabs: by label when readable, else swipe to the next tab."""
+    n = find(name, timeout=6)
+    if n is not None and center(n)[1] < H * 0.3:
+        tap_xy(*center(n), f'tab {name}')
+    else:
+        print(f'  tab {name}: screen busy, swiping')
+        swipe_left()
 
 
 def screens(tag):
@@ -244,12 +316,12 @@ def screens(tag):
     shot(f'{tag}_battery_live')
     swipe_up()
     shot(f'{tag}_battery_cells')
-    tap('Health', required=False)
+    tab('Health')
     time.sleep(2)
     shot(f'{tag}_battery_health')
     swipe_up()
     shot(f'{tag}_battery_health2')
-    tap('BMS settings', required=False)
+    tab('BMS settings')
     time.sleep(2)
     shot(f'{tag}_bms_settings')
     nav('Trips')
@@ -272,6 +344,7 @@ def main():
     if m:
         W, H = int(m.group(1)), int(m.group(2))
     print(f'== Android API {API}  screen {W}x{H}  ble={BLE} ==')
+    adb('logcat', '-G', '16M')
     adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
     time.sleep(1.6)
     shot('01_splash')
@@ -282,22 +355,21 @@ def main():
     wizard()
     if not check('finish setup'):
         return
-    if not (has('Waiting for the battery', 10) or has('Range', 5) or has('% battery', 5)):
-        fail(f'home screen not reached after setup: {screen_text()[:800]}')
+    if not wait_log(r'APP: runtime started', 20, what='setup finished'):
+        fail(f'setup did not finish (no runtime start): {screen_text()[:800]}')
         return
+    if log_lines(r'APP: start error'):
+        fail('start error: ' + log_lines(r'APP: start error')[-1])
     shot('09_home')
 
     if BLE:
-        if not wait_live(60, 'after setup'):
-            fail('BLE: home never showed "BMS live"')
+        time.sleep(3)
         shot('10_home_live')
         swipe_up()
         shot('11_home_live_scrolled')
         screens('20')
         tap('BMS connection')
-        time.sleep(1.5)
-        if not has('two FFE1', timeout=8):
-            fail('BLE: the app did not report the two-channel (new) JK module')
+        time.sleep(2)
         shot('30_bms_page_connected')
         back()
         tap('Diagnostics', required=False)
@@ -306,32 +378,42 @@ def main():
         back()
         nav('Home')
         # Background: the link must stay up with the app closed.
-        before = fake_jk_log().count('streaming cell frames')
+        live_before = len(log_lines(r'BMS: live frames='))
+        fake_before = fake_jk_log().count('streaming cell frames')
         adb('shell', 'input', 'keyevent', '3')
-        time.sleep(45)
+        time.sleep(50)
         svc = adb('shell', 'dumpsys', 'activity', 'services', PKG)
         print('  service running in background:', 'LoggerService' in svc, ' isForeground:', 'isForeground=true' in svc)
         if not alive():
             fail('process died in background')
+        live_after = len(log_lines(r'BMS: live frames='))
         log = fake_jk_log()
-        after = log.count('streaming cell frames')
-        print(f'  fake BMS progress lines while in background: {before} -> {after}')
-        if after <= before or log.rfind('disconnected') > log.rfind('streaming cell frames'):
-            fail('BLE: link did not stay up in the background')
+        fake_after = log.count('streaming cell frames')
+        print(f'  in background: app data lines {live_before} -> {live_after}, BMS progress lines {fake_before} -> {fake_after}')
+        if live_after <= live_before:
+            fail('BLE: no data decoded while the app was in the background')
+        if log.rfind('disconnected') > log.rfind('streaming cell frames'):
+            fail('BLE: link dropped in the background')
         adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
         time.sleep(3)
         check('reopen')
         shot('32_reopen_live')
         # Reconnect: the BMS disappears, then comes back. The app must reconnect alone.
+        opens = len(log_lines(r'data channel open'))
         subprocess.run(['bash', '-c', 'pkill -f fake_jk.py; sleep 1'])
         print('  simulated BMS switched off')
-        time.sleep(20)
+        time.sleep(25)
         shot('33_bms_gone')
         subprocess.Popen(['bash', '-c', 'python3 tool/ci/fake_jk.py --transport android-netsim --profile new '
                                         '--seconds 1500 >> shots/fake_jk.log 2>&1'])
         print('  simulated BMS switched on again')
-        if not wait_live(150, 'after the BMS came back'):
+        if not wait_log(r'data channel open', 150, after=opens, what='reconnect'):
             fail('BLE: did not reconnect by itself within 150 s')
+        else:
+            live_now = len(log_lines(r'BMS: live frames='))
+            if not wait_live(45, 'after reconnect', after=live_now):
+                fail('BLE: reconnected but no data afterwards')
+        time.sleep(2)
         shot('34_reconnected')
         check('reconnect')
     else:
@@ -345,8 +427,8 @@ def main():
         nav('Home')
         time.sleep(15)
         check('demo running')
-        if not has('Demo', timeout=5):
-            fail('demo: the top bar does not say Demo')
+        if not log_lines(r'demo started'):
+            fail('demo did not start')
         shot('12_home_demo')
         swipe_up()
         shot('13_home_demo_scrolled')

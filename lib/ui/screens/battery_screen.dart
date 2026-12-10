@@ -193,7 +193,7 @@ class _CellTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: C.bg2,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: warn ? C.warn : (isMax || isMin ? c.withOpacity(0.7) : C.line), width: isMax || isMin || warn ? 1.4 : 1),
+        border: Border.all(color: warn ? C.warn : (isMax || isMin ? c.withValues(alpha: 0.7) : C.line), width: isMax || isMin || warn ? 1.4 : 1),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Row(children: [
@@ -302,7 +302,13 @@ class _Health extends StatelessWidget {
               KV('Regenerated', '${f1(e.totalRegenWh / 1000)} kWh', color: C.green),
               KV('Expected cycles left (to 80%)', thousands(life.cycles), color: C.green),
               KV('Your use', perDay > 0 ? '${f2(perDay)} cycles per day' : 'learning…'),
-              if (perDay > 0) KV('Expected life left', '≈ ${f1(life.cycles / perDay / 365)} years', color: C.green),
+              if (perDay > 0)
+                KV(
+                    'Expected life left',
+                    life.cycles / perDay / 365 > 15
+                        ? '15+ years (calendar ageing limits it, not your use)'
+                        : '≈ ${f1(life.cycles / perDay / 365)} years',
+                    color: C.green),
               Hint(life.basis),
             ]),
           ),

@@ -42,7 +42,7 @@ class Box extends StatelessWidget {
         color: gradient == null ? C.card : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent?.withOpacity(0.55) ?? C.line),
+        border: Border.all(color: accent?.withValues(alpha: 0.55) ?? C.line),
       ),
       child: onTap == null
           ? body
@@ -108,7 +108,7 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: color.withOpacity(0.14), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 5)],
           Text(text, style: TextStyle(fontFamily: kFont, color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
@@ -165,7 +165,7 @@ class AlertBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: c.withOpacity(0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.withOpacity(0.4))),
+          color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.withValues(alpha: 0.4))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(level >= 1 ? Icons.warning_amber_rounded : Icons.check_circle_outline, color: c, size: 20),
         const SizedBox(width: 10),
@@ -197,7 +197,7 @@ class Meter extends StatelessWidget {
             widthFactor: value.isFinite ? value.clamp(0.0, 1.0).toDouble() : 0,
             child: Container(
               height: height,
-              decoration: BoxDecoration(gradient: LinearGradient(colors: [color.withOpacity(0.7), color])),
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [color.withValues(alpha: 0.7), color])),
             ),
           ),
         ]),
@@ -245,7 +245,7 @@ class _RingPainter extends CustomPainter {
     if (v <= 0) return;
     final shader = (color == null
             ? const SweepGradient(startAngle: start, endAngle: start + sweep, colors: [C.blue, C.green])
-            : SweepGradient(startAngle: start, endAngle: start + sweep, colors: [color!.withOpacity(0.7), color!]))
+            : SweepGradient(startAngle: start, endAngle: start + sweep, colors: [color!.withValues(alpha: 0.7), color!]))
         .createShader(rect);
     canvas.drawArc(
         rect,
@@ -257,7 +257,7 @@ class _RingPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = w * 2.0
           ..strokeCap = StrokeCap.round
-          ..color = Colors.white.withOpacity(0.16));
+          ..color = Colors.white.withValues(alpha: 0.16));
     canvas.drawArc(
         rect,
         start,

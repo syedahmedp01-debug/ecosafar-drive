@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -17,29 +18,49 @@ class Splash extends StatefulWidget {
 class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
   late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
   AppLifecycleListener? _life;
+  Timer? _fallback;
   bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    // The app's engine is started with the phone (for background logging), so
-    // this widget can exist long before anyone looks at it. The animation only
-    // starts once the app is actually on screen.
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      _start();
-    } else {
-      _life = AppLifecycleListener(onResume: _start, onShow: _start);
-    }
+    // The engine starts with the phone (for background logging), so this
+    // widget can be built long before anything is on screen. The animation
+    // waits until the app is in front and its window has a size, then one
+    // more frame, so the user actually sees it from the beginning.
+    _life = AppLifecycleListener(onResume: _maybeStart, onShow: _maybeStart);
   }
 
-  void _start() {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _maybeStart(); // called again when the window gets its size
+  }
+
+  void _maybeStart() {
+    if (_started || !mounted) return;
+    if (MediaQuery.sizeOf(context).isEmpty) return; // no window yet
+    // Never block the app: start anyway a few seconds after the window appears.
+    _fallback ??= Timer(const Duration(seconds: 4), _go);
+    final st = WidgetsBinding.instance.lifecycleState;
+    if (st == null || st == AppLifecycleState.resumed) _go();
+  }
+
+  void _go() {
     if (_started || !mounted) return;
     _started = true;
-    c.forward().whenComplete(widget.onDone);
+    _fallback?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 250), () {
+        if (mounted) c.forward().whenComplete(widget.onDone);
+      });
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
+    _fallback?.cancel();
     _life?.dispose();
     c.dispose();
     super.dispose();
@@ -67,7 +88,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                 gradient: RadialGradient(
                   center: const Alignment(0, -0.15),
                   radius: 0.9,
-                  colors: [Color.lerp(C.bg2, C.green.withOpacity(0.18), glow)!, C.bg],
+                  colors: [Color.lerp(C.bg2, C.green.withValues(alpha: 0.18), glow)!, C.bg],
                 ),
               ),
               child: Center(
@@ -86,9 +107,9 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               gradient: RadialGradient(colors: [
-                                C.green.withOpacity(0.38 * glow),
-                                C.blue.withOpacity(0.16 * glow),
-                                C.bg.withOpacity(0),
+                                C.green.withValues(alpha: 0.38 * glow),
+                                C.blue.withValues(alpha: 0.16 * glow),
+                                C.bg.withValues(alpha: 0),
                               ], stops: const [0.0, 0.55, 1.0]),
                             ),
                           ),

@@ -40,6 +40,7 @@ class AppState {
     } catch (e, s) {
       AppErrors.record(e, s);
       startError.value = e.toString();
+      debugPrint('APP: start error $e');
     }
   }
 
@@ -86,6 +87,7 @@ class AppState {
   Future<void> startRuntime() async {
     if (_running) return;
     _running = true;
+    debugPrint('APP: runtime started');
     try {
       await Native.startService('EcoSafar · ${cfg.displayName}', 'Starting…');
     } catch (e, s) {
