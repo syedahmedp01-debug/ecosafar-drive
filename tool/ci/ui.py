@@ -165,8 +165,10 @@ def type_field(index, text, verify=True, clear=False):
         adb('shell', 'input', 'tap', str(max(b[0] + 10, b[2] - 40)), str((b[1] + b[3]) // 2))
         time.sleep(0.8)
         if attempt > 0 or clear:
+            # empty the field whatever the cursor position (prefilled links are ~100 chars)
             adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
-            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 160)))  # prefilled links are ~100 chars
+            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 160)))
+            adb('shell', 'input', 'keyevent', *(['KEYCODE_FORWARD_DEL'] * (len(text) + 160)))
         adb('shell', 'input', 'text', text.replace(' ', '%s'))
         time.sleep(0.8)
         if not verify:
@@ -426,28 +428,35 @@ def register():
     tap('Use a different server', timeout=10)
     # these fields hold the real EcoSafar link and key (built into release builds): replace them
     type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
+    hide_keyboard()
     type_field(1, 'test-key-123', verify=False, clear=True)
     hide_keyboard()
     if BLE:
-        type_field(2, 'ES-01')
-        type_field(3, key)
-        hide_keyboard()
-        shot('03_register')
         for attempt in range(2):
+            if attempt:
+                type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
+                hide_keyboard()
+                type_field(1, 'test-key-123', verify=False, clear=True)
+                hide_keyboard()
+            type_field(2, 'ES-01', clear=attempt > 0)
+            hide_keyboard()
+            type_field(3, key, clear=attempt > 0)
+            hide_keyboard()
+            shot('03_register')
             tap('Register', bottom=True)
             if has('Admin password', timeout=30):
                 print('  registered with the key')
                 return True
             print('  not registered yet: ' + screen_text()[:300])
-            type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
-            hide_keyboard()
         fail('register: the phone did not register with the key: ' + screen_text()[:300])
         return False
     tap('No key? Ask EcoSafar')
     time.sleep(1)
-    type_field(2, 'Uncle Test')
-    type_field(3, '03110000000')
-    type_field(4, 'ES-01')
+    type_field(2, 'Uncle Test', clear=True)
+    hide_keyboard()
+    type_field(3, '03110000000', clear=True)
+    hide_keyboard()
+    type_field(4, 'ES-01', clear=True)
     hide_keyboard()
     shot('03_ask')
     tap('Ask EcoSafar to activate', bottom=True)
