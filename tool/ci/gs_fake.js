@@ -86,15 +86,20 @@ function load(uploadKey = 'test-key-123') {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
     Session: { getScriptTimeZone: () => 'UTC' },
     MimeType: { CSV: 'text/csv' },
+    HtmlService: {
+      createHtmlOutput: (h) => ({ html: h, setTitle() { return this; }, addMetaTag() { return this; } }),
+    },
     ContentService: { createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
   };
   vm.createContext(ctx);
   let src = fs.readFileSync(path.join(__dirname, '../../cloud/EcoSafarFleet.gs'), 'utf8');
   src = src.replace(/const UPLOAD_KEY = '[^']*';/, `const UPLOAD_KEY = ${JSON.stringify(uploadKey)};`);
-  vm.runInContext(src + '\nthis.__doPost = doPost; this.__doGet = doGet;', ctx);
+  vm.runInContext(src + '\nthis.__doPost = doPost; this.__doGet = doGet; this.__dash = dashboardCall;', ctx);
   return {
     doPost: (body) => JSON.parse(ctx.__doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
-    doGet: () => JSON.parse(ctx.__doGet().text),
+    doGet: () => JSON.parse(ctx.__doGet({ parameter: { json: '1' } }).text),
+    page: () => ctx.__doGet({ parameter: {} }).html,
+    dashboardCall: (body) => JSON.parse(JSON.stringify(ctx.__dash(body))),
     state: { files, sheets, props },
   };
 }
@@ -118,6 +123,12 @@ if (require.main === module && process.argv[2] === 'serve') {
             vehicles: (s.sheets.Vehicles || []).slice(1).map(r => r[0]),
             customers: (s.sheets.Customers || []).slice(1).map(r => r[0]),
             phones: (s.sheets.Phones || []).slice(1).map(r => [r[1], r[4]]) };
+        } else if (req.method === 'GET' && !req.url.includes('json')) {
+          // the owner's web dashboard; the page talks to this server with POST /exec
+          const html = srv.page().replace('<script>\n(function () {', '<script>window.ECOSAFAR_API = "/exec";\n(function () {');
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(html);
+          return;
         } else if (req.method === 'GET') {
           out = srv.doGet();
         } else {

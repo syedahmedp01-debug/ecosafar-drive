@@ -54,11 +54,20 @@ When it is green, both apps on the release page have the link built in.
 - **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
   (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
+## Web dashboard (laptop or any browser)
+
+Open the **Web app URL** itself in a browser. It is the full EcoSafar Fleet control page: live map,
+every car with battery details, routes coloured by speed, daily km / energy / efficiency charts, trips,
+charging, events, customers and keys (add, WhatsApp, activate phones, block, new key), alerts and the
+settings for all cars. It asks for the owner password (the same as EcoSafar Admin).
+Add `?json=1` to the link for the plain server check.
+
 ## Updating the script later
 
 Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
-(Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.)
+(Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
+Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard.html`.)
 
 ## Notes
 

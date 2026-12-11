@@ -138,4 +138,11 @@ assert.strictEqual(day.points.length, 3);
 for (let i = 0; i < 8; i++) post({ action: 'fleet', password: 'guess' + i });
 assert.ok(/Too many/.test(post({ action: 'fleet', password: 'Owner-Pass-1' }).error), 'locked after 8 wrong tries');
 
-console.log('Cloud server test: PASS (owner password, customers and keys, registration by key and by owner, uploads only from registered phones, no duplicates, settings, block, key reset, fleet, vehicle, GPS track, lock-outs)');
+// ---- web dashboard
+assert.strictEqual(srv.doGet().version, 4);
+const page = srv.page();
+assert.ok(page.includes('<title>EcoSafar Fleet</title>') && page.includes('dashboardCall'), 'dashboard page served');
+assert.ok(!page.includes('%%LOGO%%'), 'logo built in');
+assert.strictEqual(srv.dashboardCall({ action: 'hello' }).hasPassword, true);
+
+console.log('Cloud server test: PASS (web dashboard, owner password, customers and keys, registration by key and by owner, uploads only from registered phones, no duplicates, settings, block, key reset, fleet, vehicle, GPS track, lock-outs)');
