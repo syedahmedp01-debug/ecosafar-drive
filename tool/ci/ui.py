@@ -128,6 +128,20 @@ def tap(text, timeout=20, bottom=False, required=True):
     return True
 
 
+def tap_exact(text, timeout=10):
+    """Taps the lowest element whose text or description is exactly `text`."""
+    end = time.time() + timeout
+    while time.time() < end:
+        hits = [n for n in nodes(1) if text in ((n.get('text') or '').strip(), (n.get('content-desc') or '').strip())]
+        if hits:
+            hits.sort(key=lambda n: center(n)[1], reverse=True)
+            tap_xy(*center(hits[0]), f'"{text}" (exact)')
+            return True
+        time.sleep(1)
+    print(f'  !! not found (exact): {text}')
+    return False
+
+
 NAV = ['Home', 'Battery', 'Trips', 'Charging', 'More']
 
 
@@ -410,14 +424,20 @@ def admin_app():
     admin_nav('Settings')
     time.sleep(2)
     shot('52_admin_settings')
-    if tap('Optional', timeout=10, bottom=True, required=False):
-        tap('Save', bottom=True, required=False)
+    if tap_exact('Optional'):
+        if has('EcoSafar box: Optional', timeout=8):
+            shot('53_admin_esp_confirm')
+            tap_exact('Save')
+        else:
+            fail('admin: no confirm dialog after choosing "Optional": ' + screen_text()[:400])
         time.sleep(4)
         esp = owner('customers').get('settings', {}).get('esp')
         print('  test server: EcoSafar box setting =', esp)
         if esp != 'optional':
             fail(f'admin: ESP box setting not saved (server has {esp})')
-        shot('53_admin_settings_saved')
+        shot('54_admin_settings_saved')
+    else:
+        fail('admin: "Optional" (EcoSafar box) not found: ' + screen_text()[:400])
     if adb('shell', 'pidof', ADMIN).strip() == '':
         fail('admin: app crashed')
 

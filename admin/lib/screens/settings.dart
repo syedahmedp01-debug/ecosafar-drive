@@ -88,6 +88,7 @@ class _FleetSettingsBoxState extends State<FleetSettingsBox> {
   Future<void> _save(Map<String, Object?> s, String done) async {
     setState(() => busy = true);
     final e = await Customers.I.change(() => Api.I.saveSettings(s));
+    debugPrint('ADMIN: settings $s: ${e ?? 'ok'}');
     if (!mounted) return;
     setState(() => busy = false);
     toast(context, e ?? done);
@@ -118,6 +119,7 @@ class _FleetSettingsBoxState extends State<FleetSettingsBox> {
                     ? null
                     : (v) async {
                         final next = v.first;
+                        debugPrint('ADMIN: box setting tapped $next');
                         if (next != 'off' &&
                             !await confirm(context, 'EcoSafar box: ${next == 'required' ? 'Required' : 'Optional'}?',
                                 'The box is not built yet, so this changes nothing in the apps today. '
