@@ -166,7 +166,7 @@ def type_field(index, text, verify=True, clear=False):
         time.sleep(0.8)
         if attempt > 0 or clear:
             adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
-            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 45)))
+            adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 160)))  # prefilled links are ~100 chars
         adb('shell', 'input', 'text', text.replace(' ', '%s'))
         time.sleep(0.8)
         if not verify:
@@ -327,7 +327,7 @@ def admin_app():
     shot('40_admin_start')
     if not has('Server link', timeout=8):
         tap('Change server', timeout=15)
-    type_field(0, 'http://10.0.2.2:8787/exec')
+    type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
     hide_keyboard()
     tap('Continue')
     if has('Create the owner password', timeout=25):
@@ -424,8 +424,9 @@ def register():
         fail('test server: could not create customer ES-01')
         return False
     tap('Use a different server', timeout=10)
-    type_field(0, 'http://10.0.2.2:8787/exec')
-    type_field(1, 'test-key-123', verify=False)
+    # these fields hold the real EcoSafar link and key (built into release builds): replace them
+    type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
+    type_field(1, 'test-key-123', verify=False, clear=True)
     hide_keyboard()
     if BLE:
         type_field(2, 'ES-01')
