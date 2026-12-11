@@ -340,9 +340,13 @@ def admin_app():
         tap('Create and open')
     elif has('Owner password', timeout=5):  # set already (the test created customer ES-01 on the server)
         shot('41_admin_password')
-        type_field(0, OWNER_PW, verify=False)
-        hide_keyboard()
-        tap('Open', bottom=True)
+        for attempt in range(3):  # a hidden field can't be checked: slow emulators drop letters, so retype
+            type_field(0, OWNER_PW, verify=False, clear=attempt > 0)
+            hide_keyboard()
+            tap('Open', bottom=True)
+            if not has('Wrong password', timeout=12):
+                break
+            print('  admin: wrong password (letters dropped while typing), typing again')
     else:
         fail('admin: no password screen: ' + screen_text()[:300])
         return
