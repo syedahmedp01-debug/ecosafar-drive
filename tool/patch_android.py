@@ -160,4 +160,13 @@ for p in [groovy, kts]:
             t += '\ndependencies {\n    implementation("com.google.android.gms:play-services-location:21.3.0")\n}\n'
             p.write_text(t)
 
+# 8. Target Android 16 (API 36), as Google Play requires for new apps and updates.
+#    Pinned, so a newer Flutter template (Android 17) does not change app behaviour unnoticed.
+for p in [groovy, kts]:
+    if p.exists():
+        t = p.read_text()
+        t = re.sub(r'targetSdk(Version)?\s*=?\s*flutter\.targetSdkVersion', 'targetSdk = 36', t)
+        assert 'targetSdk = 36' in t, 'could not set targetSdk 36 in ' + p.name
+        p.write_text(t)
+
 print('Android project patched')

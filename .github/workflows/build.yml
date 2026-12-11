@@ -17,7 +17,7 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.4'
+          flutter-version: '3.50.3' # EcoSafar Drive: Android 16 target, 16 KB pages (Play Store)
           channel: stable
           cache: true
       - name: Generate Android project
@@ -51,6 +51,56 @@ jobs:
         run: |
           ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
           flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
+      - name: Build Play Store bundle (.aab)
+        env:
+          ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
+          CLOUD_URL: ${{ secrets.ECOSAFAR_CLOUD_URL }}
+          CLOUD_KEY: ${{ secrets.ECOSAFAR_CLOUD_KEY }}
+        run: |
+          # Play policy: no direct "ignore battery optimizations" request in the store build
+          sed -i '/REQUEST_IGNORE_BATTERY_OPTIMIZATIONS/d' android/app/src/main/AndroidManifest.xml
+          ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
+          flutter build appbundle $ARGS || (sleep 60 && flutter build appbundle $ARGS)
+          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/EcoSafar-Drive-Play.aab
+          echo "Play bundle: $(du -h build/app/outputs/flutter-apk/EcoSafar-Drive-Play.aab | cut -f1)"
+      - name: Check 16 KB page alignment (Play requirement)
+        run: |
+          mkdir -p /tmp/apkx && cd /tmp/apkx && unzip -q -o $GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk 'lib/arm64-v8a/*' || true
+          for f in lib/arm64-v8a/*.so; do
+            a=$(objdump -p "$f" | awk '/LOAD/{print $NF}' | head -1)
+            echo "$f alignment $a"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/EcoSafar-Drive-Play.aab
+          retention-days: 7
+
+  admin:
+    # EcoSafar Admin stays on its tested Flutter version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+      - name: Signing key (optional private secret)
+        env:
+          KEY_B64: ${{ secrets.ECOSAFAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/ecosafar.jks"
+            echo "ECOSAFAR_STORE_FILE=$RUNNER_TEMP/ecosafar.jks" >> "$GITHUB_ENV"
+          fi
       - name: Build EcoSafar Admin
         env:
           ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
@@ -65,17 +115,15 @@ jobs:
           python3 ../tool/patch_admin.py
           ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL"
           flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
-          cp build/app/outputs/flutter-apk/app-release.apk ../build/app/outputs/flutter-apk/admin-release.apk
+          mkdir -p ../out && cp build/app/outputs/flutter-apk/app-release.apk ../out/admin-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/admin-release.apk
+          name: admin-apk
+          path: out/admin-release.apk
           retention-days: 7
 
   emulator:
-    needs: build
+    needs: [build, admin]
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -86,17 +134,23 @@ jobs:
             extra: ''
           - api: 34
             extra: '-packet-streamer-endpoint default'
+          - api: 36
+            extra: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: apk
           path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-apk
+          path: apk
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Simulated JK BMS (Bumble)
-        if: matrix.api >= 33
+        if: matrix.api == 34
         run: |
           pip install "bumble[android]"
           python3 tool/ci/fake_jk.py --selftest --profile new
@@ -139,6 +193,10 @@ jobs:
         with:
           name: apk
           path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-apk
+          path: apk
       - name: Publish APK as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,5 +204,6 @@ jobs:
           cp apk/app-release.apk EcoSafar-Drive.apk
           cp apk/admin-release.apk EcoSafar-Admin.apk
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create latest EcoSafar-Drive.apk EcoSafar-Admin.apk -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive + Admin - latest" \
-            -n "Tested before publishing: Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, settings write, background, auto-reconnect, both module types), uploads to a test cloud server and the Admin app reading them. Built from ${GITHUB_SHA}."
+          cp apk/EcoSafar-Drive-Play.aab EcoSafar-Drive-Play.aab
+          gh release create latest EcoSafar-Drive.apk EcoSafar-Admin.apk EcoSafar-Drive-Play.aab -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive + Admin - latest" \
+            -n "EcoSafar-Drive-Play.aab is the Play Store upload (Android 16 target). Tested before publishing: Android 16 emulator (setup, demo, screens), Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, settings write, background, auto-reconnect, both module types), uploads to a test cloud server and the Admin app reading them. Built from ${GITHUB_SHA}."

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: smoke.sh <api> <apk>   (runs inside the emulator job)
-# On API 34 a simulated JK BMS joins the emulator's Bluetooth (netsim) and the
+# On API 34 (only) a simulated JK BMS joins the emulator's Bluetooth (netsim) and the
 # UI test connects to it for real.
 API=$1
 APK=$2
@@ -18,7 +18,7 @@ ADMIN_APK="$(dirname "$APK")/admin-release.apk"
 node tool/ci/gs_fake.js serve 8787 test-key-123 > shots/server.log 2>&1 &
 adb logcat -c
 UIARGS="$API"
-if [ "$API" -ge 33 ]; then
+if [ "$API" = 34 ]; then
   adb shell cmd bluetooth_manager enable >/dev/null 2>&1
   sleep 3
   python3 tool/ci/fake_jk.py --transport android-netsim --profile new --seconds 2400 > shots/fake_jk.log 2>&1 &

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -64,9 +65,16 @@ object NativeBridge {
                     }
                     "requestIgnoreBatteryOptimizations" -> {
                         if (Build.VERSION.SDK_INT >= 23) {
-                            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + app.packageName))
+                            // The Play Store build does not have this permission (Play policy): there the
+                            // app opens its own "App info" page, where the user picks Battery: Unrestricted.
+                            val i = if (declares(app, "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+                                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + app.packageName))
+                            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.packageName))
                             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            app.startActivity(i)
+                            try {
+                                app.startActivity(i)
+                            } catch (_: Exception) {
+                            }
                         }
                         result.success(true)
                     }
@@ -84,6 +92,14 @@ object NativeBridge {
                 result.error("native", e.message, null)
             }
         }
+    }
+
+    private fun declares(ctx: Context, perm: String): Boolean = try {
+        @Suppress("DEPRECATION")
+        ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains(perm) == true
+    } catch (_: Exception) {
+        false
     }
 
     /** Autostart screens of phone brands common in Pakistan. */
