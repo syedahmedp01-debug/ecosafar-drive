@@ -71,6 +71,13 @@ object NativeBridge {
                         result.success(true)
                     }
                     "openAutostartSettings" -> result.success(openAutostart(app))
+                    "hasAutostartScreen" -> result.success(autostartTarget(app) != null)
+                    "takeBootStart" -> {
+                        val p = app.getSharedPreferences("ecosafar", Context.MODE_PRIVATE)
+                        val at = p.getLong("boot_at", 0L)
+                        p.edit().remove("boot_at").apply()
+                        result.success(at > 0 && System.currentTimeMillis() - at < 10 * 60_000L)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -80,26 +87,37 @@ object NativeBridge {
     }
 
     /** Autostart screens of phone brands common in Pakistan. */
-    private fun openAutostart(ctx: Context): Boolean {
-        val targets = listOf(
-            "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
-            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
-            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
-            "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
-            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
-            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
-            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
-            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
-            "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity"
-        )
+    private val targets = listOf(
+        "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+        "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+        "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+        "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+        "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+        "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+        "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+        "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+        "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity"
+    )
+
+    /** The first brand autostart screen that exists on this phone (none on Google Pixel). */
+    private fun autostartTarget(ctx: Context): Intent? {
         for ((pkg, cls) in targets) {
+            val i = Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
-                val i = Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(i)
-                return true
+                if (ctx.packageManager.resolveActivity(i, 0) != null) return i
             } catch (_: Exception) {
             }
         }
-        return false
+        return null
+    }
+
+    private fun openAutostart(ctx: Context): Boolean {
+        val i = autostartTarget(ctx) ?: return false
+        return try {
+            ctx.startActivity(i)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 }

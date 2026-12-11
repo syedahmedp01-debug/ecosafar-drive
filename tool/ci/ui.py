@@ -442,6 +442,84 @@ def admin_app():
         fail('admin: app crashed')
 
 
+def reboot_test():
+    """The phone restarts: EcoSafar Drive must start logging by itself, without being opened
+    (this is what a Google Pixel does: no brand "Autostart" switch)."""
+    print('  restarting the phone (emulator) ...')
+    adb('reboot', timeout=30)
+    time.sleep(15)
+    try:
+        subprocess.run(['adb', 'wait-for-device'], timeout=420)
+    except Exception as e:  # noqa
+        fail(f'reboot: emulator did not come back ({e})')
+        return
+    t0 = time.time()
+    while time.time() - t0 < 420:
+        if adb('shell', 'getprop', 'sys.boot_completed', timeout=20).strip() == '1':
+            break
+        time.sleep(5)
+    else:
+        fail('reboot: Android did not finish starting')
+        return
+    print(f'  Android started again after {time.time() - t0:.0f} s')
+    adb('shell', 'input', 'keyevent', '82')  # wake the screen (no PIN on the emulator)
+    pid, svc = '', ''
+    for _ in range(40):
+        pid = adb('shell', 'pidof', PKG).strip()
+        svc = adb('shell', 'dumpsys', 'activity', 'services', PKG)
+        if pid and 'LoggerService' in svc:
+            break
+        time.sleep(5)
+    print('  after restart: app running', bool(pid), '· logging service', 'LoggerService' in svc,
+          '· foreground', 'isForeground=true' in svc)
+    boot = adb('logcat', '-d', '-s', 'EcoSafar:*', timeout=40)
+    print('  ' + ' | '.join(l.strip()[-100:] for l in boot.splitlines() if 'BOOT' in l or 'RADIOS' in l)[:600])
+    if not pid or 'LoggerService' not in svc:
+        fail('reboot: EcoSafar Drive did not start by itself after the phone restarted')
+        return
+    if not wait_log(r'APP: runtime started', 90, what='logging after restart'):
+        fail('reboot: the app process started but logging did not')
+    if not wait_log(r'APP: started after phone restart', 30, what='restart noticed'):
+        fail('reboot: the restart was not recorded (app_start event)')
+    shot('90_after_restart')
+    radios_test()
+
+
+def radios_test():
+    """App in the background: switching Location or Bluetooth off must raise an alert at once."""
+    def note(text):
+        return text in adb('shell', 'dumpsys', 'notification', '--noredact', timeout=40)
+    for name, off, on, text in [
+        ('Location', [['cmd', 'location', 'set-location-enabled', 'false'], ['settings', 'put', 'secure', 'location_mode', '0']],
+         [['cmd', 'location', 'set-location-enabled', 'true'], ['settings', 'put', 'secure', 'location_mode', '3']], 'Location is off'),
+        ('Bluetooth', [['svc', 'bluetooth', 'disable']], [['svc', 'bluetooth', 'enable']], 'Bluetooth is off'),
+    ]:
+        for c in off:
+            adb('shell', *c, timeout=20)
+        seen = False
+        for _ in range(10):
+            time.sleep(2)
+            if note(text):
+                seen = True
+                break
+        print(f'  {name} off: alert shown = {seen}')
+        if seen:
+            shot(f'91_{name.lower()}_off_alert')
+        else:
+            fail(f'radios: no "{text}" alert after switching {name} off')
+        for c in on:
+            adb('shell', *c, timeout=20)
+        gone = False
+        for _ in range(10):
+            time.sleep(2)
+            if not note(text):
+                gone = True
+                break
+        print(f'  {name} on again: alert removed = {gone}')
+        if not gone:
+            fail(f'radios: "{text}" alert stayed after {name} was switched on')
+
+
 def register():
     """Register step. BLE run: car number + key. Demo run: "Ask EcoSafar to activate", then the owner
     activates the phone on the server and the app must continue by itself."""
@@ -630,6 +708,10 @@ def main():
         W, H = int(m.group(1)), int(m.group(2))
     print(f'== Android API {API}  screen {W}x{H}  ble={BLE} ==')
     adb('logcat', '-G', '16M')
+    # Bluetooth and Location on, as on a customer's phone (the app asks to turn them on otherwise)
+    for c in (['svc', 'bluetooth', 'enable'], ['cmd', 'bluetooth_manager', 'enable'],
+              ['settings', 'put', 'secure', 'location_mode', '3']):
+        adb('shell', *c, timeout=20)
     adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
     time.sleep(1.6)
     shot('01_splash')
@@ -788,6 +870,7 @@ def main():
         if st.get('posts', 0) < 3:
             fail(f'cloud: only {st.get("posts", 0)} uploads')
         admin_app()
+        reboot_test()
     else:
         nav('More')
         shot('10_more')

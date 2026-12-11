@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -150,5 +150,14 @@ for name in ['settings.gradle', 'settings.gradle.kts']:
 
         t = re.sub(r'(org\.jetbrains\.kotlin\.android"?\)?\s*version\s*"?)([0-9.]+)("?)', bump, t)
         p.write_text(t)
+
+# 7. Google's one-tap "Turn on location" dialog (Radios.kt). The geolocator plugin already
+#    brings this library; the app module needs it on its own compile path too.
+for p in [groovy, kts]:
+    if p.exists():
+        t = p.read_text()
+        if 'play-services-location' not in t:
+            t += '\ndependencies {\n    implementation("com.google.android.gms:play-services-location:21.3.0")\n}\n'
+            p.write_text(t)
 
 print('Android project patched')

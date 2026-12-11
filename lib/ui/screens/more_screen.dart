@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../platform/native.dart';
 import '../../platform/perms.dart';
 import '../widgets/common.dart';
+import '../widgets/autostart_row.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -580,23 +581,7 @@ class _BackgroundPageState extends State<BackgroundPage> {
         row('Bluetooth, location, notifications', 'Talk to the BMS and record trips', s?.core ?? false, () => Perms.requestCore()),
         row('Location: all the time', 'Keeps logging after a phone restart', s?.locationAlways ?? false, () => Perms.requestAlways()),
         row('Battery unrestricted', 'Android won\'t close the app', s?.battery ?? false, () => Perms.requestBattery()),
-        Box(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            const Icon(Icons.phone_android, color: C.muted),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Infinix, Tecno, Xiaomi, Oppo, Vivo, Realme: also allow "Autostart" and set battery to "No restrictions".',
-                  style: tSmall),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (!await Native.openAutostartSettings()) await Perms.appSettings();
-              },
-              child: const Text('Open'),
-            ),
-          ]),
-        ),
+        const AutostartRow(),
         TextButton.icon(onPressed: _refresh, icon: const Icon(Icons.refresh), label: const Text('Check again')),
       ]),
     );

@@ -30,5 +30,10 @@ class Native {
   static Future<bool> openAutostartSettings() async => (await _call<bool>('openAutostartSettings')) ?? false;
   static Future<bool> serviceRunning() async => (await _call<bool>('serviceRunning')) ?? false;
   static Future<String?> takeCrash() => _call<String>('takeCrash');
+  /// True when this phone has a brand "Autostart" screen (Xiaomi, Oppo, Infinix…); Pixel has none.
+  static Future<bool> hasAutostartScreen() async => (await _call<bool>('hasAutostartScreen')) ?? false;
+
+  /// True once when the app was started by the phone restarting (not opened by the user).
+  static Future<bool> takeBootStart() async => (await _call<bool>('takeBootStart')) ?? false;
   static Future<String> deviceInfo() async => (await _call<String>('deviceInfo')) ?? 'unknown';
 }

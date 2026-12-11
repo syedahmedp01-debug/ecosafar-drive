@@ -136,6 +136,7 @@ class LoggerService : Service() {
                 startForeground(ID, n)
             }
             running = true
+            Radios.watch(this)
         } catch (e: Exception) {
             CrashLog.write(this, "service could not start", e)
             running = false
@@ -154,6 +155,7 @@ class LoggerService : Service() {
 
     override fun onDestroy() {
         running = false
+        Radios.stop()
         setWakeLock(this, false)
         super.onDestroy()
     }

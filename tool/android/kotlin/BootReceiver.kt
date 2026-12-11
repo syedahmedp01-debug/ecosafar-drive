@@ -9,8 +9,15 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val a = intent.action ?: return
         if (a == Intent.ACTION_BOOT_COMPLETED || a == "android.intent.action.QUICKBOOT_POWERON" || a == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            val on = ctx.getSharedPreferences("ecosafar", Context.MODE_PRIVATE).getBoolean("autostart", false)
-            if (on) LoggerService.start(ctx.applicationContext, "EcoSafar Drive", "Starting…")
+            val p = ctx.getSharedPreferences("ecosafar", Context.MODE_PRIVATE)
+            if (!p.getBoolean("autostart", false)) return
+            if (a != Intent.ACTION_MY_PACKAGE_REPLACED) p.edit().putLong("boot_at", System.currentTimeMillis()).apply()
+            android.util.Log.i("EcoSafar", "BOOT: $a, starting logging")
+            val app = ctx.applicationContext
+            val ok = LoggerService.start(app, "EcoSafar Drive", "Starting after restart…")
+            if (!ok) CrashLog.write(app, "after restart the logging service could not start", IllegalStateException("Android refused the service: check Location (all the time) and Bluetooth permissions"))
+            if (app is android.app.Application) ensureEngine(app)
+            Radios.check(app, true)
         }
     }
 }

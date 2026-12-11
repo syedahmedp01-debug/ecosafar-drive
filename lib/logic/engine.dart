@@ -12,6 +12,7 @@ import '../data/config.dart';
 import '../data/db.dart';
 import '../platform/native.dart';
 import '../sensors/gps_service.dart';
+import 'drive_detector.dart';
 
 class IrEvent {
   final DateTime t;
@@ -74,7 +75,7 @@ class Engine extends ChangeNotifier {
   // ---- ignition ----
   bool ignition = false;
   DateTime? ignitionSince;
-  double _ignOn = 0, _ignOff = 0;
+  late final DriveDetector drive = DriveDetector(cfg.ignitionAmps);
 
   // ---- trip ----
   bool tripActive = false;
@@ -84,7 +85,6 @@ class Engine extends ChangeNotifier {
   double tripMoveS = 0, tripMaxTemp = 0, _tripOdo0 = 0;
   int tripSoc0 = 0, tripHarsh = 0;
   double? tripLat0, tripLon0;
-  double _tripOn = 0, _tripOff = 0;
   DateTime? _lastHarsh;
   final List<List<double>> liveTrack = [];
   Fix? _lastTrackFix;
@@ -233,7 +233,11 @@ class Engine extends ChangeNotifier {
           [t['id']]);
     }
     if (open.isNotEmpty) await refresh();
-    if (persist) await event('app_start', 'v2');
+    if (persist) {
+      final boot = await Native.takeBootStart();
+      await event('app_start', boot ? 'v2.4 · started by itself after the phone restarted' : 'v2.4');
+      if (boot) debugPrint('APP: started after phone restart');
+    }
   }
 
   Future<void> refresh() async {
@@ -427,57 +431,37 @@ class Engine extends ChangeNotifier {
     }
   }
 
-  // ---- car on/off and trips ----
+  // ---- car on/off and trips (rules in drive_detector.dart) ----
   void _stateStep(double dt, double? current, DateTime t) {
-    final spd = gps.speedKmh;
-    final moving = spd > 5;
-    final drawing = current != null && current < -cfg.ignitionAmps;
-    final chg = current != null && current > 1.0;
-    if (!ignition) {
-      if ((drawing || moving) && !chg) {
-        _ignOn += dt;
-        if (_ignOn >= 8) _setIgnition(true, t);
-      } else {
-        _ignOn = 0;
-      }
-    } else {
-      _dOn += dt;
-      final off = !moving && (current == null || current > -cfg.ignitionAmps * 0.6 || chg);
-      if (off) {
-        _ignOff += dt;
-        if (_ignOff >= 90 || chg) _setIgnition(false, t);
-      } else {
-        _ignOff = 0;
-      }
-    }
-    // trips
-    final drive = moving || (current != null && current < -25);
-    if (!tripActive) {
-      if (drive && !charging && !chg) {
-        _tripOn += dt;
-        if (_tripOn >= 5) startTrip();
-      } else {
-        _tripOn = 0;
-      }
-    } else {
+    // without a recent GPS fix the last speed is old news: treat it as unknown (0)
+    final spd = gps.hasFix ? gps.speedKmh : 0.0;
+    drive
+      ..ignitionAmps = cfg.ignitionAmps
+      ..ignition = ignition
+      ..trip = tripActive;
+    if (ignition) _dOn += dt;
+    if (tripActive) {
       _dDrive += dt;
       if (spd > 3) tripMoveS += dt;
       tripMaxSpd = math.max(tripMaxSpd, spd);
       _dMaxSpd = math.max(_dMaxSpd, spd);
-      final stopped = spd < 2 && (current == null || current.abs() < 10);
-      if (stopped) {
-        _tripOff += dt;
-        if (_tripOff >= 180 || (!ignition && _tripOff >= 40) || chg) endTrip();
-      } else {
-        _tripOff = 0;
+    }
+    for (final c in drive.step(dt, spd, current, t, charging: charging)) {
+      switch (c) {
+        case DriveChange.ignitionOn:
+          _setIgnition(true, t);
+        case DriveChange.ignitionOff:
+          _setIgnition(false, t);
+        case DriveChange.tripStart:
+          startTrip();
+        case DriveChange.tripEnd:
+          endTrip(at: drive.stoppedAt);
       }
     }
   }
 
   void _setIgnition(bool on, DateTime t) {
     ignition = on;
-    _ignOn = 0;
-    _ignOff = 0;
     if (on) {
       ignitionSince = t;
       event('ignition_on', d == null ? '' : 'SOC ${d!.soc}%');
@@ -503,7 +487,6 @@ class Engine extends ChangeNotifier {
     tripHarsh = 0;
     tripSoc0 = d?.soc ?? 0;
     _tripOdo0 = gps.odoKm;
-    _tripOn = _tripOff = 0;
     final f = gps.last;
     tripLat0 = f?.lat;
     tripLon0 = f?.lon;
@@ -530,10 +513,18 @@ class Engine extends ChangeNotifier {
   double? get tripKmAh => (tripAh - tripRegenAh) > 0.05 && tripKm > 0.2 ? tripKm / (tripAh - tripRegenAh) : null;
   Duration get tripDuration => tripStart == null ? Duration.zero : (d?.t ?? DateTime.now()).difference(tripStart!);
 
-  Future<void> endTrip() async {
+  /// Ends the trip. [at] = when the car stopped (the trip keeps running for a while at a stop,
+  /// so the waiting time is not added to the trip).
+  Future<void> endTrip({DateTime? at}) async {
     if (!tripActive) return;
     tripActive = false;
-    final end = bms.state == LinkState.demo ? (d?.t ?? DateTime.now()) : DateTime.now();
+    var end = bms.state == LinkState.demo ? (d?.t ?? DateTime.now()) : DateTime.now();
+    if (at != null && tripStart != null && at.isBefore(end) && at.isAfter(tripStart!)) {
+      final waitS = end.difference(at).inMilliseconds / 1000;
+      _dDrive = math.max(0, _dDrive - waitS);
+      end = at;
+    }
+    drive.tripSaved();
     final km = tripKm;
     final id = tripId;
     tripId = null;
@@ -677,7 +668,10 @@ class Engine extends ChangeNotifier {
         _chgOn += dt;
         _pendAh += math.max(0, ah);
         _pendWh += math.max(0, wh);
-        if (_chgOn >= 20) _startCharge(x);
+        // Regen while braking also pushes current into the battery, but only for seconds.
+        // During a trip a charger must show steady current for 45 s (3 min without GPS).
+        final need = tripActive ? (gps.hasFix ? 45 : 180) : 20;
+        if (_chgOn >= need) _startCharge(x);
       } else {
         _chgOn = _pendAh = _pendWh = 0;
       }
@@ -700,7 +694,7 @@ class Engine extends ChangeNotifier {
   }
 
   void _startCharge(BmsData x) {
-    if (tripActive) endTrip();
+    if (tripActive) endTrip(at: drive.stoppedAt);
     charging = true;
     chgStart = x.t.subtract(Duration(seconds: _chgOn.round()));
     chgAh = _pendAh;
@@ -1186,8 +1180,10 @@ class Engine extends ChangeNotifier {
         text = 'Charging · ${x?.soc ?? 0}%${eta == null ? '' : ' · ${dur(Duration(minutes: eta.round()))} to full'}';
         break;
       case VehicleMode.driving:
-        final w = tripWhKm;
-        text = 'Driving · ${f1(tripKm)} km${w == null ? '' : ' · ${f0(w)} Wh/km'} · ${x?.soc ?? '--'}%';
+        final w = tripWhKm, st = drive.stoppedForS;
+        text = st != null
+            ? 'Driving · stopped ${f0(st / 60)} min · ${f1(tripKm)} km · ${x?.soc ?? '--'}%'
+            : 'Driving · ${f1(tripKm)} km${w == null ? '' : ' · ${f0(w)} Wh/km'} · ${x?.soc ?? '--'}%';
         break;
       default:
         text = x == null
@@ -1248,6 +1244,7 @@ class Engine extends ChangeNotifier {
     tripId = null;
     charging = false;
     ignition = false;
+    drive.reset();
     d = null;
     _lastT = null;
     liveTrack.clear();

@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../bms/bms_service.dart';
 import '../core/theme.dart';
-import '../platform/native.dart';
 import '../platform/perms.dart';
 import 'register_panel.dart';
 import 'widgets/common.dart';
+import 'widgets/autostart_row.dart';
 
 /// First run on a customer's phone, done by EcoSafar staff.
 class SetupWizard extends StatefulWidget {
@@ -299,23 +299,7 @@ class _SetupWizardState extends State<SetupWizard> {
             await Future.delayed(const Duration(seconds: 2));
             await _refreshPerms();
           }),
-          Box(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              const Icon(Icons.phone_android, color: C.muted),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text('On Infinix, Tecno, Xiaomi, Oppo, Vivo and Realme also turn on "Autostart" for EcoSafar Drive.',
-                    style: tSmall),
-              ),
-              TextButton(
-                onPressed: () async {
-                  if (!await Native.openAutostartSettings()) await Perms.appSettings();
-                },
-                child: const Text('Open'),
-              ),
-            ]),
-          ),
+          const AutostartRow(),
           TextButton.icon(onPressed: _refreshPerms, icon: const Icon(Icons.refresh), label: const Text('Check again')),
         ]);
       case 6:

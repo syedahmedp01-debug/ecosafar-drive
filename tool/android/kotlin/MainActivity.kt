@@ -5,6 +5,22 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /** The app's screen while it is visible (for Android's "Turn on" dialogs). */
+        @Volatile var current: MainActivity? = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        current = this
+        Radios.onScreen(this)
+    }
+
+    override fun onPause() {
+        if (current === this) current = null
+        super.onPause()
+    }
+
     // Use the engine started with the process; null falls back to a normal engine.
     override fun provideFlutterEngine(context: Context): FlutterEngine? = ensureEngine(application)
 
