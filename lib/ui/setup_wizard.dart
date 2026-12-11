@@ -255,7 +255,8 @@ class _SetupWizardState extends State<SetupWizard> {
           const SizedBox(height: 10),
           const Text(
             'This app records your car\'s battery readings, charging, when the car is switched on, and your trips '
-            'with GPS location.\n\n'
+            'with GPS location. It keeps recording in the background, also when the app is closed or not in use, '
+            'so no trip or charge is missed.\n\n'
             'With your permission, this information is sent to EcoSafar, the company that converted your car. '
             'EcoSafar uses it only for your warranty, service and safety, for example to call you if the battery '
             'shows a problem. It is not sold or shared with anyone else.\n\n'

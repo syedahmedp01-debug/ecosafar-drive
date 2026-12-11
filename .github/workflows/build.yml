@@ -49,7 +49,7 @@ jobs:
           CLOUD_URL: ${{ secrets.ECOSAFAR_CLOUD_URL }}
           CLOUD_KEY: ${{ secrets.ECOSAFAR_CLOUD_KEY }}
         run: |
-          ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
+          ARGS="--release --build-number=$((100 + GITHUB_RUN_NUMBER)) --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
           flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
       - name: Build Play Store bundle (.aab)
         env:
@@ -59,7 +59,7 @@ jobs:
         run: |
           # Play policy: no direct "ignore battery optimizations" request in the store build
           sed -i '/REQUEST_IGNORE_BATTERY_OPTIMIZATIONS/d' android/app/src/main/AndroidManifest.xml
-          ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
+          ARGS="--release --build-number=$((100 + GITHUB_RUN_NUMBER)) --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL --dart-define=ECOSAFAR_CLOUD_KEY=$CLOUD_KEY"
           flutter build appbundle $ARGS || (sleep 60 && flutter build appbundle $ARGS)
           cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/EcoSafar-Drive-Play.aab
           echo "Play bundle: $(du -h build/app/outputs/flutter-apk/EcoSafar-Drive-Play.aab | cut -f1)"
