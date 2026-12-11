@@ -43,6 +43,12 @@ class AppConfig extends ChangeNotifier {
   String cloudUrl = kBuiltInCloudUrl;
   String cloudKey = kBuiltInCloudKey;
 
+  // registration with EcoSafar: the server only accepts data from registered phones
+  String regState = ''; // '' | 'pending' | 'active'
+  String regToken = '';
+  String regCode = ''; // 4 digits shown while waiting for EcoSafar to activate the phone
+  String espMode = 'off'; // the EcoSafar box in the car: 'off' | 'optional' | 'required' (set by EcoSafar)
+
   // costs
   double kwhPrice = 60;
   double petrolPrice = 265;
@@ -71,7 +77,9 @@ class AppConfig extends ChangeNotifier {
   double get nominalPackV => cellsSeries * nominalCellV;
   double get ratedKwh => ratedAh * nominalPackV / 1000;
   bool get hasPassword => pwdHash.isNotEmpty;
-  bool get cloudReady => cloudEnabled && consent && cloudUrl.startsWith('http') && cloudKey.isNotEmpty;
+  bool get serverSet => cloudUrl.startsWith('http') && cloudKey.isNotEmpty;
+  bool get registered => regState == 'active' && regToken.isNotEmpty;
+  bool get cloudReady => cloudEnabled && consent && serverSet && registered;
   bool get usingBuiltInCloud => kHasBuiltInCloud && cloudUrl == kBuiltInCloudUrl;
   String get displayName => vehicleId.isEmpty ? 'My EV' : vehicleId;
 
@@ -101,6 +109,10 @@ class AppConfig extends ChangeNotifier {
     // a saved empty link means "not set": the built-in server is used
     cloudUrl = st('cloudUrl', '').isEmpty ? kBuiltInCloudUrl : st('cloudUrl', cloudUrl);
     cloudKey = st('cloudKey', '').isEmpty ? kBuiltInCloudKey : st('cloudKey', cloudKey);
+    regState = st('regState', regState);
+    regToken = st('regToken', regToken);
+    regCode = st('regCode', regCode);
+    espMode = st('espMode', espMode);
     kwhPrice = d('kwhPrice', kwhPrice);
     petrolPrice = d('petrolPrice', petrolPrice);
     petrolKmL = d('petrolKmL', petrolKmL);
@@ -138,6 +150,10 @@ class AppConfig extends ChangeNotifier {
         'cloudEnabled': cloudEnabled,
         'cloudUrl': cloudUrl,
         'cloudKey': cloudKey,
+        'regState': regState,
+        'regToken': regToken,
+        'regCode': regCode,
+        'espMode': espMode,
         'kwhPrice': kwhPrice,
         'petrolPrice': petrolPrice,
         'petrolKmL': petrolKmL,
@@ -156,6 +172,34 @@ class AppConfig extends ChangeNotifier {
         'pwdSalt': pwdSalt,
         'pwdIter': pwdIter,
       };
+
+  /// Customer and car details sent by the EcoSafar server after registration.
+  void applyProfile(Map p) {
+    String t(Object? v) => v == null ? '' : '$v'.trim();
+    num? nn(Object? v) => v is num ? v : num.tryParse(t(v));
+    if (t(p['vehicle']).isNotEmpty) vehicleId = t(p['vehicle']);
+    if (t(p['name']).isNotEmpty) customerName = t(p['name']);
+    if (t(p['phone']).isNotEmpty) customerPhone = t(p['phone']);
+    if (t(p['model']).isNotEmpty) vehicleModel = t(p['model']);
+    if (t(p['date']).isNotEmpty) conversionDate = t(p['date']);
+    final c = nn(p['cells']), ah = nn(p['ah']), cost = nn(p['cost']);
+    if (c != null && c >= 4 && c <= 32) cellsSeries = c.toInt();
+    if (ah != null && ah >= 10) ratedAh = ah.toDouble();
+    if (cost != null && cost > 0) conversionCost = cost.toDouble();
+  }
+
+  /// Settings EcoSafar sets for every car (from the server). Returns true if something changed.
+  bool applySettings(Object? s) {
+    if (s is! Map) return false;
+    final before = jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone]);
+    final esp = '${s['esp'] ?? ''}';
+    if (const ['off', 'optional', 'required'].contains(esp)) espMode = esp;
+    final p = s['petrol'], k = s['kwh'], sup = '${s['support'] ?? ''}'.trim();
+    if (p is num && p > 0) petrolPrice = p.toDouble();
+    if (k is num && k > 0) kwhPrice = k.toDouble();
+    if (sup.isNotEmpty) supportPhone = sup;
+    return jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone]) != before;
+  }
 
   Future<void> save() async {
     await db.set('config', jsonEncode(toJson()));

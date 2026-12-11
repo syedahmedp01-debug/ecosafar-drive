@@ -275,7 +275,36 @@ def server_state():
 
 
 ADMIN = 'pk.ecosafar.ecosafar_admin'
-ANAV = ['Fleet', 'Map', 'Alerts', 'Settings']
+ANAV = ['Fleet', 'Map', 'Customers', 'Alerts', 'Settings']
+OWNER_PW = 'Owner-Pass-1'
+
+
+def srv_post(body):
+    import json
+    import urllib.request
+    req = urllib.request.Request('http://127.0.0.1:8787/exec', data=json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json'})
+    try:
+        return json.loads(urllib.request.urlopen(req, timeout=20).read())
+    except Exception as e:  # noqa
+        return {'ok': False, 'error': str(e)}
+
+
+def owner(action, **args):
+    return srv_post({'action': action, 'password': OWNER_PW, **args})
+
+
+def seed_customer():
+    """The owner's side, straight on the test server: owner password + customer ES-01. Returns its key."""
+    if not srv_post({'action': 'hello'}).get('hasPassword'):
+        print('  test server: owner password', srv_post({'action': 'setup', 'password': OWNER_PW}))
+    r = owner('saveCustomer', customer={'vehicle': 'ES-01', 'name': 'Ahmed Test', 'phone': '03001234567',
+                                        'cells': 24, 'ah': 305, 'cost': 450000})
+    if not r.get('ok'):
+        r = owner('customers')
+    keys = [c['key'] for c in r.get('customers', []) if c.get('vehicle') == 'ES-01']
+    print('  test server: customer ES-01, key', keys[0] if keys else r)
+    return keys[0] if keys else None
 
 
 def admin_nav(name):
@@ -284,7 +313,7 @@ def admin_nav(name):
         tap_xy(*center(n), f'admin nav {name}')
     else:
         i = ANAV.index(name)
-        tap_xy(int(W * (2 * i + 1) / 8), H - 150, f'admin nav {name} (by position)')
+        tap_xy(int(W * (2 * i + 1) / 10), H - 150, f'admin nav {name} (by position)')
 
 
 def admin_app():
@@ -301,14 +330,20 @@ def admin_app():
     type_field(0, 'http://10.0.2.2:8787/exec')
     hide_keyboard()
     tap('Continue')
-    if not has('Create the owner password', timeout=25):
-        fail('admin: did not reach "Create the owner password": ' + screen_text()[:300])
+    if has('Create the owner password', timeout=25):
+        shot('41_admin_password')
+        type_field(0, OWNER_PW, verify=False)
+        type_field(1, OWNER_PW, verify=False)
+        hide_keyboard()
+        tap('Create and open')
+    elif has('Owner password', timeout=5):  # set already (the test created customer ES-01 on the server)
+        shot('41_admin_password')
+        type_field(0, OWNER_PW, verify=False)
+        hide_keyboard()
+        tap('Open', bottom=True)
+    else:
+        fail('admin: no password screen: ' + screen_text()[:300])
         return
-    shot('41_admin_password')
-    type_field(0, 'Owner-Pass-1', verify=False)
-    type_field(1, 'Owner-Pass-1', verify=False)
-    hide_keyboard()
-    tap('Create and open')
     if not wait_log(r'ADMIN: fleet [1-9]\d* cars', 40, what='admin fleet'):
         fail('admin: fleet list did not load: ' + ' | '.join(l[-100:] for l in log_lines('ADMIN:')[-3:]))
         return
@@ -341,15 +376,101 @@ def admin_app():
     admin_nav('Alerts')
     time.sleep(2)
     shot('48_admin_alerts')
+    # Customers: ES-01 with its key, add ES-02 (the server makes its key)
+    before = len(log_lines(r'ADMIN: customers'))
+    admin_nav('Customers')
+    if not wait_log(r'ADMIN: customers [1-9]', 30, after=before, what='admin customers'):
+        fail('admin: customers did not load')
+    time.sleep(2)
+    shot('49_admin_customers')
+    if tap('Add customer', timeout=10, required=False):
+        time.sleep(2)
+        type_field(1, 'Bilal Test')
+        type_field(2, '03221234567')
+        hide_keyboard()
+        shot('50_admin_add_customer')
+        tap('Save and make key', bottom=True)
+        if not wait_log(r'ADMIN: save customer ES-02: ok', 30, what='customer added'):
+            fail('admin: adding customer ES-02 failed: ' + ' | '.join(l[-120:] for l in log_lines('ADMIN: save')[-2:]))
+        time.sleep(2)
+        shot('51_admin_customer_key')
+        back()
+    else:
+        fail('admin: "Add customer" button missing')
+    keys = [c.get('key') for c in owner('customers').get('customers', []) if c.get('vehicle') == 'ES-02']
+    print('  test server: ES-02 key', keys)
+    if not keys:
+        fail('admin: ES-02 not on the server')
     admin_nav('Settings')
-    time.sleep(1.5)
-    shot('49_admin_settings')
+    time.sleep(2)
+    shot('52_admin_settings')
+    if tap('Optional', timeout=10, bottom=True, required=False):
+        tap('Save', bottom=True, required=False)
+        time.sleep(4)
+        esp = owner('customers').get('settings', {}).get('esp')
+        print('  test server: EcoSafar box setting =', esp)
+        if esp != 'optional':
+            fail(f'admin: ESP box setting not saved (server has {esp})')
+        shot('53_admin_settings_saved')
     if adb('shell', 'pidof', ADMIN).strip() == '':
         fail('admin: app crashed')
 
 
+def register():
+    """Register step. BLE run: car number + key. Demo run: "Ask EcoSafar to activate", then the owner
+    activates the phone on the server and the app must continue by itself."""
+    key = seed_customer()
+    if not key:
+        fail('test server: could not create customer ES-01')
+        return False
+    tap('Use a different server', timeout=10)
+    type_field(0, 'http://10.0.2.2:8787/exec')
+    type_field(1, 'test-key-123', verify=False)
+    hide_keyboard()
+    if BLE:
+        type_field(2, 'ES-01')
+        type_field(3, key)
+        hide_keyboard()
+        shot('03_register')
+        for attempt in range(2):
+            tap('Register', bottom=True)
+            if has('Admin password', timeout=30):
+                print('  registered with the key')
+                return True
+            print('  not registered yet: ' + screen_text()[:300])
+            type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
+            hide_keyboard()
+        fail('register: the phone did not register with the key: ' + screen_text()[:300])
+        return False
+    tap('No key? Ask EcoSafar')
+    time.sleep(1)
+    type_field(2, 'Uncle Test')
+    type_field(3, '03110000000')
+    type_field(4, 'ES-01')
+    hide_keyboard()
+    shot('03_ask')
+    tap('Ask EcoSafar to activate', bottom=True)
+    if not has('YOUR CODE', timeout=30):
+        fail('register: no waiting screen after asking EcoSafar: ' + screen_text()[:300])
+        return False
+    shot('03b_waiting')
+    pend = [p for p in owner('customers').get('phones', []) if p.get('status') == 'pending']
+    if not pend:
+        fail('register: the request did not reach the server')
+        return False
+    print('  owner activates phone with code', pend[0].get('code'), owner('activate', device=pend[0]['id'], vehicle='ES-01').get('ok'))
+    if not has('Admin password', timeout=50):
+        fail('register: the phone did not continue by itself after the owner activated it')
+        return False
+    print('  activated by the owner, the app moved on by itself')
+    return True
+
+
 def wizard():
-    next_step('Admin password', button='Start setup')
+    next_step('Register with EcoSafar', button='Start setup')
+    shot('03_register_step')
+    if not register():
+        return
     shot('03_password')
     for attempt in range(3):
         type_field(0, 'Eco12345', verify=False)
@@ -365,25 +486,10 @@ def wizard():
                 adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 30))
     check('password')
     shot('04_vehicle')
-    type_field(0, 'ES-01')
-    type_field(2, 'Ahmed Test')
-    type_field(3, '03001234567')
-    next_step('Cloud upload')
-    check('vehicle')
-    if BLE:  # send this car's data to the test copy of the EcoSafar cloud
-        tap('Use a different server', timeout=4, required=False)
-        type_field(0, 'http://10.0.2.2:8787/exec')
-        type_field(1, 'test-key-123', verify=False)
-        hide_keyboard()
-        tap('Test connection')
-        if not has('Connected', timeout=25):
-            print('  test connection failed, typing the link again')
-            type_field(0, 'http://10.0.2.2:8787/exec', clear=True)
-            hide_keyboard()
-            tap('Test connection')
-            if not has('Connected', timeout=25):
-                fail('cloud: "Test connection" to the test server failed: ' + screen_text()[:300])
-    shot('05_cloud')
+    if not has('Car ES-01', timeout=6):
+        fail('vehicle step: the car number from the server is not shown')
+    if not has('Ahmed Test', timeout=3):
+        fail('vehicle step: the customer name from the server is not filled in')
     next_step('Customer consent')
     shot('06_consent')
     if BLE:

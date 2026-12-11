@@ -6,6 +6,7 @@ import '../../app_state.dart';
 import '../../bms/bms_service.dart';
 import '../../bms/jk_protocol.dart';
 import '../../cloud/uploader.dart';
+import '../register_panel.dart';
 import '../../core/errors.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
@@ -80,6 +81,14 @@ class MoreScreen extends StatelessWidget {
                     : 'Nothing is shared. Data stays on this phone.',
                 style: tSmall,
               ),
+              if (cfg.consent && cfg.serverSet && !cfg.registered) ...[
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterPage())),
+                  icon: const Icon(Icons.key_outlined, size: 18),
+                  label: const Text('Register this phone'),
+                ),
+              ],
               if (cfg.cloudReady) ...[
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
@@ -126,7 +135,8 @@ class MoreScreen extends StatelessWidget {
               tile(Icons.bluetooth, 'BMS connection', a.bms.status, () => open(const AdminBmsPage())),
               tile(Icons.directions_car_outlined, 'Vehicle & customer', cfg.customerName.isEmpty ? 'Not set' : cfg.customerName,
                   () => open(const AdminVehiclePage())),
-              tile(Icons.cloud_upload_outlined, 'Cloud upload', cfg.cloudUrl.isEmpty ? 'Not set up' : 'Google Drive',
+              tile(Icons.cloud_upload_outlined, 'Cloud upload',
+                  !cfg.serverSet ? 'Not set up' : (cfg.registered ? 'Google Drive · ${cfg.vehicleId}' : 'Not registered'),
                   () => open(const AdminCloudPage())),
               tile(Icons.tune, 'Alerts, prices & tuning', 'Thresholds, electricity and petrol prices',
                   () => open(const AdminTuningPage())),
@@ -368,6 +378,11 @@ class _AdminCloudPageState extends State<AdminCloudPage> {
                     color: a.cfg.consent ? C.green : C.warn),
                 KV('Status', a.uploader.summary),
                 KV('Waiting to send', '${a.uploader.pending} rows'),
+                KV('Registered', a.cfg.registered
+                    ? 'yes · ${a.cfg.vehicleId}'
+                    : (a.cfg.regState == 'pending' ? 'waiting for EcoSafar (code ${a.cfg.regCode})' : 'no'),
+                    color: a.cfg.registered ? C.green : C.warn),
+                KV('EcoSafar box', espLabel(a.cfg.espMode)),
                 if (!a.cfg.consent)
                   TextButton(
                     onPressed: () async {
@@ -389,6 +404,7 @@ class _AdminCloudPageState extends State<AdminCloudPage> {
                   ),
               ]),
             ),
+            if (!a.cfg.registered) Box(title: 'Register this phone', child: const RegisterPanel()),
             TextIn(url, 'Web app link', hint: 'https://script.google.com/macros/s/…/exec'),
             TextIn(key, 'Secret key', obscure: true),
             Row(children: [

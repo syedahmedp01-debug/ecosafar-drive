@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'core/theme.dart';
+import 'book.dart';
 import 'fleet.dart';
 import 'screens/alerts.dart';
+import 'screens/customers.dart';
 import 'screens/fleet.dart';
 import 'screens/login.dart';
 import 'screens/map.dart';
@@ -53,6 +55,7 @@ class _GateState extends State<Gate> {
     if (!Api.I.configured) return LoginScreen(onDone: () => setState(() {}));
     return Shell(onSignOut: () async {
       Fleet.I.stop();
+      Customers.I.stop();
       await Api.I.signOut();
       setState(() {});
     });
@@ -74,12 +77,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Fleet.I.start();
+    Customers.I.start();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     Fleet.I.stop();
+    Customers.I.stop();
     super.dispose();
   }
 
@@ -87,8 +92,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
       Fleet.I.start();
+      Customers.I.start();
     } else if (s == AppLifecycleState.paused) {
       Fleet.I.stop();
+      Customers.I.stop();
     }
   }
 
@@ -97,22 +104,33 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final pages = [
       const FleetScreen(),
       const MapScreen(),
+      const CustomersScreen(),
       const AlertsScreen(),
       SettingsScreen(onSignOut: widget.onSignOut),
     ];
     return ListenableBuilder(
-      listenable: Fleet.I,
+      listenable: Listenable.merge([Fleet.I, Customers.I]),
       builder: (context, _) {
         final problems = Fleet.I.cars.where((c) => c.problem).length;
+        final waiting = Customers.I.pending.length;
         return Scaffold(
           body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
-            onDestinationSelected: (i) => setState(() => tab = i),
+            onDestinationSelected: (i) {
+              setState(() => tab = i);
+              if (i == 2) Customers.I.refresh();
+            },
             destinations: [
               const NavigationDestination(
                   icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'Fleet'),
               const NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Map'),
+              NavigationDestination(
+                icon: Badge(
+                    isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.people_outline)),
+                selectedIcon: const Icon(Icons.people),
+                label: 'Customers',
+              ),
               NavigationDestination(
                 icon: Badge(
                     isLabelVisible: problems > 0, label: Text('$problems'), child: const Icon(Icons.notifications_none)),

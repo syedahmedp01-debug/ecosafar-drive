@@ -11,7 +11,7 @@ import '../data/config.dart';
 import '../data/db.dart';
 import '../logic/engine.dart';
 
-const kAppVersion = '2.2.0';
+const kAppVersion = '2.3.0';
 
 class _Batch {
   final Map<String, Object?> payload;
@@ -64,7 +64,8 @@ class Uploader extends ChangeNotifier {
   String get summary {
     if (!cfg.consent) return 'Data sharing is off (customer did not agree)';
     if (!cfg.cloudEnabled) return 'Data sharing is turned off';
-    if (cfg.cloudUrl.isEmpty) return 'Cloud upload not set up';
+    if (!cfg.serverSet) return 'Cloud upload not set up';
+    if (!cfg.registered) return 'This phone is not registered with EcoSafar yet';
     if (busy) return 'Syncing…';
     return lastOk == null ? status : 'Synced ${_ago(lastOk!)} · $pending waiting';
   }
@@ -127,7 +128,7 @@ class Uploader extends ChangeNotifier {
       _fails++;
       _nextAllowed = DateTime.now().add(Duration(minutes: math.min(30, 1 << math.min(_fails, 5))));
       final msg = e.toString().replaceFirst('Exception: ', '');
-      status = msg.contains('SocketException') || msg.contains('Failed host lookup')
+      status = msg.contains('SocketException') || msg.contains('Failed host lookup') || msg.contains('No internet')
           ? 'Offline. Will send when internet is back.'
           : 'Will retry: ${msg.length > 80 ? msg.substring(0, 80) : msg}';
       return status;
@@ -257,24 +258,108 @@ class Uploader extends ChangeNotifier {
 
   Future<String?> _post(Map<String, Object?> payload) async {
     final packed = base64Encode(gzip.encode(utf8.encode(jsonEncode(payload))));
-    return _send(jsonEncode({'key': cfg.cloudKey, 'z': packed}));
+    final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'z': packed});
+    if (r.err == null) await _settings(r.json['settings']);
+    if (r.json['reg'] == true) return 'This phone is not registered with EcoSafar. Please call EcoSafar.';
+    return r.err;
+  }
+
+  Future<void> _settings(Object? s) async {
+    if (cfg.applySettings(s)) {
+      debugPrint('CLOUD: settings from EcoSafar esp=${cfg.espMode} petrol=${cfg.petrolPrice} kwh=${cfg.kwhPrice}');
+      await cfg.save();
+    }
   }
 
   /// Checks the web-app link and key, and creates the Drive folder and sheet.
   Future<String> test() async {
     if (!cfg.cloudUrl.startsWith('http')) return 'Enter the web app link (https://script.google.com/…/exec)';
     if (cfg.cloudKey.isEmpty) return 'Enter the secret key';
-    final err = await _send(jsonEncode({'key': cfg.cloudKey, 'ping': true, 'device': _device()}));
-    return err ?? 'Connected. Data will appear in Google Drive › EcoSafar Fleet.';
+    final r = await _call({'key': cfg.cloudKey, 'ping': true, 'dev': cfg.deviceId, 'tok': cfg.regToken});
+    if (r.err != null) return r.err!;
+    await _settings(r.json['settings']);
+    return r.json['registered'] == true
+        ? 'Connected. Data will appear in Google Drive › EcoSafar Fleet.'
+        : 'Connected to the server. This phone is not registered yet.';
   }
 
-  Future<String?> _send(String body) async {
+  // ---------------------------------------------------------------- registration
+
+  Map<String, Object?> _regBase(String what) => {
+        'key': cfg.cloudKey,
+        'reg': what,
+        'dev': {'id': cfg.deviceId, 'app': kAppVersion, 'model': AppState.I.phoneModel},
+      };
+
+  /// Registers this phone with the car number and the key EcoSafar gave the customer.
+  /// Returns null when the phone is registered, otherwise a message.
+  Future<String?> register(String vehicle, String key) async {
+    if (!cfg.serverSet) return 'The EcoSafar server link is missing';
+    final r = await _call({..._regBase('register'), 'vehicle': vehicle.trim(), 'code': key.trim()});
+    if (r.err != null) return r.err;
+    return _regReply(r.json);
+  }
+
+  /// Asks EcoSafar to activate this phone (for customers who can't use the key).
+  Future<String?> requestActivation(String name, String phone, String vehicle) async {
+    if (!cfg.serverSet) return 'The EcoSafar server link is missing';
+    final r = await _call({..._regBase('request'), 'name': name.trim(), 'phone': phone.trim(), 'vehicle': vehicle.trim()});
+    if (r.err != null) return r.err;
+    return _regReply(r.json);
+  }
+
+  /// Asks the server whether EcoSafar has activated this phone yet.
+  Future<String?> checkRegistration() async {
+    if (!cfg.serverSet) return 'The EcoSafar server link is missing';
+    final r = await _call(_regBase('status'));
+    if (r.err != null) return r.err;
+    return _regReply(r.json);
+  }
+
+  Future<String?> _regReply(Map<String, dynamic> j) async {
+    final state = '${j['state'] ?? ''}';
+    if (state == 'active' && '${j['token'] ?? ''}'.isNotEmpty) {
+      cfg
+        ..regState = 'active'
+        ..regToken = '${j['token']}'
+        ..regCode = '';
+      final p = j['profile'];
+      if (p is Map) cfg.applyProfile(p);
+      cfg.applySettings(j['settings']);
+      await cfg.save();
+      debugPrint('CLOUD: registered as ${cfg.vehicleId}');
+      _nextAllowed = null;
+      _fails = 0;
+      notifyListeners();
+      return null;
+    }
+    if (state == 'pending') {
+      cfg
+        ..regState = 'pending'
+        ..regCode = '${j['code'] ?? ''}';
+      await cfg.save();
+      debugPrint('CLOUD: waiting for activation, code ${cfg.regCode}');
+      notifyListeners();
+      return 'pending';
+    }
+    if (state == 'blocked') return 'This phone is blocked. Please call EcoSafar.';
+    if (state == 'none') {
+      cfg.regState = '';
+      await cfg.save();
+      return 'No request found. Please send it again.';
+    }
+    return 'Unexpected reply from server';
+  }
+
+  // ---------------------------------------------------------------- transport
+
+  Future<({String? err, Map<String, dynamic> json})> _call(Map<String, Object?> body) async {
     final client = http.Client();
     try {
       final req = http.Request('POST', Uri.parse(cfg.cloudUrl))
         ..followRedirects = false
         ..headers['Content-Type'] = 'application/json'
-        ..body = body;
+        ..body = jsonEncode(body);
       var res = await http.Response.fromStream(await client.send(req).timeout(const Duration(seconds: 60)));
       var hops = 0;
       while ({301, 302, 303, 307, 308}.contains(res.statusCode) && hops < 4) {
@@ -283,14 +368,22 @@ class Uploader extends ChangeNotifier {
         res = await client.get(Uri.parse(loc)).timeout(const Duration(seconds: 60));
         hops++;
       }
-      if (res.statusCode != 200) return 'Server replied HTTP ${res.statusCode}';
-      final j = jsonDecode(res.body);
-      if (j is Map && j['ok'] == true) return null;
-      return (j is Map && j['error'] != null) ? 'Server: ${j['error']}' : 'Unexpected reply from server';
+      if (res.statusCode != 200) return (err: 'Server replied HTTP ${res.statusCode}', json: <String, dynamic>{});
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      if (j is! Map) return (err: 'Unexpected reply from server', json: <String, dynamic>{});
+      final m = j.cast<String, dynamic>();
+      if (m['ok'] == true) return (err: null, json: m);
+      return (err: m['error'] != null ? '${m['error']}' : 'Unexpected reply from server', json: m);
     } on FormatException {
-      return 'Reply was not JSON. Use the web-app link that ends in /exec.';
+      return (err: 'Reply was not JSON. Use the web-app link that ends in /exec.', json: <String, dynamic>{});
     } on TimeoutException {
-      return 'Timed out';
+      return (err: 'Timed out', json: <String, dynamic>{});
+    } catch (e) {
+      final s = e.toString();
+      return (
+        err: s.contains('SocketException') || s.contains('host lookup') ? 'No internet connection' : s,
+        json: <String, dynamic>{}
+      );
     } finally {
       client.close();
     }

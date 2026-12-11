@@ -55,7 +55,7 @@ class FleetScreen extends StatelessWidget {
             if (cars.isEmpty && f.error == null && f.updated != null)
               const Box(
                 child: EmptyNote(Icons.directions_car_outlined,
-                    'No cars yet. A car appears here a few minutes after its EcoSafar Drive app is set up and has internet.'),
+                    'No cars yet. A car appears here a few minutes after its customer registers in EcoSafar Drive (Customers tab).'),
               ),
             for (final c in cars)
               CarCard(c, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VehiclePage(c.id)))),

@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../bms/bms_service.dart';
 import '../core/theme.dart';
-import '../data/config.dart';
 import '../platform/native.dart';
 import '../platform/perms.dart';
+import 'register_panel.dart';
 import 'widgets/common.dart';
 
 /// First run on a customer's phone, done by EcoSafar staff.
@@ -22,8 +22,6 @@ class _SetupWizardState extends State<SetupWizard> {
   int step = 0;
   String? err;
   bool busy = false;
-  String? cloudMsg;
-  bool customServer = !kHasBuiltInCloud;
   PermState? perms;
 
   final pwd1 = TextEditingController(), pwd2 = TextEditingController();
@@ -36,14 +34,12 @@ class _SetupWizardState extends State<SetupWizard> {
   late final cells = TextEditingController(text: '${a.cfg.cellsSeries}');
   late final ah = TextEditingController(text: a.cfg.ratedAh.toStringAsFixed(0));
   late final support = TextEditingController(text: a.cfg.supportPhone);
-  late final url = TextEditingController(text: a.cfg.cloudUrl);
-  late final key = TextEditingController(text: a.cfg.cloudKey);
 
   static const titles = [
     'Welcome',
+    'Register with EcoSafar',
     'Admin password',
     'Vehicle & customer',
-    'Cloud upload',
     'Customer consent',
     'Permissions',
     'Connect the BMS',
@@ -65,6 +61,13 @@ class _SetupWizardState extends State<SetupWizard> {
     final cfg = a.cfg;
     switch (step) {
       case 1:
+        if (!cfg.registered) {
+          setState(() => err = 'Register this phone first, or ask EcoSafar to activate it.');
+          return;
+        }
+        _fillFromConfig();
+        break;
+      case 2:
         if (!cfg.hasPassword) {
           if (pwd1.text.length < 6) {
             setState(() => err = 'Use at least 6 characters.');
@@ -77,18 +80,18 @@ class _SetupWizardState extends State<SetupWizard> {
           await a.admin.setPassword(pwd1.text);
         }
         break;
-      case 2:
+      case 3:
         final c = int.tryParse(cells.text.trim()), r = parseNum(ah.text);
-        if (vid.text.trim().isEmpty || cust.text.trim().isEmpty || phone.text.trim().isEmpty) {
-          setState(() => err = 'Vehicle number, customer name and phone are required.');
+        if (cust.text.trim().isEmpty || phone.text.trim().isEmpty) {
+          setState(() => err = 'Customer name and phone are required.');
           return;
         }
         if (c == null || c < 4 || c > 32 || r == null || r < 10) {
           setState(() => err = 'Check the cell count and capacity.');
           return;
         }
+        // the car number comes from the EcoSafar server (registration) and is not edited here
         cfg
-          ..vehicleId = vid.text.trim()
           ..vehicleModel = model.text.trim()
           ..customerName = cust.text.trim()
           ..customerPhone = phone.text.trim()
@@ -99,17 +102,25 @@ class _SetupWizardState extends State<SetupWizard> {
           ..supportPhone = support.text.trim();
         await cfg.save();
         break;
-      case 3:
-        cfg
-          ..cloudUrl = url.text.trim()
-          ..cloudKey = key.text.trim();
-        await cfg.save();
-        break;
       case 6:
         await _finish();
         return;
     }
     setState(() => step++);
+  }
+
+  /// After registration: show the details EcoSafar entered for this customer.
+  void _fillFromConfig() {
+    final c = a.cfg;
+    vid.text = c.vehicleId;
+    model.text = c.vehicleModel;
+    cust.text = c.customerName;
+    phone.text = c.customerPhone;
+    date.text = c.conversionDate;
+    cost.text = c.conversionCost > 0 ? c.conversionCost.toStringAsFixed(0) : '';
+    cells.text = '${c.cellsSeries}';
+    ah.text = c.ratedAh.toStringAsFixed(0);
+    support.text = c.supportPhone;
   }
 
   Future<void> _finish() async {
@@ -185,9 +196,24 @@ class _SetupWizardState extends State<SetupWizard> {
           Text('EcoSafar Drive connects to the car\'s JK BMS and the phone\'s GPS. It shows battery, range, trips '
               'and charging, and keeps logging in the background.', style: tBody),
           SizedBox(height: 12),
-          Hint('This setup is for EcoSafar staff. It takes about 3 minutes. Keep the car\'s BMS switched on nearby.'),
+          Hint('You need the car number and the key from EcoSafar, and internet. It takes about 3 minutes. '
+              'Keep the car\'s BMS switched on nearby.'),
         ]);
       case 1:
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Only phones registered with EcoSafar can use the EcoSafar cloud. Registration is needed once '
+              'and needs internet.', style: tSmall),
+          const SizedBox(height: 14),
+          RegisterPanel(onRegistered: () {
+            if (!mounted || step != 1) return;
+            _fillFromConfig();
+            setState(() {
+              err = null;
+              step = 2;
+            });
+          }),
+        ]);
+      case 2:
         if (a.cfg.hasPassword) {
           return const Hint('The admin password is already set.', color: C.green, icon: Icons.check_circle_outline);
         }
@@ -198,9 +224,17 @@ class _SetupWizardState extends State<SetupWizard> {
           TextIn(pwd2, 'Repeat password', obscure: true),
           const Hint('It cannot be changed later. Keep it somewhere safe.', color: C.warn, icon: Icons.warning_amber_rounded),
         ]);
-      case 2:
+      case 3:
         return Column(children: [
-          TextIn(vid, 'Vehicle number', hint: 'e.g. ICT-1234 or ES-01'),
+          Box(
+            accent: C.green,
+            child: Row(children: [
+              const Icon(Icons.verified_outlined, color: C.green),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Car ${a.cfg.vehicleId}', style: tTitle)),
+              const Text('from EcoSafar', style: tSmall),
+            ]),
+          ),
           TextIn(model, 'Vehicle model'),
           TextIn(cust, 'Customer name'),
           TextIn(phone, 'Customer phone', type: TextInputType.phone),
@@ -212,46 +246,6 @@ class _SetupWizardState extends State<SetupWizard> {
           TextIn(date, 'Conversion date', hint: 'e.g. 2026-12-10'),
           NumField(cost, 'Conversion price (Rs)', hint: 'Optional. Used to show the customer\'s payback time.'),
           TextIn(support, 'EcoSafar support number', type: TextInputType.phone),
-        ]);
-      case 3:
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Trips, GPS and battery data are uploaded to the EcoSafar Google Drive whenever the phone has internet.',
-              style: tBody),
-          const SizedBox(height: 14),
-          if (!customServer) ...[
-            const Hint('This app is already linked to the EcoSafar cloud. Nothing to enter.',
-                color: C.green, icon: Icons.check_circle_outline),
-            const SizedBox(height: 8),
-          ],
-          if (customServer) ...[
-            TextIn(url, 'Web app link', hint: 'https://script.google.com/macros/s/…/exec'),
-            TextIn(key, 'Secret key', obscure: true),
-          ],
-          Row(children: [
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      setState(() => busy = true);
-                      a.cfg
-                        ..cloudUrl = url.text.trim()
-                        ..cloudKey = key.text.trim();
-                      final m = await a.uploader.test();
-                      setState(() {
-                        busy = false;
-                        cloudMsg = m;
-                      });
-                    },
-              icon: const Icon(Icons.cloud_done_outlined),
-              label: const Text('Test connection'),
-            ),
-          ]),
-          if (cloudMsg != null)
-            Hint(cloudMsg!, color: cloudMsg!.startsWith('Connected') ? C.green : C.warn),
-          if (!customServer)
-            TextButton(onPressed: () => setState(() => customServer = true), child: const Text('Use a different server'))
-          else
-            const Hint('You can skip this and add it later in More › Admin › Cloud upload.'),
         ]);
       case 4:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

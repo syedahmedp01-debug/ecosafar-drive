@@ -5,9 +5,15 @@
  *  The owner's phone (EcoSafar Admin) reads it back: every car, live status, map,
  *  trips with GPS routes, charging, alerts.
  *
+ *  Only registered phones can send data. The owner adds a customer in EcoSafar Admin and
+ *  gets a key (like K7M4-Q2XP). The customer types the car number and the key in the app.
+ *  A customer who can't do that taps "Ask EcoSafar to activate"; the owner then activates
+ *  that phone from EcoSafar Admin.
+ *
  *  Storage, all in the owner's Google Drive:
  *    EcoSafar Fleet / <vehicle> / gps_YYYY-MM-DD.csv, battery_YYYY-MM-DD.csv
- *    EcoSafar Fleet / EcoSafar Fleet Data (Google Sheet): Vehicles, Trips, Charging, Daily, Events
+ *    EcoSafar Fleet / EcoSafar Fleet Data (Google Sheet): Vehicles, Trips, Charging, Daily, Events,
+ *      Customers, Phones
  *
  * Setup steps are in SETUP.md. The only line to fill in is UPLOAD_KEY below.
  */
@@ -15,7 +21,7 @@
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 2;
+const VERSION = 3;
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -28,7 +34,16 @@ const HEAD = {
   Daily: ['Vehicle', 'Date', 'km', 'kWh used', 'kWh charged', 'Regen kWh', 'Wh/km', 'Driving h', 'Charging h',
     'Car on h', 'Max km/h', 'Max cell Δ mV', 'Trips'],
   Events: ['Vehicle', 'Time', 'Event', 'Detail', 'Location', 'Raw'],
+  Customers: ['Vehicle', 'Customer', 'Phone', 'Model', 'Battery', 'Conversion date', 'Price Rs', 'Key', 'Status',
+    'Created', 'Raw'],
+  Phones: ['Device ID', 'Vehicle', 'Name', 'Phone', 'Status', 'Code', 'Requested', 'Activated', 'Last seen', 'App',
+    'Phone model', 'Raw'],
 };
+
+// Settings the owner sets in EcoSafar Admin; every customer app follows them.
+//   esp: 'off' | 'optional' | 'required'  (the EcoSafar box in the car; 'off' until the box exists)
+//   petrol, kwh: prices in Rs (empty = each app keeps its own)
+const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '' };
 
 function doGet() {
   return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION });
@@ -43,10 +58,14 @@ function doPost(e) {
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
   if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
+  if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
   if (body.z) {
     try {
       const blob = Utilities.newBlob(Utilities.base64Decode(body.z), 'application/x-gzip');
-      body = JSON.parse(Utilities.ungzip(blob).getDataAsString());
+      const inner = JSON.parse(Utilities.ungzip(blob).getDataAsString());
+      inner.dev = body.dev;
+      inner.tok = body.tok;
+      body = inner;
     } catch (err) {
       return json_({ ok: false, error: 'bad payload' });
     }
@@ -56,16 +75,204 @@ function doPost(e) {
   try {
     const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
     const ss = book_(root);
+    const ph = phoneOk_(ss, body.dev, body.tok);
     if (body.ping) {
-      if (body.device) upsertVehicle_(ss, body.device, {});
-      return json_({ ok: true, folder: root.getUrl(), sheet: ss.getUrl() });
+      return json_({ ok: true, registered: !!ph, folder: root.getUrl(), sheet: ss.getUrl(), settings: settings_() });
     }
-    return json_(Object.assign({ ok: true }, store_(body, root, ss)));
+    if (!ph) return json_({ ok: false, error: 'This phone is not registered with EcoSafar', reg: true });
+    // the server decides which car and customer this phone belongs to
+    const dev = body.device = body.device || {};
+    const c = customerOf_(ss, ph.vehicle);
+    dev.vehicle = ph.vehicle;
+    if (c) {
+      dev.customer = c.name;
+      dev.phone = c.phone;
+      if (c.model) dev.model = c.model;
+    }
+    const res = store_(body, root, ss);
+    if (Date.now() - Number(ph.seen || 0) > 10 * 60000 || ph.app !== dev.app) {
+      ph.seen = Date.now();
+      ph.app = dev.app || ph.app;
+      ph.model = dev.phone_model || ph.model;
+      savePhone_(ss, ph);
+    }
+    return json_(Object.assign({ ok: true, settings: settings_() }, res));
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+// ======================================================================= registration
+
+/** Customer phone: register with car number + key, ask the owner to activate it, or check its state. */
+function phoneReg_(b) {
+  const dev = b.dev || {};
+  const id = String(dev.id || '').trim();
+  if (id.length < 8) return { ok: false, error: 'missing device id' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
+    const ss = book_(root);
+    const now = Date.now();
+    let p = phones_(ss).filter(x => x.id === id)[0] || null;
+    const info = { app: dev.app || '', model: dev.model || '' };
+    if (b.reg === 'register') {
+      const fk = 'REGFAIL:' + id;
+      const f = parse_(props.getProperty(fk)) || { n: 0, until: 0 };
+      if (now < f.until) return { ok: false, error: 'Too many wrong tries. Try again in 15 minutes.' };
+      const c = customerOf_(ss, b.vehicle);
+      if (!c || normKey_(c.key) !== normKey_(b.code)) {
+        f.n++;
+        if (f.n >= 8) {
+          f.n = 0;
+          f.until = now + 15 * 60000;
+        }
+        props.setProperty(fk, JSON.stringify(f));
+        return { ok: false, error: 'The car number or the key is wrong' };
+      }
+      if (c.status === 'disabled') return { ok: false, error: 'This customer is switched off. Please call EcoSafar.' };
+      if (p && p.status === 'blocked') return { ok: false, error: 'This phone is blocked. Please call EcoSafar.' };
+      props.setProperty(fk, JSON.stringify({ n: 0, until: 0 }));
+      p = Object.assign(p || { id: id, requested: now }, info, {
+        vehicle: c.vehicle, status: 'active', via: 'key', activated: now, seen: now,
+        token: (p && p.token) || Utilities.getUuid(),
+        name: (p && p.name) || c.name, phone: (p && p.phone) || c.phone,
+      });
+      p.code = p.code || code_(id);
+      savePhone_(ss, p);
+      return active_(p, c);
+    }
+    if (b.reg === 'request') {
+      if (p && p.status === 'active') return active_(p, customerOf_(ss, p.vehicle));
+      if (p && p.status === 'blocked') return { ok: false, error: 'This phone is blocked. Please call EcoSafar.' };
+      const name = String(b.name || '').trim().slice(0, 60);
+      const phone = String(b.phone || '').trim().slice(0, 25);
+      if (!name || !phone) return { ok: false, error: 'Enter your name and phone number' };
+      p = Object.assign(p || { id: id, requested: now }, info, {
+        status: 'pending', name: name, phone: phone, asked: String(b.vehicle || '').trim().slice(0, 30),
+        code: code_(id),
+      });
+      p.requested = now;
+      savePhone_(ss, p);
+      return { ok: true, state: 'pending', code: p.code };
+    }
+    if (b.reg === 'status') {
+      if (!p) return { ok: true, state: 'none' };
+      if (p.status === 'active') return active_(p, customerOf_(ss, p.vehicle));
+      return { ok: true, state: p.status, code: p.code };
+    }
+    return { ok: false, error: 'unknown request' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function active_(p, c) {
+  return {
+    ok: true, state: 'active', token: p.token, vehicle: p.vehicle, settings: settings_(),
+    profile: c ? {
+      vehicle: c.vehicle, name: c.name, phone: c.phone, model: c.model, cells: c.cells, ah: c.ah, date: c.date,
+      cost: c.cost,
+    } : { vehicle: p.vehicle, name: p.name, phone: p.phone },
+  };
+}
+
+/** The phone's record when it is registered and active, else null. */
+function phoneOk_(ss, id, tok) {
+  if (!id || !tok) return null;
+  const p = phones_(ss).filter(x => x.id === String(id))[0];
+  return p && p.status === 'active' && p.token === String(tok) ? p : null;
+}
+
+function phones_(ss) {
+  return rawRows_(ss, 'Phones').map(x => Object.assign(x.o, { _row: x.row }));
+}
+
+function savePhone_(ss, p) {
+  const tz = Session.getScriptTimeZone();
+  const t = x => (x ? ts_(x, tz) : '');
+  const o = Object.assign({}, p);
+  delete o._row;
+  const row = [o.id, o.vehicle || (o.asked ? '(asked ' + o.asked + ')' : ''), o.name || '', o.phone ? "'" + o.phone : '',
+    o.status, o.code || '', t(o.requested), t(o.activated), t(o.seen), o.app || '', o.model || '', JSON.stringify(o)];
+  saveRow_(ss, 'Phones', 0, o.id, row);
+}
+
+function customers_(ss) {
+  return rawRows_(ss, 'Customers').map(x => x.o);
+}
+
+function customerOf_(ss, vehicle) {
+  const v = normVid_(vehicle);
+  if (!v) return null;
+  return customers_(ss).filter(c => normVid_(c.vehicle) === v)[0] || null;
+}
+
+function saveCustomer_(ss, c) {
+  const tz = Session.getScriptTimeZone();
+  const row = [c.vehicle, c.name, c.phone ? "'" + c.phone : '', c.model || '',
+    c.cells ? c.cells + 'S ' + (c.ah || '') + 'Ah' : '', c.date || '', c.cost || '', c.key, c.status,
+    ts_(c.created || Date.now(), tz), JSON.stringify(c)];
+  saveRow_(ss, 'Customers', 0, c.vehicle, row, normVid_);
+}
+
+/** Updates the row whose column [col] matches [key], or appends one. */
+function saveRow_(ss, tab, col, key, row, norm) {
+  const sh = tab_(ss, tab);
+  const f = norm || (x => String(x));
+  const n = Math.max(0, sh.getLastRow() - 1);
+  const keys = n ? sh.getRange(2, col + 1, n, 1).getValues().map(r => f(r[0])) : [];
+  const i = keys.indexOf(f(key));
+  if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+  else sh.appendRow(row);
+}
+
+/** Rows of a tab as objects, from the hidden Raw column. */
+function rawRows_(ss, tab) {
+  const sh = tab_(ss, tab);
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const w = HEAD[tab].length;
+  const out = [];
+  sh.getRange(2, w, n, 1).getValues().forEach((r, i) => {
+    const o = parse_(r[0]);
+    if (o) out.push({ row: i + 2, o: o });
+  });
+  return out;
+}
+
+function settings_() {
+  const s = parse_(PropertiesService.getScriptProperties().getProperty('SETTINGS')) || {};
+  return Object.assign({}, DEFAULT_SETTINGS, s);
+}
+
+/** 8 letters and digits like K7M4-Q2XP (no 0/O or 1/I/L, easy to read on the phone). */
+function newKey_() {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const h = sha_(Utilities.getUuid() + ':' + Date.now());
+  let s = '';
+  for (let i = 0; i < 8; i++) {
+    s += A[parseInt(h.substr(i * 2, 2), 16) % A.length];
+    if (i === 3) s += '-';
+  }
+  return s;
+}
+
+/** 4 digits shown on the customer's phone and in EcoSafar Admin, to match a request to a phone. */
+function code_(id) {
+  return String(parseInt(sha_('code:' + id).slice(0, 8), 16) % 10000).padStart(4, '0');
+}
+
+function normKey_(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function normVid_(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 // ======================================================================= uploads
@@ -261,9 +468,98 @@ function admin_(b) {
     }
     case 'track':
       return { ok: true, points: track_(root, String(b.vehicle || ''), b, tz) };
+    case 'customers':
+      return customersReply_(ss);
+    case 'saveCustomer':
+    case 'resetKey':
+    case 'activate':
+    case 'block':
+    case 'settings': {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      try {
+        const err = ownerChange_(ss, b);
+        return err ? { ok: false, error: err } : customersReply_(ss);
+      } finally {
+        lock.releaseLock();
+      }
+    }
     default:
       return { ok: false, error: 'unknown action' };
   }
+}
+
+function customersReply_(ss) {
+  const phones = phones_(ss).map(p => {
+    const o = Object.assign({}, p);
+    delete o.token;
+    delete o._row;
+    return o;
+  });
+  return { ok: true, customers: customers_(ss), phones: phones, settings: settings_() };
+}
+
+/** Owner changes. Returns an error message, or null when done. */
+function ownerChange_(ss, b) {
+  const now = Date.now();
+  if (b.action === 'saveCustomer') {
+    const x = b.customer || {};
+    const vehicle = clean_(String(x.vehicle || '').trim()).toUpperCase();
+    if (!normVid_(vehicle) || vehicle === 'UNKNOWN') return 'Enter the car number';
+    if (!String(x.name || '').trim()) return 'Enter the customer name';
+    const old = customerOf_(ss, vehicle);
+    if (old && !b.edit) return vehicle + ' already exists';
+    if (!old && b.edit) return vehicle + ' not found';
+    const c = Object.assign(old || { key: newKey_(), status: 'active', created: now }, {
+      vehicle: old ? old.vehicle : vehicle,
+      name: String(x.name || '').trim().slice(0, 60),
+      phone: String(x.phone || '').trim().slice(0, 25),
+      model: String(x.model || 'Suzuki Mehran EV').trim().slice(0, 40),
+      cells: Number(x.cells) || 24,
+      ah: Number(x.ah) || 305,
+      date: String(x.date || '').trim().slice(0, 20),
+      cost: Number(x.cost) || 0,
+    });
+    if (x.status === 'disabled' || x.status === 'active') c.status = x.status;
+    saveCustomer_(ss, c);
+    return null;
+  }
+  if (b.action === 'resetKey') {
+    const c = customerOf_(ss, b.vehicle);
+    if (!c) return 'Customer not found';
+    c.key = newKey_();
+    saveCustomer_(ss, c);
+    return null;
+  }
+  if (b.action === 'activate' || b.action === 'block') {
+    const p = phones_(ss).filter(x => x.id === String(b.device || ''))[0];
+    if (!p) return 'Phone not found';
+    if (b.action === 'block') {
+      p.status = 'blocked';
+    } else {
+      const c = customerOf_(ss, b.vehicle || p.vehicle);
+      if (!c) return 'Choose the customer (car) for this phone';
+      p.vehicle = c.vehicle;
+      p.status = 'active';
+      p.via = 'owner';
+      p.activated = now;
+      p.token = p.token || Utilities.getUuid();
+    }
+    savePhone_(ss, p);
+    return null;
+  }
+  if (b.action === 'settings') {
+    const s = settings_();
+    const x = b.settings || {};
+    if (['off', 'optional', 'required'].indexOf(x.esp) >= 0) s.esp = x.esp;
+    const price = v => (v === null || v === '' || v === undefined ? null : (Number(v) > 0 ? Number(v) : null));
+    if ('petrol' in x) s.petrol = price(x.petrol);
+    if ('kwh' in x) s.kwh = price(x.kwh);
+    if ('support' in x) s.support = String(x.support || '').trim().slice(0, 25);
+    PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
+    return null;
+  }
+  return 'unknown action';
 }
 
 function vehicles_(ss) {

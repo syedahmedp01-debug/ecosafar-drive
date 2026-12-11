@@ -168,3 +168,79 @@ class Api {
     ];
   }
 }
+
+/// A customer the owner added. The key is what the customer types in EcoSafar Drive.
+class Customer {
+  final Map<String, dynamic> m;
+  Customer(this.m);
+  String get vehicle => '${m['vehicle'] ?? ''}';
+  String get name => '${m['name'] ?? ''}';
+  String get phone => '${m['phone'] ?? ''}';
+  String get model => '${m['model'] ?? ''}';
+  int get cells => n(m['cells'])?.toInt() ?? 24;
+  double get ah => n(m['ah']) ?? 305;
+  String get date => '${m['date'] ?? ''}';
+  double get cost => n(m['cost']) ?? 0;
+  String get key => '${m['key'] ?? ''}';
+  bool get disabled => m['status'] == 'disabled';
+}
+
+/// A customer phone: registered with a key, waiting for the owner, or blocked.
+class Phone {
+  final Map<String, dynamic> m;
+  Phone(this.m);
+  String get id => '${m['id'] ?? ''}';
+  String get vehicle => '${m['vehicle'] ?? ''}';
+  String get asked => '${m['asked'] ?? ''}';
+  String get name => '${m['name'] ?? ''}';
+  String get phone => '${m['phone'] ?? ''}';
+  String get status => '${m['status'] ?? ''}';
+  String get code => '${m['code'] ?? ''}';
+  String get app => '${m['app'] ?? ''}';
+  String get model => '${m['model'] ?? ''}';
+  String get via => '${m['via'] ?? ''}';
+  DateTime? _t(String k) => n(m[k]) == null ? null : DateTime.fromMillisecondsSinceEpoch(n(m[k])!.toInt());
+  DateTime? get requested => _t('requested');
+  DateTime? get seen => _t('seen');
+  bool get pending => status == 'pending';
+  bool get active => status == 'active';
+  bool get blocked => status == 'blocked';
+}
+
+/// Owner settings that every customer app follows.
+class FleetSettings {
+  String esp; // off | optional | required
+  double? petrol, kwh;
+  String support;
+  FleetSettings(this.esp, this.petrol, this.kwh, this.support);
+  factory FleetSettings.from(Object? o) {
+    final m = (o is Map ? o : const {}).cast<String, dynamic>();
+    return FleetSettings('${m['esp'] ?? 'off'}', n(m['petrol']), n(m['kwh']), '${m['support'] ?? ''}');
+  }
+}
+
+typedef Book = ({List<Customer> customers, List<Phone> phones, FleetSettings settings});
+
+extension CustomerApi on Api {
+  Book _book(Map<String, dynamic> m) {
+    final cs = [for (final c in (m['customers'] as List? ?? [])) Customer((c as Map).cast<String, dynamic>())];
+    cs.sort((a, b) => a.vehicle.compareTo(b.vehicle));
+    final ps = [for (final p in (m['phones'] as List? ?? [])) Phone((p as Map).cast<String, dynamic>())];
+    ps.sort((a, b) => (b.requested ?? DateTime(2000)).compareTo(a.requested ?? DateTime(2000)));
+    return (customers: cs, phones: ps, settings: FleetSettings.from(m['settings']));
+  }
+
+  Future<Book> customers() async => _book(await call('customers'));
+
+  Future<Book> saveCustomer(Map<String, Object?> c, {bool edit = false}) async =>
+      _book(await call('saveCustomer', {'customer': c, 'edit': edit}));
+
+  Future<Book> resetKey(String vehicle) async => _book(await call('resetKey', {'vehicle': vehicle}));
+
+  Future<Book> activate(String device, String vehicle) async =>
+      _book(await call('activate', {'device': device, 'vehicle': vehicle}));
+
+  Future<Book> block(String device) async => _book(await call('block', {'device': device}));
+
+  Future<Book> saveSettings(Map<String, Object?> s) async => _book(await call('settings', {'settings': s}));
+}

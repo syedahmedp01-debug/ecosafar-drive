@@ -115,14 +115,16 @@ if (require.main === module && process.argv[2] === 'serve') {
         if (req.method === 'GET' && req.url.startsWith('/state')) {
           const s = srv.state;
           out = { posts, files: Object.keys(s.files), rows: Object.fromEntries(Object.entries(s.sheets).map(([k, v]) => [k, v.length - 1])),
-            vehicles: (s.sheets.Vehicles || []).slice(1).map(r => r[0]) };
+            vehicles: (s.sheets.Vehicles || []).slice(1).map(r => r[0]),
+            customers: (s.sheets.Customers || []).slice(1).map(r => r[0]),
+            phones: (s.sheets.Phones || []).slice(1).map(r => [r[1], r[4]]) };
         } else if (req.method === 'GET') {
           out = srv.doGet();
         } else {
           posts++;
           out = srv.doPost(data);
           const b = JSON.parse(data);
-          console.log(new Date().toISOString(), b.action ? `admin ${b.action}` : (b.ping ? 'ping' : 'upload'), JSON.stringify(out).slice(0, 160));
+          console.log(new Date().toISOString(), b.action ? `admin ${b.action}` : (b.reg ? `phone ${b.reg}` : (b.ping ? 'ping' : 'upload')), JSON.stringify(out).slice(0, 160));
         }
       } catch (e) {
         out = { ok: false, error: String(e) };

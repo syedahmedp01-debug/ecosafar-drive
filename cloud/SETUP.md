@@ -41,12 +41,24 @@ When it is green, both apps on the release page have the link built in.
 
 ## 3. Use it
 
-- **EcoSafar Admin** (your phone): open it, create the owner password (once, it cannot be changed). Done.
-- **EcoSafar Drive** (customer phones): nothing to enter. In the setup the customer taps **I agree to share**.
+- **EcoSafar Admin** (your phone): open it, create the owner password (once, it cannot be changed).
+- **New customer:** EcoSafar Admin › **Customers › Add customer**. The server makes a key like `K7M4-Q2XP`.
+  Tap **WhatsApp** to send the customer the car number, the key and the app link.
+- **EcoSafar Drive** (customer phone): **Start setup** › enter the car number and the key › **Register**.
+  The customer's details fill in from your server. Then the customer taps **I agree to share**.
+- **Customer can't register?** They tap **No key? Ask EcoSafar to activate this phone**. The phone shows a
+  4-digit code and appears in EcoSafar Admin › Customers › *Waiting for you to activate*. Tap **Activate**,
+  choose the car, and the customer's phone continues by itself.
+- Only registered phones can send data. **Block** a phone on the customer's page; **Make a new key** if a key
+  was shared with the wrong person (phones already registered keep working).
+- **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
+  (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
 ## Updating the script later
 
+Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
+(Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.)
 
 ## Notes
 
