@@ -49,10 +49,14 @@ class GpsService extends ChangeNotifier {
         _arm();
         return;
       }
+      // The phone's own GPS (LocationManager), not Google's fused provider: the fused one shows a
+      // "Location Accuracy" pop-up when Google location accuracy is off, and stops the stream if the
+      // user says No. Plain GPS is what a moving car needs anyway.
       final settings = AndroidSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: 0,
         intervalDuration: const Duration(seconds: 2),
+        forceLocationManager: true,
       );
       await _sub?.cancel();
       _sub = Geolocator.getPositionStream(locationSettings: settings).listen(_onPos, onError: (Object e) {
