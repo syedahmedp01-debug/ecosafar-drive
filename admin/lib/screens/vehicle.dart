@@ -10,6 +10,7 @@ import '../ui/widgets/charts.dart';
 import '../ui/widgets/kit.dart';
 import '../widgets/car_bits.dart';
 import '../widgets/maps.dart';
+import 'battery_panel.dart';
 
 /// Everything about one car: live status, location, daily use, trips, charging, history.
 class VehiclePage extends StatefulWidget {
@@ -23,6 +24,7 @@ class _VehiclePageState extends State<VehiclePage> {
   Map<String, dynamic>? data;
   String? err;
   bool loading = false;
+  List<Map<String, dynamic>>? cmds;
 
   @override
   void initState() {
@@ -37,6 +39,7 @@ class _VehiclePageState extends State<VehiclePage> {
       debugPrint('ADMIN: vehicle ${widget.id} trips=${(d['trips'] as List?)?.length} days=${(d['daily'] as List?)?.length}');
       setState(() {
         data = d;
+        cmds = null;
         err = null;
       });
     } catch (e) {
@@ -67,6 +70,15 @@ class _VehiclePageState extends State<VehiclePage> {
             _customer(car),
             _status(car),
             _location(car),
+            BatteryPanel(car.battery),
+            RemotePanel(
+              vehicle: widget.id,
+              battery: car.battery,
+              commands: cmds ?? _list('commands'),
+              version: n(data?['version'])?.toInt() ?? 4,
+              onChanged: (l) => setState(() => cmds = l),
+            ),
+            if (data?['phones'] is List) PhonesPanel(_list('phones')),
           ],
           if (data != null) ...[
             _daily(),
@@ -121,6 +133,11 @@ class _VehiclePageState extends State<VehiclePage> {
           const SizedBox(height: 8),
           AlertBanner('BMS alarm', c.alarms, 2),
         ],
+        if (c.phoneIssues.isNotEmpty && c.phoneIssues != 'All phone settings OK') ...[
+          const SizedBox(height: 8),
+          Hint('Customer\'s phone needs: ${c.phoneIssues}', color: C.warn, icon: Icons.phone_android),
+        ],
+        if (c.gpsProblem.isNotEmpty) Hint('Location: ${c.gpsProblem}', color: C.warn, icon: Icons.location_off_outlined),
         const SizedBox(height: 6),
         KV('BMS link', c.bms.isEmpty ? '—' : c.bms),
         KV('Customer\'s phone', [c.phoneModel, if (c.app.isNotEmpty) 'app ${c.app}'].where((x) => x.isNotEmpty).join(' · ')),

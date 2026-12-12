@@ -50,6 +50,13 @@ class Car {
       n(status['gps_t']) == null ? null : DateTime.fromMillisecondsSinceEpoch(n(status['gps_t'])!.toInt());
   String get alarms => '${status['alarms'] ?? ''}';
 
+  /// Cells, temperatures, switches, settings and health (EcoSafar Drive 2.7+), or null.
+  Map<String, dynamic>? get battery => status['battery'] is Map ? (status['battery'] as Map).cast<String, dynamic>() : null;
+
+  /// What on the customer's phone needs fixing (EcoSafar Drive 2.6+), and a location problem.
+  String get phoneIssues => '${status['phone'] ?? ''}';
+  String get gpsProblem => '${status['gps_problem'] ?? ''}';
+
   /// The phone uploads every 3 minutes while the car is used, every 15 minutes when parked.
   bool get online => seen != null && DateTime.now().difference(seen!).inMinutes < 20;
   bool get driving => online && mode == 'Driving';
@@ -154,6 +161,27 @@ class Api {
   }
 
   Future<Map<String, dynamic>> vehicle(String id) => call('vehicle', {'vehicle': id});
+
+  /// Remote command for the car's BMS (server v5): charge / discharge / balancer on-off, or a
+  /// protection setting. Returns the car's command list.
+  Future<List<Map<String, dynamic>>> command(String vehicle, String type, {required Object value, String? key, String? label}) async {
+    final m = await call('command', {
+      'vehicle': vehicle,
+      'type': type,
+      'value': value,
+      if (key != null) 'key': key,
+      if (label != null) 'label': label,
+    });
+    return _cmds(m);
+  }
+
+  Future<List<Map<String, dynamic>>> cancelCommand(String vehicle, String id) async =>
+      _cmds(await call('cancelCommand', {'vehicle': vehicle, 'id': id}));
+
+  Future<List<Map<String, dynamic>>> commands(String vehicle) async => _cmds(await call('commands', {'vehicle': vehicle}));
+
+  static List<Map<String, dynamic>> _cmds(Map<String, dynamic> m) =>
+      [for (final c in (m['commands'] as List? ?? [])) (c as Map).cast<String, dynamic>()];
 
   /// GPS points [t, lat, lon, km/h] of one trip or one day.
   Future<List<List<double>>> track(String id, {Map<String, dynamic>? trip, String? day}) async {

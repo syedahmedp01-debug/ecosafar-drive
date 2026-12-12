@@ -134,6 +134,10 @@ String eventTitle(String type) => switch (type) {
       'app_start' => 'App started',
       'app_crash' => 'App crashed',
       'app_error' => 'App error',
+      'app_stopped' => 'App stopped by the phone',
+      'phone_setup' => 'Phone settings',
+      'gps_problem' => 'Location problem',
+      'remote_command' => 'Remote command',
       _ => type.replaceAll('_', ' '),
     };
 
@@ -145,12 +149,17 @@ IconData eventIcon(String type) => switch (type) {
       'bms_connected' || 'bms_disconnected' => Icons.bluetooth,
       'bms_setting' => Icons.tune,
       'app_crash' || 'app_error' => Icons.bug_report_outlined,
+      'app_stopped' => Icons.do_not_disturb_on_outlined,
+      'phone_setup' => Icons.phone_android,
+      'gps_problem' => Icons.location_off_outlined,
+      'remote_command' => Icons.settings_remote_outlined,
       _ => Icons.info_outline,
     };
 
 Color eventColor(String type) => switch (type) {
       'alert' || 'app_crash' => C.danger,
-      'app_error' || 'bms_disconnected' || 'bms_setting' => C.warn,
+      'app_error' || 'bms_disconnected' || 'bms_setting' || 'app_stopped' || 'gps_problem' || 'phone_setup' => C.warn,
+      'remote_command' => C.blue,
       'charge_start' || 'charge_end' => C.green,
       'trip_start' || 'trip_end' => C.blue,
       _ => C.muted,
