@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['CarCompanion.kt', 'CarPresenceService.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['CarCompanion.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -64,7 +64,6 @@ perms = [
     'android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND',
     'android.permission.REQUEST_COMPANION_USE_DATA_IN_BACKGROUND',
     'android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND',
-    'android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE',
 ]
 block = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in perms)
 block += '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
@@ -89,14 +88,6 @@ components = '''        <service
             </intent-filter>
         </receiver>
         <receiver android:name=".ReviveReceiver" android:exported="false" />
-        <service
-            android:name=".CarPresenceService"
-            android:exported="true"
-            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
-            <intent-filter>
-                <action android:name="android.companion.CompanionDeviceService" />
-            </intent-filter>
-        </service>
 '''
 if 'LoggerService' not in s:
     s = s.replace('</application>', components + '    </application>', 1)

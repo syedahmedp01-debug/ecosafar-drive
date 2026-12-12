@@ -171,7 +171,6 @@ class LoggerService : Service() {
         }
         try {
             Revive.arm(this) // come back by itself if the phone closes the app
-            CarCompanion.observeAll(this)
         } catch (e: Exception) {
             android.util.Log.w("EcoSafar", "revive arm: ${e.message}")
         }

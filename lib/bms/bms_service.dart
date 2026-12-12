@@ -264,7 +264,7 @@ class BmsService extends ChangeNotifier {
   }
 
   /// Android "companion device" pairing with the car's BMS (one "Allow" tap). With it Android
-  /// lifts battery limits for the app and wakes it when the car is near (CarCompanion.kt).
+  /// lifts battery limits for the app and lets it restart in the background (CarCompanion.kt).
   /// The BMS must be advertising, i.e. not connected to any phone.
   Future<String> pairCar(String mac, String name) async {
     String r;

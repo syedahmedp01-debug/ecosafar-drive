@@ -6,7 +6,7 @@ import '../../platform/native.dart';
 import 'kit.dart';
 
 /// For phones set up before v2.6: pair the app with the car's BMS through Android's companion
-/// system. Shown on Home until done; hidden on phones that don't support it.
+/// system (battery exemption). Shown on Home until done; hidden on phones that don't support it.
 class PairCarBanner extends StatefulWidget {
   const PairCarBanner({super.key});
 
@@ -42,8 +42,8 @@ class _PairCarBannerState extends State<PairCarBanner> {
           Expanded(child: Text('Pair EcoSafar with your car', style: tTitle)),
         ]),
         const SizedBox(height: 6),
-        const Text('One tap on "Allow". Android then stops limiting the app\'s battery use and starts it again by itself '
-            'when you are near the car. Stand next to the car with the BMS on.', style: tSmall),
+        const Text('One tap on "Allow". Android then stops limiting the app\'s battery use and lets it restart '
+            'itself in the background. Stand next to the car with the BMS on.', style: tSmall),
         const SizedBox(height: 10),
         FilledButton.icon(
           onPressed: busy

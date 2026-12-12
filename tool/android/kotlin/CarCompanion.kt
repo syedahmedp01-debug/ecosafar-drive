@@ -19,10 +19,10 @@ import android.util.Log
  *
  * With the association (one "Allow" tap), Android itself:
  *  - removes battery optimisation for the app (no "Unrestricted" setting needed),
- *  - lets it use data and start its logging service from the background,
- *  - on Android 12+, wakes the app when the car's BMS comes in range (CarPresenceService),
- *    even if the phone had closed it.
- * The app's own Bluetooth link to the BMS is unchanged.
+ *  - lets it use data and start its logging service from the background.
+ * The app's own Bluetooth link to the BMS is unchanged. (Android's "device presence" wake-up is
+ * deliberately not used: it is a system feature with known faults on some versions; Revive.kt
+ * does the waking with a plain Bluetooth scan instead.)
  */
 object CarCompanion {
     private const val REQ = 7201
@@ -62,10 +62,7 @@ object CarCompanion {
     fun associate(ctx: Context, mac: String, name: String, done: (String) -> Unit) {
         val m = cdm(ctx)
         if (m == null || !supported(ctx)) return done("unsupported")
-        if (isAssociated(ctx, mac)) {
-            observe(ctx, mac)
-            return done("already")
-        }
+        if (isAssociated(ctx, mac)) return done("already")
         val act = MainActivity.current ?: return done("no_screen")
         val req = AssociationRequest.Builder()
             .addDeviceFilter(
@@ -88,7 +85,6 @@ object CarCompanion {
                     }
 
                     override fun onAssociationCreated(associationInfo: AssociationInfo) {
-                        observe(ctx, pendingMac)
                         finish("ok")
                     }
 
@@ -128,10 +124,7 @@ object CarCompanion {
         if (requestCode != REQ) return false
         if (resultCode == Activity.RESULT_OK) {
             // Android 13+ also calls onAssociationCreated; older versions only report here
-            if (Build.VERSION.SDK_INT < 33) {
-                observe(ctx, pendingMac)
-                finish("ok")
-            }
+            if (Build.VERSION.SDK_INT < 33) finish("ok")
         } else {
             finish("cancelled")
         }
@@ -144,23 +137,6 @@ object CarCompanion {
         h.removeCallbacksAndMessages(null)
         Log.i("EcoSafar", "CAR: pairing result $r")
         h.post { cb(r) }
-    }
-
-    /** Android 12+: wake the app (CarPresenceService) when this BMS comes in range. */
-    fun observe(ctx: Context, mac: String) {
-        if (Build.VERSION.SDK_INT < 31 || mac.isEmpty()) return
-        try {
-            @Suppress("DEPRECATION")
-            cdm(ctx)?.startObservingDevicePresence(mac.uppercase())
-            Log.i("EcoSafar", "CAR: watching for $mac")
-        } catch (e: Exception) {
-            Log.w("EcoSafar", "CAR: presence watch failed: ${e.message}")
-        }
-    }
-
-    /** Re-applies presence watching for every association (after an update or a restart). */
-    fun observeAll(ctx: Context) {
-        for (mac in associations(ctx)) observe(ctx, mac)
     }
 
     fun openAppInfo(ctx: Context) {

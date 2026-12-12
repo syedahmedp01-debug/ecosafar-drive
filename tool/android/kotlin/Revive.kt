@@ -16,8 +16,7 @@ import android.util.Log
 
 /**
  * Brings logging back when the phone has closed the app (it does not survive a "Force stop").
- * Three triggers, all ending in [now]:
- *  - Android's companion-device presence (CarPresenceService, Android 12+, paired car);
+ * Two triggers, both ending in [now]:
  *  - a Bluetooth scan registered with Android itself (not with the app), which fires when the
  *    car's BMS advertises, i.e. nobody is connected to it, even while the app is dead;
  *  - an alarm every 15 minutes.
@@ -86,16 +85,21 @@ object Revive {
             } catch (_: Exception) {
             }
             val filters = listOf(ScanFilter.Builder().setDeviceAddress(m).build())
-            // once per appearance where the phone's Bluetooth chip supports it, else every match
-            var r = try {
-                sc.startScan(filters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
-                    .setCallbackType(ScanSettings.CALLBACK_TYPE_FIRST_MATCH).build(), p)
+            fun start(b: ScanSettings.Builder): Int = try {
+                sc.startScan(filters, b.setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), p)
             } catch (_: Exception) {
                 -1
             }
-            if (r != 0) r = sc.startScan(filters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), p)
+            // Never a report for every advertisement (some modules advertise all the time, that
+            // would flood the phone): once per appearance, or else at most one batch per 5 minutes.
+            var how = "first match"
+            var r = start(ScanSettings.Builder().setCallbackType(ScanSettings.CALLBACK_TYPE_FIRST_MATCH))
+            if (r != 0) {
+                how = "5-minute batches"
+                r = start(ScanSettings.Builder().setReportDelay(5 * 60_000L))
+            }
             if (r == 0) scanMac = m
-            Log.i("EcoSafar", "REVIVE: watching for BMS $m (result $r)")
+            Log.i("EcoSafar", "REVIVE: watching for BMS $m (${if (r == 0) how else "not supported on this phone, error $r"})")
         } catch (e: Exception) {
             Log.w("EcoSafar", "REVIVE: scan: ${e.message}")
         }
