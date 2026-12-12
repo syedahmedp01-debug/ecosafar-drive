@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['CarCompanion.kt', 'CarPresenceService.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -60,11 +60,17 @@ perms = [
     'android.permission.WAKE_LOCK',
     'android.permission.RECEIVE_BOOT_COMPLETED',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+    # companion device (the car's BMS): Android lifts battery limits and wakes the app near the car
+    'android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND',
+    'android.permission.REQUEST_COMPANION_USE_DATA_IN_BACKGROUND',
+    'android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND',
+    'android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE',
 ]
 block = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in perms)
 block += '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
 block += '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n'
 block += '    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />\n'
+block += '    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />\n'
 if 'BLUETOOTH_CONNECT' not in s:
     s = s.replace('<application', block + '    <application', 1)
 s = re.sub(r'android:label="[^"]*"', 'android:label="EcoSafar Drive"', s, count=1)
@@ -82,6 +88,15 @@ components = '''        <service
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".ReviveReceiver" android:exported="false" />
+        <service
+            android:name=".CarPresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
 '''
 if 'LoggerService' not in s:
     s = s.replace('</application>', components + '    </application>', 1)

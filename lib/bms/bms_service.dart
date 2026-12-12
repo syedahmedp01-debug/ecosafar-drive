@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../data/config.dart';
+import '../platform/native.dart';
 import 'ble_link.dart';
 import 'jk_protocol.dart';
 
@@ -256,8 +257,51 @@ class BmsService extends ChangeNotifier {
     _detected = null;
     last = null;
     _log('selected ${d.name.isEmpty ? d.mac : d.name}');
+    // pair with the car while the BMS is still advertising (not yet connected)
+    await pairCar(d.mac, d.name);
     _set(LinkState.connecting, 'Connecting to ${d.name.isEmpty ? 'BMS' : d.name}…');
     await BleLink.setTarget(d.mac, d.name);
+  }
+
+  /// Android "companion device" pairing with the car's BMS (one "Allow" tap). With it Android
+  /// lifts battery limits for the app and wakes it when the car is near (CarCompanion.kt).
+  /// The BMS must be advertising, i.e. not connected to any phone.
+  Future<String> pairCar(String mac, String name) async {
+    String r;
+    if (mac.isEmpty || !await Native.carSupported()) {
+      r = 'unsupported';
+    } else if (await Native.carPaired(mac)) {
+      r = 'already';
+    } else {
+      _set(LinkState.connecting, 'Pairing with the car: tap Allow');
+      r = await Native.pairCar(mac, name).timeout(const Duration(seconds: 75), onTimeout: () => 'timeout');
+    }
+    _log('car pairing: $r');
+    carPairResult = r;
+    notifyListeners();
+    return r;
+  }
+
+  String carPairResult = '';
+
+  /// For phones set up before pairing existed: free the BMS for a moment, pair, reconnect.
+  Future<String> pairAgain() async {
+    final mac = cfg.bmsId;
+    if (mac.isEmpty) return 'no_bms';
+    if (await Native.carPaired(mac)) return 'already';
+    _session++;
+    _watchdog?.cancel();
+    var r = 'error';
+    try {
+      await BleLink.disconnect(); // the BMS starts advertising again
+      await Future.delayed(const Duration(seconds: 3));
+      r = await pairCar(mac, cfg.bmsName);
+    } finally {
+      // always take the BMS back, whatever happened with the pairing
+      _set(LinkState.connecting, 'Connecting to ${cfg.bmsName.isEmpty ? 'BMS' : cfg.bmsName}…');
+      await BleLink.setTarget(mac, cfg.bmsName);
+    }
+    return r;
   }
 
   // ---------------- connection ----------------

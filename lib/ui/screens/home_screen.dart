@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../logic/engine.dart';
 import '../widgets/common.dart';
+import '../widgets/pair_car.dart';
 import 'trips_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -24,6 +25,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 14),
           _Hero(e),
           for (final al in e.active) AlertBanner(al.title, al.body, al.level),
+          const PairCarBanner(),
           _Now(e),
           _TripCard(e),
           _Today(e),

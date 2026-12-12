@@ -49,6 +49,10 @@ class AppConfig extends ChangeNotifier {
   String regCode = ''; // 4 digits shown while waiting for EcoSafar to activate the phone
   String espMode = 'off'; // the EcoSafar box in the car: 'off' | 'optional' | 'required' (set by EcoSafar)
 
+  // phone setup (v2.6)
+  bool oemDone = false; // the brand's own background settings (Autostart etc.) confirmed in setup
+  String phoneReport = ''; // last phone-health report sent to EcoSafar
+
   // costs
   double kwhPrice = 60;
   double petrolPrice = 265;
@@ -113,6 +117,8 @@ class AppConfig extends ChangeNotifier {
     regToken = st('regToken', regToken);
     regCode = st('regCode', regCode);
     espMode = st('espMode', espMode);
+    oemDone = b('oemDone', oemDone);
+    phoneReport = st('phoneReport', phoneReport);
     kwhPrice = d('kwhPrice', kwhPrice);
     petrolPrice = d('petrolPrice', petrolPrice);
     petrolKmL = d('petrolKmL', petrolKmL);
@@ -154,6 +160,8 @@ class AppConfig extends ChangeNotifier {
         'regToken': regToken,
         'regCode': regCode,
         'espMode': espMode,
+        'oemDone': oemDone,
+        'phoneReport': phoneReport,
         'kwhPrice': kwhPrice,
         'petrolPrice': petrolPrice,
         'petrolKmL': petrolKmL,

@@ -77,6 +77,7 @@ class LoggerService : Service() {
         }
 
         fun stop(ctx: Context) {
+            PhoneHealth.stopHeartbeat(ctx, true) // stopped on purpose: not a gap to report
             ctx.stopService(Intent(ctx, LoggerService::class.java))
         }
 
@@ -154,6 +155,7 @@ class LoggerService : Service() {
             running = true
             Radios.watch(this)
             NativeGps.start(this)
+            PhoneHealth.startHeartbeat(this)
         } catch (e: Exception) {
             CrashLog.write(this, "service could not start", e)
             running = false
@@ -167,6 +169,12 @@ class LoggerService : Service() {
         } catch (e: Exception) {
             CrashLog.write(this, "Bluetooth resume failed", e)
         }
+        try {
+            Revive.arm(this) // come back by itself if the phone closes the app
+            CarCompanion.observeAll(this)
+        } catch (e: Exception) {
+            android.util.Log.w("EcoSafar", "revive arm: ${e.message}")
+        }
         return START_STICKY
     }
 
@@ -174,6 +182,7 @@ class LoggerService : Service() {
         running = false
         Radios.stop()
         NativeGps.stop()
+        PhoneHealth.stopHeartbeat(this, false)
         setWakeLock(this, false)
         super.onDestroy()
     }

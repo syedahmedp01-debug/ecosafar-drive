@@ -18,6 +18,13 @@ class MainActivity : FlutterActivity() {
         if (!NativeGps.started) NativeGps.start(applicationContext)
     }
 
+    @Deprecated("Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (CarCompanion.onResult(applicationContext, requestCode, resultCode)) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onPause() {
         if (current === this) current = null
         super.onPause()

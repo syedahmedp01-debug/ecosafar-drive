@@ -13,7 +13,7 @@ import '../../core/theme.dart';
 import '../../platform/native.dart';
 import '../../platform/perms.dart';
 import '../widgets/common.dart';
-import '../widgets/autostart_row.dart';
+import '../widgets/oem_guide.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -579,7 +579,7 @@ class _BackgroundPageState extends State<BackgroundPage> {
         row('Bluetooth, location, notifications', 'Talk to the BMS and record trips', s?.core ?? false, () => Perms.requestCore()),
         row('Location: all the time', 'Keeps logging after a phone restart', s?.locationAlways ?? false, () => Perms.requestAlways()),
         row('Battery unrestricted', 'Android won\'t close the app', s?.battery ?? false, () => Perms.requestBattery()),
-        const AutostartRow(),
+        const OemGuide(),
         TextButton.icon(onPressed: _refresh, icon: const Icon(Icons.refresh), label: const Text('Check again')),
       ]),
     );

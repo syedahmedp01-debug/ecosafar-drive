@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../bms/bms_service.dart';
 import '../core/theme.dart';
+import '../platform/native.dart';
 import '../platform/perms.dart';
 import 'register_panel.dart';
 import 'widgets/common.dart';
-import 'widgets/autostart_row.dart';
+import 'widgets/oem_guide.dart';
 
 /// First run on a customer's phone, done by EcoSafar staff.
 class SetupWizard extends StatefulWidget {
@@ -101,6 +102,24 @@ class _SetupWizardState extends State<SetupWizard> {
           ..ratedAh = r
           ..supportPhone = support.text.trim();
         await cfg.save();
+        break;
+      case 5:
+        final p = await Perms.status();
+        setState(() => perms = p);
+        if (!p.core || !p.notifications) {
+          setState(() => err = 'Allow Bluetooth, location and notifications first (tap Allow on the first row).');
+          return;
+        }
+        if (!p.locationAlways) {
+          setState(() => err = 'Location must be "Allow all the time". Without it trips stop being recorded when the '
+              'app is closed or the phone restarts.');
+          return;
+        }
+        final h = await Native.health();
+        if (OemGuide.family('${h['brand'] ?? ''}') != null && !cfg.oemDone) {
+          setState(() => err = 'Do the ${h['brand']} steps above, then tick "Done".');
+          return;
+        }
         break;
       case 6:
         await _finish();
@@ -285,20 +304,25 @@ class _SetupWizardState extends State<SetupWizard> {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Allow these so the app can log trips and battery data in the background.', style: tBody),
           const SizedBox(height: 14),
-          row('Bluetooth, location, notifications', 'Needed to talk to the BMS and record trips', p?.core ?? false, () async {
+          row('Bluetooth, location, notifications', 'Needed to talk to the BMS and record trips',
+              (p?.core ?? false) && (p?.notifications ?? false), () async {
             await Perms.requestCore();
             await _refreshPerms();
+            final q = perms;
+            // refused before: Android no longer asks, so open the app's settings page instead
+            if (q != null && !(q.core && q.notifications)) await Native.openAppInfo();
           }),
-          row('Location: Allow all the time', 'Keeps recording after the phone restarts', p?.locationAlways ?? false, () async {
+          row('Location: Allow all the time', 'Needed: keeps recording when the app is closed', p?.locationAlways ?? false, () async {
             await Perms.requestAlways();
             await _refreshPerms();
           }),
-          row('Battery: Unrestricted', 'Stops Android from closing the app', p?.battery ?? false, () async {
+          row('Battery: Unrestricted', 'Stops Android from closing the app (pairing with the car also does this)',
+              p?.battery ?? false, () async {
             await Perms.requestBattery();
             await Future.delayed(const Duration(seconds: 2));
             await _refreshPerms();
           }),
-          const AutostartRow(),
+          OemGuide(onChanged: () => setState(() {})),
           TextButton.icon(onPressed: _refreshPerms, icon: const Icon(Icons.refresh), label: const Text('Check again')),
         ]);
       case 6:

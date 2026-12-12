@@ -261,6 +261,31 @@ def wait_live(timeout, what, after=0):
     return wait_log(r'BMS: live frames=', timeout, after, what)
 
 
+def companion_dialog(name, timeout=50):
+    """v2.6: picking a BMS pairs the app with the car through Android's companion system, which
+    shows its own "Allow EcoSafar Drive to access <BMS>?". Taps Allow; returns the app's result."""
+    before = len(log_lines(r'car pairing: '))
+    t0, tapped = time.time(), False
+    while time.time() - t0 < timeout:
+        if len(log_lines(r'car pairing: ')) > before:
+            break
+        if not tapped:
+            ns = nodes(1)
+            allow = [n for n in ns if (n.get('text') or '').strip().lower() == 'allow'
+                     and (n.get('package') or '') != PKG]
+            if allow:
+                shot(f'pair_car_{name}')
+                print('  companion dialog: ' + ' ;; '.join(label(n) for n in ns if label(n) != '|')[:300])
+                tap_xy(*center(allow[0]), '"Allow" (pair with the car)')
+                tapped = True
+                continue
+        time.sleep(2)
+    got = log_lines(r'car pairing: ')
+    r = got[-1].split('car pairing: ')[-1].strip() if len(got) > before else 'no result'
+    print(f'  car pairing ({name}): {r}' + ('' if tapped else ' (no Allow dialog seen)'))
+    return r
+
+
 class Drive:
     """Moves the emulator's GPS along a road-like line (~40 km/h), like a car driving in Islamabad."""
 
@@ -672,6 +697,12 @@ def wizard():
                 b = [int(x) for x in re.findall(r'-?\d+', btn.get('bounds'))]
                 tap_xy(W // 2, b[3] + 95, 'first device row (below the button)')
                 picked = bool(wait_log(r'selected JK-PB2A16S20P', 8, what='device picked'))
+        if picked:
+            r = companion_dialog('wizard')
+            if r == 'unsupported':
+                print('  (this emulator has no companion-device support: the app carries on without it)')
+            elif r not in ('ok', 'already'):
+                fail(f'BLE: pairing with the car (Android companion) did not work: {r}')
         if not picked:
             fail('BLE: could not pick the simulated JK BMS from the search list')
         elif not wait_live(60, 'in the setup wizard'):
@@ -882,6 +913,11 @@ def main():
         if not picked:
             fail('BLE: could not pick the older-type simulated BMS')
         else:
+            r = companion_dialog('older_module')
+            if r == 'unsupported':
+                print('  (this emulator has no companion-device support: the app carries on without it)')
+            elif r not in ('ok', 'already'):
+                fail(f'BLE: pairing with the older module did not work: {r}')
             if not wait_log(r'data from handle (\d+), commands to handle \1\s*$', 60, what='single-channel module'):
                 fail('BLE: older module (one FFE1 channel) did not open')
             if not wait_log(r'JK-B2A24S20P.*s24', 30, what='24-cell layout detected'):

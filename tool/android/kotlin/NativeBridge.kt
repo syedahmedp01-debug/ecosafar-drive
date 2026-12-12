@@ -41,6 +41,20 @@ object NativeBridge {
                         result.success(true)
                     }
                     "serviceRunning" -> result.success(LoggerService.running)
+                    "health" -> result.success(PhoneHealth.state(app))
+                    "downtime" -> result.success(PhoneHealth.downtime(app))
+                    "carSupported" -> result.success(CarCompanion.supported(app))
+                    "carPaired" -> result.success(CarCompanion.isAssociated(app, call.argument<String>("mac") ?: ""))
+                    "pairCar" -> CarCompanion.associate(app, call.argument<String>("mac") ?: "", call.argument<String>("name") ?: "") {
+                        try {
+                            result.success(it)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    "openAppInfo" -> {
+                        CarCompanion.openAppInfo(app)
+                        result.success(true)
+                    }
                     "takeCrash" -> result.success(CrashLog.take(app))
                     "deviceInfo" -> result.success(CrashLog.device())
                     "setWakeLock" -> {
