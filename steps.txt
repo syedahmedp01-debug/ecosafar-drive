@@ -1,0 +1,66 @@
+== Android API 36  screen 1080x2400  ble=False ==
+  [shot] 01_splash  alive=True
+  [shot] 02_welcome  alive=True
+  tap "Start setup" at 540,2232
+  [shot] 03_register_step  alive=True
+  test server: owner password {'ok': True}
+  test server: customer ES-01, key BYXC-2YGB
+  tap "Use a different server" at 265,1469
+  typed into field 0
+  typed into field 1
+  tap "No key? Ask EcoSafar" at 540,1761
+  typed into field 2
+  typed into field 3
+  typed into field 4
+  [shot] 03_ask  alive=True
+  tap "Ask EcoSafar to activate" at 540,1721
+  [shot] 03b_waiting  alive=True
+  owner activates phone with code 2557 True
+  activated by the owner, the app moved on by itself
+  [shot] 03_password  alive=True
+  typed into field 0
+  typed into field 1
+  tap "Next" at 713,2232
+  [shot] 04_vehicle  alive=True
+  tap "Next" at 713,2232
+  [shot] 06_consent  alive=True
+  tap "Don't share" at 433,1735
+  [shot] 07_permissions  alive=True
+  tap "Next" at 713,2232
+  [shot] 08_connect  alive=True
+  tap "Finish" at 713,2232
+  log "APP: runtime started" seen (setup finished) after 0 s
+  [shot] 09_home  alive=True
+  tap nav More at 972,2250
+  [shot] 10_more  alive=True
+  tap "BMS connection" at 540,1566
+  [shot] 11_bms_page  alive=True
+  tap "Start demo" at 247,1438
+  tap nav Home at 108,2250
+  [shot] 12_home_demo  alive=True
+  [shot] 13_home_demo_scrolled  alive=True
+  tap nav Battery (by position) at 324,2250
+  [shot] 20_battery_live  alive=True
+  [shot] 20_battery_cells  alive=True
+  tap tab Health at 540,322
+  [shot] 20_battery_health  alive=True
+  [shot] 20_battery_health2  alive=True
+  tap tab BMS settings at 900,322
+  [shot] 20_bms_settings  alive=True
+  tap nav Trips at 540,2250
+  [shot] 20_trips  alive=True
+  [shot] 20_trips2  alive=True
+  tap nav Charging at 756,2250
+  [shot] 20_charging  alive=True
+  tap nav More at 972,2250
+  [shot] 20_more  alive=True
+  tap nav Home at 108,2250
+  [shot] 30_home_demo_later  alive=True
+  tap nav Trips (by position) at 540,2250
+  [shot] 31_trips_after_demo  alive=True
+  tap nav More (by position) at 972,2250
+  tap "Diagnostics" at 540,1801
+  [shot] 32_diagnostics  alive=True
+  service running in background: True  isForeground: True
+  [shot] 33_reopen  alive=True
+== NO PROBLEMS ==
