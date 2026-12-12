@@ -1,0 +1,156 @@
+== Android API 34  screen 1080x2400  ble=True ==
+  [shot] 01_splash  alive=True
+  [shot] 02_welcome  alive=True
+  tap "Start setup" at 540,2232
+  [shot] 03_register_step  alive=True
+  test server: owner password {'ok': True}
+  test server: customer ES-01, key 6JFZ-UE88
+  tap "Use a different server" at 265,1469
+  typed into field 0
+  typed into field 1
+  typed into field 2
+  typed into field 3
+  [shot] 03_register  alive=True
+  tap "Register" at 540,1635
+  registered with the key
+  [shot] 03_password  alive=True
+  typed into field 0
+  typed into field 1
+  tap "Next" at 713,2232
+  [shot] 04_vehicle  alive=True
+  tap "Next" at 713,2232
+  [shot] 06_consent  alive=True
+  tap "I agree" at 250,1582
+  [shot] 07_permissions  alive=True
+  tap "Next" at 713,2232
+  [shot] 08_connect  alive=True
+  tap "Search for BMS" at 271,813
+  [shot] 08a_search  alive=True
+  device row: '| JK-PB2A16S20P\nF2:21:11:28:18:DD · strong signal' bounds [53,897][1028,1086]
+  tap "JK-PB2A16S20P" at 540,991
+  log "selected JK-PB2A16S20P" seen (device picked) after 0 s
+  [shot] pair_car_wizard  alive=True
+  companion dialog: Allow EcoSafar Drive to access JK-PB2A16S20P? | ;; This app will be able to sync info, like the name of someone calling, between your phone and JK-PB2A16S20P | ;; Allow | ;; Don’t allow |
+  tap "Allow" (pair with the car) at 540,1408
+  car pairing (wizard): ok
+  log "BMS: live frames=" seen (in the setup wizard) after 21 s
+  [shot] 08b_connected  alive=True
+  12-12 05:46:28.748  4643  4643 I flutter : BMS: 05:46:28  data from handle 18, commands to handle 16 (two FFE1 channels)
+  tap "Finish" at 713,2232
+  log "APP: runtime started" seen (setup finished) after 0 s
+  [shot] 09_home  alive=True
+  simulated driving started (GPS moves every 2 s)
+  [shot] 10_home_live  alive=True
+  [shot] 11_home_live_scrolled  alive=True
+  tap nav Battery (by position) at 324,2250
+  [shot] 20_battery_live  alive=True
+  [shot] 20_battery_cells  alive=True
+  tab Health: screen busy, swiping
+  [shot] 20_battery_health  alive=True
+  [shot] 20_battery_health2  alive=True
+  tab BMS settings: screen busy, swiping
+  [shot] 20_bms_settings  alive=True
+  tap nav Trips (by position) at 540,2250
+  [shot] 20_trips  alive=True
+  [shot] 20_trips2  alive=True
+  tap nav Charging (by position) at 756,2250
+  [shot] 20_charging  alive=True
+  tap nav More (by position) at 972,2250
+  [shot] 20_more  alive=True
+  tap nav Battery (by position) at 324,2250
+  tap "Max charge current" at 540,1498
+  [shot] 25_setting_dialog  alive=True
+  tap "Write to BMS" at 670,1094
+  log "setting maxchg = 150\.0: OK" seen (setting written) after 0 s
+  [shot] 26_setting_done  alive=True
+  tap nav More (by position) at 972,2250
+  tap "BMS connection" at 540,1808
+  [shot] 30_bms_page_connected  alive=True
+  tap "Diagnostics" at 540,1801
+  [shot] 31_diagnostics  alive=True
+  tap nav Home (by position) at 108,2250
+  service running in background: True  isForeground: True
+  in background: app data lines 6 -> 8, BMS progress lines 12 -> 17
+  [shot] 32_reopen_live  alive=True
+  simulated BMS switched off
+  [shot] 33_bms_gone  alive=True
+  simulated BMS switched on again
+  log "data channel open" seen (reconnect) after 3 s
+  log "BMS: live frames=" seen (after reconnect) after 3 s
+  [shot] 34_reconnected  alive=True
+  older-type simulated BMS switched on (the first one is off)
+  tap nav More (by position) at 972,2250
+  tap "BMS connection" at 540,856
+  tap "Search" at 235,708
+  [shot] 35_old_module_search  alive=True
+  tap "JK-B2A24S20P" at 540,970
+  log "selected JK-B2A24S20P" seen (older module picked) after 0 s
+  [shot] pair_car_older_module  alive=True
+  companion dialog: Allow EcoSafar Drive to access JK-B2A24S20P? | ;; This app will be able to sync info, like the name of someone calling, between your phone and JK-B2A24S20P | ;; Allow | ;; Don’t allow |
+  tap "Allow" (pair with the car) at 540,1408
+  car pairing (older_module): ok
+  log "data from handle (\d+), commands to handle \1\s*$" seen (single-channel module) after 0 s
+  log "JK-B2A24S20P.*s24" seen (24-cell layout detected) after 0 s
+  log "BMS: live frames=" seen (older module) after 12 s
+  [shot] 36_old_module_live  alive=True
+  test cloud server: {'posts': 6, 'files': ['root/EcoSafar Fleet/ES-01/gps_2026-12-12.csv', 'root/EcoSafar Fleet/ES-01/battery_2026-12-12.csv'], 'rows': {'Vehicles': 1, 'Trips': 0, 'Charging': 0, 'Daily': 1, 'Events': 8, 'Customers': 1, 'Phones': 1}, 'vehicles': ['ES-01'], 'customers': ['ES-01'], 'phones': [['ES-01', 'active']]}
+== EcoSafar Admin ==
+  [shot] 40_admin_start  alive=True
+  tap "Change server" at 540,1047
+  typed into field 0
+  tap "Continue" at 540,895
+  [shot] 41_admin_password  alive=True
+  typed into field 0
+  tap "Open" at 540,900
+  log "ADMIN: fleet [1-9]\d* cars" seen (admin fleet) after 0 s
+  [shot] 42_admin_fleet  alive=True
+  tap "ES-01" at 540,889
+  log "ADMIN: vehicle ES-01" seen (admin vehicle page) after 0 s
+  [shot] 43_admin_vehicle  alive=True
+  [shot] 44_admin_vehicle2  alive=True
+  [shot] 45_admin_vehicle3  alive=True
+  !! not found: Today's route
+     screen: | Back ;; | ES-01 ;; | Ahmed Test Driving Suzuki Mehran EV · 24S 305Ah 03001234567 ;; | Call customer ;; | WhatsApp ;; | LAST REPORT 2 min ago Battery 63 % Range 125 km Today 1.9 km Voltage 79.1 V Current -10.2 A Odometer 2 km Cell spread 12 mV Battery temp 30.1 °C BMS temp 34.1 °C Health — % Capacity — Ah Cycles 12 Average 110 Wh/km km per Ah 0.70 Pack resistance — mΩ BMS link offline Customer's phone Google sdk_gphone64_x86_64, Android 14 (API 34) · app 2.6.0 ;; | LOCATION 2 min ago flutter_map | ©  OpenStreetMap contributors
+  tap admin nav Map at 324,2250
+  [shot] 47_admin_map  alive=True
+  tap admin nav Alerts at 756,2250
+  [shot] 48_admin_alerts  alive=True
+  tap admin nav Customers at 540,2250
+  log "ADMIN: customers [1-9]" seen (admin customers) after 0 s
+  [shot] 49_admin_customers  alive=True
+  tap "Add customer" at 828,223
+  field 1 does not show the text yet, retyping
+  typed into field 1
+  typed into field 2
+  [shot] 50_admin_add_customer  alive=True
+  tap "Save and make key" at 540,1714
+  log "ADMIN: save customer ES-02: ok" seen (customer added) after 0 s
+  [shot] 51_admin_customer_key  alive=True
+  test server: ES-02 key ['SF99-4976']
+  tap admin nav Settings at 972,2250
+  [shot] 52_admin_settings  alive=True
+  tap "Optional" (exact) at 402,740
+  [shot] 53_admin_esp_confirm  alive=True
+  tap "Save" (exact) at 807,1398
+  test server: EcoSafar box setting = optional
+  [shot] 54_admin_settings_saved  alive=True
+  background location revoked (customer gave "while using the app" only): ok · android.permission.ACCESS_BACKGROUND_LOCATION: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT]
+  restarting the phone (emulator) ...
+  Android started again after 10 s
+  after restart: app running True · logging service True · foreground True
+  12 05:55:02.888  3719  3719 I EcoSafar: BOOT: android.intent.action.BOOT_COMPLETED, starting logging | 12-12 05:55:02.897  3719  3719 I EcoSafar: RADIOS: Bluetooth on | 12-12 05:55:02.897  3719  3719 I EcoSafar: RADIOS: Location on
+  log "APP: runtime started" seen (logging after restart) after 0 s
+  log "APP: started after phone restart" seen (restart noticed) after 0 s
+  [shot] 90_after_restart  alive=True
+  location after the restart: problem after 0 s · tOn=true locationOn=true service=true serviceLocation=false started=true gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=true brand=Google error=)
+  driver alert "EcoSafar: location stopped" shown = True
+  app opened once: service upgraded to location = True
+  log "GPS: first fix" seen (GPS arriving with the app in the background) after 0 s
+  log "GPS: problem cleared" seen (location problem cleared) after 36 s
+  Location off: alert shown = True
+  [shot] 91_location_off_alert  alive=True
+  Location on again: alert removed = True
+  Bluetooth off: alert shown = True
+  [shot] 91_bluetooth_off_alert  alive=True
+  Bluetooth on again: alert removed = True
+== NO PROBLEMS ==

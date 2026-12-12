@@ -1,0 +1,23 @@
+fake EcoSafar Fleet server on port 8787
+2026-12-12T05:44:22.631Z admin hello {"ok":true,"version":4,"hasPassword":false}
+2026-12-12T05:44:22.728Z admin setup {"ok":true}
+2026-12-12T05:44:22.733Z admin saveCustomer {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:45:16.573Z phone register {"ok":true,"state":"active","token":"8b495523-8eed-4f2e-a49b-fb928bdae5cb","vehicle":"ES-01","settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"pro
+2026-12-12T05:47:18.718Z upload {"ok":true,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":10,"samples":5,"trips":0,"charges":0,"events":6}
+2026-12-12T05:49:53.641Z upload {"ok":true,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":37,"samples":13,"trips":0,"charges":0,"events":2}
+2026-12-12T05:51:40.545Z admin hello {"ok":true,"version":4,"hasPassword":true}
+2026-12-12T05:52:19.120Z admin login {"ok":true,"sheet":"https://sheet/SS1","folder":"https://drive/root/EcoSafar Fleet"}
+2026-12-12T05:52:19.687Z admin fleet {"ok":true,"now":1797054739687,"vehicles":[{"vehicle":"ES-01","device":{"id":"b3f9410f-22a6-43f2-a54e-dc007280e089","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-12T05:52:19.710Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:52:37.735Z admin vehicle {"ok":true,"now":1797054757735,"vehicle":{"vehicle":"ES-01","device":{"id":"b3f9410f-22a6-43f2-a54e-dc007280e089","vehicle":"ES-01","model":"Suzuki Mehran EV","
+2026-12-12T05:52:53.641Z upload {"ok":true,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":21,"samples":13,"trips":0,"charges":0,"events":3}
+2026-12-12T05:53:04.637Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:53:19.638Z admin fleet {"ok":true,"now":1797054799637,"vehicles":[{"vehicle":"ES-01","device":{"id":"b3f9410f-22a6-43f2-a54e-dc007280e089","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-12T05:53:22.691Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:53:49.660Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:53:56.534Z admin saveCustomer {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:54:01.616Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:54:15.135Z admin settings {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:54:19.638Z admin fleet {"ok":true,"now":1797054859638,"vehicles":[{"vehicle":"ES-01","device":{"id":"b3f9410f-22a6-43f2-a54e-dc007280e089","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-12T05:54:20.631Z admin customers {"ok":true,"customers":[{"key":"6JFZ-UE88","status":"active","created":1797054262732,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:55:28.833Z upload {"ok":true,"settings":{"esp":"optional","petrol":null,"kwh":null,"support":""},"gps":7,"samples":12,"trips":1,"charges":0,"events":8}

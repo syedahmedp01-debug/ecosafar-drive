@@ -1,0 +1,66 @@
+12-12 05:54:39.959   349   349 D AndroidRuntime: >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-12 05:54:39.969   349   349 I AndroidRuntime: Using default boot image
+12-12 05:54:39.969   349   349 I AndroidRuntime: Leaving lock profiling enabled
+12-12 05:54:44.960   776   776 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-12 05:55:01.259  1485  2342 I AiAiCaptions: Would enable com.google.android.apps.miphone.aiai.captions.CaptionsForegroundService but already enabled
+12-12 05:55:02.631  3719  3719 I flutter : [IMPORTANT:flutter/shell/common/shell.cc(521)] [Action Required]: Impeller opt-out deprecated.
+12-12 05:55:02.631  3719  3719 I flutter :     The application opted out of Impeller by either using the
+12-12 05:55:02.631  3719  3719 I flutter :     `--no-enable-impeller` flag or the
+12-12 05:55:02.631  3719  3719 I flutter :     `io.flutter.embedding.android.EnableImpeller` `AndroidManifest.xml` entry.
+12-12 05:55:02.631  3719  3719 I flutter :     These options are going to go away in an upcoming Flutter release. Remove
+12-12 05:55:02.631  3719  3719 I flutter :     the explicit opt-out. If you need to opt-out, please report a bug describing
+12-12 05:55:02.631  3719  3719 I flutter :     the issue.
+12-12 05:55:02.631  3719  3719 I flutter : 
+12-12 05:55:02.631  3719  3719 I flutter :     https://github.com/flutter/flutter/issues/new?template=02_bug.yml
+12-12 05:55:02.631  3719  3719 I flutter : 
+12-12 05:55:02.888  3719  3719 I EcoSafar: BOOT: android.intent.action.BOOT_COMPLETED, starting logging
+12-12 05:55:02.897  3719  3719 I EcoSafar: RADIOS: Bluetooth on
+12-12 05:55:02.897  3719  3719 I EcoSafar: RADIOS: Location on
+12-12 05:55:03.172  3719  3719 W EcoSafar: GPS: service started without location (background permission?)
+12-12 05:55:03.301  3719  3719 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=false started=false gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=true brand=Google error=)
+12-12 05:55:03.330  3719  3814 I EcoSafarBle: connect C8:47:8C:F2:7E:03 direct #0
+12-12 05:55:03.425  3719  3719 I EcoSafar: REVIVE: watching for BMS C8:47:8C:F2:7E:03 (first match)
+12-12 05:55:03.525  3719  3719 I flutter : APP: started after phone restart
+12-12 05:55:03.534  3719  3719 I flutter : APP: runtime started
+12-12 05:55:03.546  3719  3719 I flutter : BMS: 05:55:03  connect C8:47:8C:F2:7E:03 direct #0
+12-12 05:55:03.570  3719  3814 I EcoSafarBle: link up
+12-12 05:55:03.601  3719  3719 I flutter : BMS: 05:55:03  link up
+12-12 05:55:04.228  3719  3814 I EcoSafarBle: channel FFE2 handle 16 props 0x4
+12-12 05:55:04.228  3719  3814 I EcoSafarBle: channel FFE1 handle 18 props 0x1c
+12-12 05:55:04.228  3719  3814 I EcoSafarBle: data from handle 18, commands to handle 18
+12-12 05:55:04.229  3719  3719 I flutter : BMS: 05:55:04  channel FFE2 handle 16 props 0x4
+12-12 05:55:04.229  3719  3719 I flutter : BMS: 05:55:04  channel FFE1 handle 18 props 0x1c
+12-12 05:55:04.229  3719  3719 I flutter : BMS: 05:55:04  data from handle 18, commands to handle 18
+12-12 05:55:04.247  3719  3814 I EcoSafarBle: data channel open
+12-12 05:55:04.248  3719  3719 I flutter : BMS: 05:55:04  data channel open
+12-12 05:55:04.587  3719  3719 I flutter : BMS: 05:55:04  device JK-B2A24S20P hw 10.XG sw 10.07 → s24
+12-12 05:55:05.551  3719  3719 I flutter : GPS: problem: Location stopped in the background: the phone restarted and "Location: Allow all the time" is not given. Opening the app once fixes it until the next restart
+12-12 05:55:05.566  3719  3719 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=false started=true gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=true brand=Google error=)
+12-12 05:55:05.566  3719  3719 I flutter : GPS: native started
+12-12 05:55:06.555  3719  3719 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=false started=true gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=true brand=Google error=)
+12-12 05:55:06.555  3719  3719 I flutter : GPS: native started
+12-12 05:55:08.224  4234  4234 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-12 05:55:08.228  4234  4234 I AndroidRuntime: Using default boot image
+12-12 05:55:08.228  4234  4234 I AndroidRuntime: Leaving lock profiling enabled
+12-12 05:55:08.321  4234  4234 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+12-12 05:55:08.443  3719  3719 I EcoSafar: GPS: service upgraded to location
+12-12 05:55:08.491  4234  4234 I AndroidRuntime: VM exiting with result code 0.
+12-12 05:55:08.999  3719  3719 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=true started=true gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=true brand=Google error=)
+12-12 05:55:12.915  3719  3719 I flutter : GPS: first fix (gps ±5 m)
+12-12 05:55:25.819  3719  3719 I flutter : BMS: live frames=21 V=79.07 I=-77.9 soc=63 cells=24
+12-12 05:55:29.053  3719  3719 I flutter : CLOUD: settings from EcoSafar esp=optional petrol=265.0 kwh=60.0
+12-12 05:55:47.216  3719  3719 I flutter : BMS: live frames=41 V=79.13 I=-20.0 soc=63 cells=24
+12-12 05:56:07.547  3719  3719 I flutter : GPS: problem cleared
+12-12 05:56:08.621  3719  3719 I flutter : BMS: live frames=61 V=79.09 I=-57.7 soc=63 cells=24
+12-12 05:56:09.232  3719  3719 I EcoSafar: RADIOS: Location off
+12-12 05:56:12.080  3719  3719 I EcoSafar: RADIOS: Location on
+12-12 05:56:14.380  3719  3814 I EcoSafarBle: Bluetooth turned off
+12-12 05:56:14.381  3719  3719 I flutter : BMS: 05:56:14  Bluetooth turned off
+12-12 05:56:14.382  3719  3719 I flutter : BMS: 05:56:14  link lost
+12-12 05:56:14.981  3719  3719 I EcoSafar: RADIOS: Bluetooth off
+12-12 05:56:15.061   867   867 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-12 05:56:17.063  3719  3814 I EcoSafarBle: Bluetooth turned on
+12-12 05:56:17.063  3719  3719 I flutter : BMS: 05:56:17  Bluetooth turned on
+12-12 05:56:17.663  3719  3719 I EcoSafar: RADIOS: Bluetooth on
+12-12 05:56:18.565  3719  3814 I EcoSafarBle: connect C8:47:8C:F2:7E:03 direct #0
+12-12 05:56:18.565  3719  3719 I flutter : BMS: 05:56:18  connect C8:47:8C:F2:7E:03 direct #0
