@@ -51,7 +51,7 @@ class Car {
   String get alarms => '${status['alarms'] ?? ''}';
 
   /// Cells, temperatures, switches, settings and health (EcoSafar Drive 2.7+), or null.
-  Map<String, dynamic>? get battery => status['battery'] is Map ? (status['battery'] as Map).cast<String, dynamic>() : null;
+  Map<String, dynamic>? get pack => status['battery'] is Map ? (status['battery'] as Map).cast<String, dynamic>() : null;
 
   /// What on the customer's phone needs fixing (EcoSafar Drive 2.6+), and a location problem.
   String get phoneIssues => '${status['phone'] ?? ''}';

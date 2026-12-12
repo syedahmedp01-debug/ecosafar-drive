@@ -70,10 +70,10 @@ class _VehiclePageState extends State<VehiclePage> {
             _customer(car),
             _status(car),
             _location(car),
-            BatteryPanel(car.battery),
+            BatteryPanel(car.pack),
             RemotePanel(
               vehicle: widget.id,
-              battery: car.battery,
+              battery: car.pack,
               commands: cmds ?? _list('commands'),
               version: n(data?['version'])?.toInt() ?? 4,
               onChanged: (l) => setState(() => cmds = l),
