@@ -97,7 +97,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                     child: Opacity(
                       opacity: appear,
                       child: SizedBox(
-                        width: 220,
+                        width: 330,
                         height: 220,
                         child: Stack(alignment: Alignment.center, children: [
                           Container(
@@ -112,7 +112,10 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                               ], stops: const [0.0, 0.55, 1.0]),
                             ),
                           ),
-                          const BrandWordmark(size: 58),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: BrandWordmark(size: 58),
+                          ),
                         ]),
                       ),
                     ),

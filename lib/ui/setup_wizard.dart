@@ -276,7 +276,11 @@ class _SetupWizardState extends State<SetupWizard> {
             'so no trip or charge is missed.\n\n'
             'With your permission, this information is sent to EcoSafar, the company that converted your car. '
             'EcoSafar uses it only for your warranty, service and safety, for example to call you if the battery '
-            'shows a problem. It is not sold or shared with anyone else.\n\n'
+            'shows a problem. It is not sold or shared with anyone else. Every phone logged in to this car '
+            '(for example your family\'s) also sees the car\'s trips, charging, battery and location.\n\n'
+            'For safety and service, EcoSafar can also check and change the battery\'s protection settings, and '
+            'switch charging or driving power on or off from its office. Driving power is never switched off '
+            'while the car is moving; the app tells you before it happens.\n\n'
             'The app shows a notification while it is recording. You can ask EcoSafar to stop sharing at any time.',
             style: TextStyle(fontFamily: kFont, color: C.text, fontSize: 15.5, height: 1.4),
           ),
@@ -335,6 +339,9 @@ class _SetupWizardState extends State<SetupWizard> {
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Switch on the BMS and stay next to the car. Close the JK app on all phones first: '
                   'the BMS accepts only one connection.', style: tBody),
+              const SizedBox(height: 6),
+              const Hint('Not near the car (for example a second phone of the family)? Tap Finish. This phone then '
+                  'shows the car from the EcoSafar cloud, and connects by itself when it is next to the car.'),
               const SizedBox(height: 12),
               Pill(b.status,
                   color: b.state == LinkState.connected ? C.green : (scanning ? C.blue : C.muted),

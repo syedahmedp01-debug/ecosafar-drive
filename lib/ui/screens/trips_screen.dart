@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app_state.dart';
+import '../../cloud/cloud_car.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../logic/engine.dart';
@@ -25,10 +26,19 @@ class _TripsScreenState extends State<TripsScreen> {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: a.engine,
+      listenable: Listenable.merge([a.engine, a.cloud]),
       builder: (context, _) {
         final e = a.engine;
         final s = e.summarize(days);
+        // trips the car's other phones recorded (not on this phone), newest first with the own ones
+        final own = {for (final t in e.trips) ((t['start_t'] as num?) ?? 0).toInt() ~/ 60000};
+        final others = [
+          for (final t in a.cloud.otherTrips)
+            if (!own.contains(((t['start'] as num?) ?? 0).toInt() ~/ 60000)) CloudCar.asLocalTrip(t)
+        ];
+        final all = [...e.trips, ...others]
+          ..sort((x, y) => ((y['start_t'] as num?) ?? 0).compareTo((x['start_t'] as num?) ?? 0));
+        final otherKm = others.fold<double>(0, (k, t) => k + ((t['km'] as num?) ?? 0).toDouble());
         final today = DateTime.now();
         final last14 = List.generate(14, (i) => DateTime(today.year, today.month, today.day).subtract(Duration(days: 13 - i)));
         final byDay = {for (final r in e.daily) r['day'] as String: r};
@@ -88,9 +98,15 @@ class _TripsScreenState extends State<TripsScreen> {
             ),
           Box(
             title: 'All trips',
-            child: e.trips.isEmpty
+            child: all.isEmpty
                 ? const EmptyNote(Icons.route_outlined, 'No trips yet. They are recorded automatically.')
-                : Column(children: [for (final t in e.trips.take(60)) _TripRow(t)]),
+                : Column(children: [
+                    if (others.isNotEmpty)
+                      Hint('${others.length} trip${others.length == 1 ? '' : 's'} (${f1(otherKm)} km) were recorded by '
+                          'the car\'s other phone${others.length == 1 ? '' : 's'}. The totals above count this phone only.',
+                          icon: Icons.cloud_outlined),
+                    for (final t in all.take(80)) _TripRow(t),
+                  ]),
           ),
         ]);
       },
@@ -123,7 +139,9 @@ class _TripRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(dateTimeLabel(start), style: tBody.copyWith(fontWeight: FontWeight.w600)),
-              Text('${dur(end.difference(start))} · SOC ${t['soc_start']}→${t['soc_end']}%', style: tSmall),
+              Text('${dur(end.difference(start))} · SOC ${t['soc_start'] ?? '—'}→${t['soc_end'] ?? '—'}%', style: tSmall),
+              if (t['remote'] == true)
+                Text('by ${'${t['via']}'.isEmpty ? 'another phone' : t['via']}', style: tSmall.copyWith(color: C.blue)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -175,6 +193,22 @@ class _TripDetailPageState extends State<TripDetailPage> {
 
   Future<void> _load() async {
     final t = widget.trip!;
+    if (t['remote'] == true) {
+      // recorded by the car's other phone: the route comes from the EcoSafar cloud
+      final t0 = (t['start_t'] as num).toInt();
+      try {
+        final p = await AppState.I.uploader.cloudTrack(t0, (t['end_t'] as num).toInt());
+        if (!mounted) return;
+        setState(() {
+          pts = [for (final x in p) LatLng(x[1], x[2])];
+          speed = [for (final x in p) FlSpot((x[0] - t0) / 60000, x[3])];
+          loaded = true;
+        });
+      } catch (_) {
+        if (mounted) setState(() => loaded = true);
+      }
+      return;
+    }
     final id = (t['id'] as num?)?.toInt() ?? 0;
     if (id < 0) {
       // a demo trip: its route is kept in memory only

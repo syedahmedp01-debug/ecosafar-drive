@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../data/config.dart';
-import '../platform/native.dart';
 import 'ble_link.dart';
 import 'jk_protocol.dart';
 
@@ -146,8 +145,11 @@ class BmsService extends ChangeNotifier {
     }
     switch (s) {
       case 'ready':
+        // also when the app's own state had drifted (e.g. it was told "connecting" while the link
+        // stayed up): ask for the device info and settings again
+        final fresh = was != 'ready' || state != LinkState.connected;
         _set(LinkState.connected, msg);
-        if (was != 'ready') unawaited(_onReady());
+        if (fresh) unawaited(_onReady());
         break;
       case 'connecting':
       case 'discovering':
@@ -244,64 +246,53 @@ class BmsService extends ChangeNotifier {
 
   bool looksJk(String n) => _looksJk(n);
 
+  /// Uses this BMS from now on. One step: the app's own Bluetooth link connects to it (no Android
+  /// pairing, no second dialog). Picking the BMS that is already connected just reads its device
+  /// info and settings again.
   Future<void> pick(BleHit d) async {
     _listen();
     await stopScan();
     found = []; // the list was for choosing; the status line takes over
+    final same = d.mac.toUpperCase() == cfg.bmsId.toUpperCase();
     cfg.bmsId = d.mac;
     cfg.bmsName = d.name;
     await cfg.save();
-    info = null;
-    settings = null;
-    lastSettingsFrame = null;
-    _detected = null;
-    last = null;
+    if (!same) {
+      info = null;
+      settings = null;
+      lastSettingsFrame = null;
+      _detected = null;
+      last = null;
+    }
     _log('selected ${d.name.isEmpty ? d.mac : d.name}');
-    // pair with the car while the BMS is still advertising (not yet connected)
-    await pairCar(d.mac, d.name);
-    _set(LinkState.connecting, 'Connecting to ${d.name.isEmpty ? 'BMS' : d.name}…');
+    if (!same) _set(LinkState.connecting, 'Connecting to ${d.name.isEmpty ? 'BMS' : d.name}…');
     await BleLink.setTarget(d.mac, d.name);
+    // the same BMS may already be connected: then no new "ready" comes from Android
+    if (same) await _syncNative(refresh: true);
   }
 
-  /// Android "companion device" pairing with the car's BMS (one "Allow" tap). With it Android
-  /// lifts battery limits for the app and lets it restart in the background (CarCompanion.kt).
-  /// The BMS must be advertising, i.e. not connected to any phone.
-  Future<String> pairCar(String mac, String name) async {
-    String r;
-    if (mac.isEmpty || !await Native.carSupported()) {
-      r = 'unsupported';
-    } else if (await Native.carPaired(mac)) {
-      r = 'already';
-    } else {
-      _set(LinkState.connecting, 'Pairing with the car: tap Allow');
-      r = await Native.pairCar(mac, name).timeout(const Duration(seconds: 75), onTimeout: () => 'timeout');
-    }
-    _log('car pairing: $r');
-    carPairResult = r;
-    notifyListeners();
-    return r;
+  /// A second phone of the same car learns the car's BMS from the EcoSafar cloud, so it connects
+  /// by itself whenever it is next to the car. Never replaces a BMS chosen on this phone.
+  Future<void> adopt(String mac, String name) async {
+    final m = mac.trim().toUpperCase();
+    if (cfg.bmsId.isNotEmpty || !RegExp(r'^([0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(m)) return;
+    _listen();
+    cfg.bmsId = m;
+    cfg.bmsName = name;
+    await cfg.save();
+    _log('BMS of this car (from its other phone): ${name.isEmpty ? m : name}');
+    await BleLink.setTarget(m, name);
   }
 
-  String carPairResult = '';
-
-  /// For phones set up before pairing existed: free the BMS for a moment, pair, reconnect.
-  Future<String> pairAgain() async {
-    final mac = cfg.bmsId;
-    if (mac.isEmpty) return 'no_bms';
-    if (await Native.carPaired(mac)) return 'already';
-    _session++;
-    _watchdog?.cancel();
-    var r = 'error';
-    try {
-      await BleLink.disconnect(); // the BMS starts advertising again
-      await Future.delayed(const Duration(seconds: 3));
-      r = await pairCar(mac, cfg.bmsName);
-    } finally {
-      // always take the BMS back, whatever happened with the pairing
-      _set(LinkState.connecting, 'Connecting to ${cfg.bmsName.isEmpty ? 'BMS' : cfg.bmsName}…');
-      await BleLink.setTarget(mac, cfg.bmsName);
-    }
-    return r;
+  /// Takes the real link state from the Android side (it may differ from what this side last
+  /// heard). With [refresh], a link that is already up reads device info and settings again.
+  Future<void> _syncNative({bool refresh = false}) async {
+    final snap = await BleLink.snapshot();
+    if (snap.isEmpty || state == LinkState.demo) return;
+    final s = '${snap['state']}';
+    final wasConnected = state == LinkState.connected && nativeState == 'ready';
+    _applyNativeState(s, '${snap['msg']}', snap['dual'] == true);
+    if (s == 'ready' && wasConnected && refresh) unawaited(_onReady());
   }
 
   // ---------------- connection ----------------
@@ -316,6 +307,10 @@ class BmsService extends ChangeNotifier {
       if (age > 6) {
         if (info == null && ticks % 3 == 1) unawaited(_send(jkCommand(kCmdDeviceInfo)));
         unawaited(_send(jkCommand(kCmdCellInfo)));
+      } else {
+        // data flows but the model or the settings never arrived: ask again (every 15 s)
+        if (info == null && ticks % 3 == 1) unawaited(_send(jkCommand(kCmdDeviceInfo)));
+        if (settings == null && lastSettingsFrame == null && ticks % 3 == 2) unawaited(_send(jkCommand(kCmdCellInfo)));
       }
       if (age > 45 && ticks > 9) {
         _log('no data for ${age > 900 ? 'a while' : '${age}s'}, reconnecting');
@@ -336,6 +331,7 @@ class BmsService extends ChangeNotifier {
     if (cfg.bmsId.isEmpty) return;
     await BleLink.setTarget(cfg.bmsId, cfg.bmsName);
     await BleLink.reconnect();
+    await _syncNative();
   }
 
   Future<void> forget() async {

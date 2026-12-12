@@ -281,11 +281,17 @@ class BrandWordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = TextStyle(fontFamily: kBrandFont, fontSize: size, height: 1.0, letterSpacing: 0.3);
-    return RichText(
-      text: TextSpan(children: [
-        TextSpan(text: 'Eco', style: s.copyWith(color: C.green)),
-        TextSpan(text: 'Safar', style: s.copyWith(color: C.blue)),
-      ]),
+    // always one line: "EcoSafar" never breaks, it shrinks to fit when space is short
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: RichText(
+        maxLines: 1,
+        softWrap: false,
+        text: TextSpan(children: [
+          TextSpan(text: 'Eco', style: s.copyWith(color: C.green)),
+          TextSpan(text: 'Safar', style: s.copyWith(color: C.blue)),
+        ]),
+      ),
     );
   }
 }

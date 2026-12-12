@@ -22,7 +22,7 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: Listenable.merge([a.cfg, a.uploader, a.admin, a.bms]),
+      listenable: Listenable.merge([a.cfg, a.uploader, a.admin, a.bms, a.cloud]),
       builder: (context, _) {
         final cfg = a.cfg;
         Future<void> open(Widget page) async {
@@ -103,6 +103,34 @@ class MoreScreen extends StatelessWidget {
               ],
             ]),
           ),
+          if (a.cloud.phones.length > 1)
+            Box(
+              title: 'Phones on this car',
+              child: Column(children: [
+                for (final p in a.cloud.phones)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Icon(p['me'] == true ? Icons.smartphone : Icons.phone_android_outlined,
+                          color: (p['st'] is Map && (p['st'] as Map)['car'] == 1) ? C.green : C.muted, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                            '${'${p['model'] ?? ''}'.isEmpty ? 'Phone' : p['model']}${p['me'] == true ? ' (this phone)' : ''}',
+                            style: tBody),
+                      ),
+                      Text(
+                          (p['st'] is Map && (p['st'] as Map)['car'] == 1)
+                              ? 'with the car'
+                              : ((p['seen'] is num && (p['seen'] as num) > 0)
+                                  ? ago(DateTime.fromMillisecondsSinceEpoch((p['seen'] as num).toInt()))
+                                  : ''),
+                          style: tSmall),
+                    ]),
+                  ),
+                const Hint('Everyone logged in to this car sees its trips, charging and location.'),
+              ]),
+            ),
           if (phone.isNotEmpty)
             Box(
               title: 'EcoSafar support',

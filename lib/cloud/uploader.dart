@@ -9,9 +9,12 @@ import 'package:http/http.dart' as http;
 import '../app_state.dart';
 import '../data/config.dart';
 import '../data/db.dart';
+import '../bms/bms_service.dart';
 import '../logic/engine.dart';
+import 'cloud_car.dart';
+import 'remote_commands.dart';
 
-const kAppVersion = '2.6.0';
+const kAppVersion = '2.7.0';
 
 class _Batch {
   final Map<String, Object?> payload;
@@ -31,6 +34,13 @@ class Uploader extends ChangeNotifier {
   final Engine engine;
   Uploader(this.db, this.cfg, this.engine);
 
+  /// Set by AppState: EcoSafar's remote commands, and this car as the cloud knows it.
+  RemoteCommands? remote;
+  CloudCar? cloud;
+
+  /// Server v5+: several phones per car, sync, remote commands.
+  bool get v5 => cfg.serverVersion >= 5;
+
   DateTime? lastOk, lastTry;
   String status = 'Not synced yet';
   bool busy = false;
@@ -39,10 +49,17 @@ class Uploader extends ChangeNotifier {
   DateTime? _nextAllowed;
   Timer? _timer;
 
+  Timer? _pollTimer;
+
   void start() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(minutes: 3), (_) => run());
+    // driving or charging: every 90 s (the car's other phones see it nearly live); parked: see run()
+    _timer = Timer.periodic(const Duration(seconds: 90), (_) => run());
     Future.delayed(const Duration(seconds: 25), run);
+    // the phone that is with the car asks every minute whether EcoSafar sent a command
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) => poll());
+    remote?.report = () => unawaited(reportCommands());
     _loadLast();
   }
 
@@ -86,8 +103,11 @@ class Uploader extends ChangeNotifier {
         'phone': cfg.customerPhone,
         'battery': '${cfg.cellsSeries}S ${cfg.ratedAh.toStringAsFixed(0)}Ah',
         'bms': cfg.bmsName,
+        'bms_id': cfg.bmsId,
         'app': kAppVersion,
         'phone_model': AppState.I.phoneModel,
+        // the car's admin password (salt + PBKDF2 hash only), shared with the car's new phones
+        if (v5 && cfg.hasPassword) 'pwd': {'s': cfg.pwdSalt, 'h': cfg.pwdHash, 'i': cfg.pwdIter},
       };
 
   Future<String?> run({bool force = false}) async {
@@ -113,9 +133,11 @@ class Uploader extends ChangeNotifier {
     try {
       for (var round = 0; round < 15; round++) {
         final b = await _batch();
+        final sent = [for (final r in (b.payload['cmd_results'] as List?) ?? const []) '${(r as Map)['id']}'];
         final err = await _post(b.payload);
         if (err != null) throw Exception(err);
         await _mark(b);
+        remote?.confirmed(sent);
         if (!b.more) break;
       }
       lastOk = DateTime.now();
@@ -151,11 +173,13 @@ class Uploader extends ChangeNotifier {
     final ev = await db.query('events', where: 'up = 0', orderBy: 'id', limit: 300);
     final dy = await db.query('daily', where: 'dirty = 1', orderBy: 'day', limit: 60);
     int maxId(List<Map<String, Object?>> rows) => rows.isEmpty ? 0 : rows.last['id'] as int;
+    final results = remote?.results ?? const <Map<String, Object?>>[];
     final payload = <String, Object?>{
       'key': cfg.cloudKey,
       'v': 1,
       'device': _device(),
       'status': engine.statusJson(),
+      if (v5 && results.isNotEmpty) 'cmd_results': [for (final r in results) Map<String, Object?>.from(r)],
       'gps': [
         for (final r in g)
           [r['t'], _n(r['lat'], 6), _n(r['lon'], 6), _n(r['spd'], 1), _n(r['acc'], 0), r['trip']]
@@ -259,9 +283,107 @@ class Uploader extends ChangeNotifier {
   Future<String?> _post(Map<String, Object?> payload) async {
     final packed = base64Encode(gzip.encode(utf8.encode(jsonEncode(payload))));
     final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'z': packed});
-    if (r.err == null) await _settings(r.json['settings']);
+    if (r.err == null) {
+      await _settings(r.json['settings']);
+      await _server(r.json);
+      if (v5) remote?.offer(r.json['commands'] ?? const []);
+    }
     if (r.json['reg'] == true) return 'This phone is not registered with EcoSafar. Please call EcoSafar.';
     return r.err;
+  }
+
+  /// What every reply can carry: the server's version, and the car's admin password for a phone
+  /// that has none yet.
+  Future<void> _server(Map<String, dynamic> j) async {
+    final v = j['version'];
+    if (v is num && v.toInt() != cfg.serverVersion) {
+      cfg.serverVersion = v.toInt();
+      await cfg.save();
+      debugPrint('CLOUD: server version ${cfg.serverVersion}');
+    }
+    if (j['admin'] is Map && await AppState.I.admin.adoptShared(j['admin'])) {
+      debugPrint('CLOUD: admin password taken from the car\'s other phone');
+    }
+  }
+
+  // ---------------------------------------------------------------- server v5: several phones, commands
+
+  bool _polling = false;
+
+  /// The phone that is connected to the car asks whether EcoSafar sent a command (cheap request).
+  Future<void> poll() async {
+    if (_polling || !v5 || !cfg.cloudReady) return;
+    if (engine.bms.state != LinkState.connected) return;
+    _polling = true;
+    try {
+      final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'poll': 1});
+      if (r.err == null) {
+        remote?.offer(r.json['commands'] ?? const []);
+      } else if (r.json['resync'] == true) {
+        await syncCar(quiet: true);
+      }
+    } finally {
+      _polling = false;
+    }
+  }
+
+  /// Sends command results at once (they also go with the next upload if this fails).
+  Future<void> reportCommands() async {
+    final rs = remote?.results ?? const <Map<String, Object?>>[];
+    if (rs.isEmpty || !v5 || !cfg.cloudReady) return;
+    final sent = [for (final r in rs) Map<String, Object?>.from(r)];
+    final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'cmdres': sent});
+    if (r.err == null) {
+      remote?.confirmed([for (final x in sent) '${x['id']}']);
+      remote?.offer(r.json['commands'] ?? const []);
+    }
+  }
+
+  /// This car from the cloud: the status reported by the phone that is with the car, and trips and
+  /// charging from the car's other phones. Only this phone's own car (the server checks the token).
+  Future<String?> syncCar({bool quiet = false}) async {
+    final c = cloud;
+    if (c == null || !v5 || !cfg.registered || !cfg.serverSet || c.busy) return null;
+    c.busy = true;
+    if (!quiet) c.changed();
+    try {
+      final r = await _call({
+        'key': cfg.cloudKey,
+        'dev': cfg.deviceId,
+        'tok': cfg.regToken,
+        'sync': {'trips': c.tripsAfter, 'charges': c.chargesAfter, 'events': DateTime.now().millisecondsSinceEpoch},
+      });
+      if (r.err != null) {
+        c.error = r.err;
+        return r.err;
+      }
+      await _server(r.json);
+      await c.apply(r.json);
+      // a second phone learns the car's BMS, so it connects by itself when it is next to the car
+      final dv = r.json['vehicle'] is Map ? (r.json['vehicle'] as Map)['device'] : null;
+      if (dv is Map && cfg.bmsId.isEmpty) await engine.bms.adopt('${dv['bms_id'] ?? ''}', '${dv['bms'] ?? ''}');
+      if (engine.bms.state == LinkState.connected) remote?.offer(r.json['commands'] ?? const []);
+      return null;
+    } finally {
+      c.busy = false;
+      c.changed();
+    }
+  }
+
+  /// The GPS route of a trip another phone of this car recorded: [t_ms, lat, lon, km/h] points.
+  Future<List<List<double>>> cloudTrack(int start, int end) async {
+    if (!v5 || !cfg.registered) return const [];
+    final r = await _call({
+      'key': cfg.cloudKey,
+      'dev': cfg.deviceId,
+      'tok': cfg.regToken,
+      'track': {'start': start, 'end': end},
+    });
+    if (r.err != null) throw Exception(r.err);
+    return [
+      for (final p in (r.json['points'] as List? ?? const []))
+        if (p is List && p.length >= 4) [for (final x in p.take(4)) x is num ? x.toDouble() : 0.0]
+    ];
   }
 
   Future<void> _settings(Object? s) async {
@@ -278,6 +400,7 @@ class Uploader extends ChangeNotifier {
     final r = await _call({'key': cfg.cloudKey, 'ping': true, 'dev': cfg.deviceId, 'tok': cfg.regToken});
     if (r.err != null) return r.err!;
     await _settings(r.json['settings']);
+    await _server(r.json);
     return r.json['registered'] == true
         ? 'Connected. Data will appear in Google Drive › EcoSafar Fleet.'
         : 'Connected to the server. This phone is not registered yet.';
@@ -327,6 +450,7 @@ class Uploader extends ChangeNotifier {
       if (p is Map) cfg.applyProfile(p);
       cfg.applySettings(j['settings']);
       await cfg.save();
+      await _server(j);
       debugPrint('CLOUD: registered as ${cfg.vehicleId}');
       _nextAllowed = null;
       _fails = 0;

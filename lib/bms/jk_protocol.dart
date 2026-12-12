@@ -232,6 +232,41 @@ class BmsData {
     this.demo = false,
   });
 
+  /// A reading as uploaded by EcoSafar Drive (Engine.batterySnapshot), e.g. to show the pack of a
+  /// car that is not connected to this phone. Null when it has no cells.
+  static BmsData? fromSnapshot(Map<String, dynamic> m) {
+    double n(Object? v, [double d = 0]) => v is num ? v.toDouble() : d;
+    int i(Object? v) => v is num ? v.toInt() : 0;
+    final cells = [for (final v in (m['cells'] is List ? m['cells'] as List : const [])) n(v)];
+    if (cells.isEmpty) return null;
+    final layout = '${m['layout'] ?? ''}' == 's24' ? JkLayout.s24 : JkLayout.s32;
+    return BmsData(
+      t: DateTime.fromMillisecondsSinceEpoch(i(m['t']) > 0 ? i(m['t']) : DateTime.now().millisecondsSinceEpoch),
+      layout: layout,
+      cells: cells,
+      wireRes: [for (final v in (m['res'] is List ? m['res'] as List : const [])) n(v)],
+      voltage: n(m['v']),
+      current: n(m['i']),
+      mosTemp: n(m['mos']),
+      balanceCurrent: n(m['bal_a']),
+      remainingAh: n(m['remain_ah']),
+      nominalAh: n(m['nominal_ah']),
+      cycleAh: n(m['cycle_ah']),
+      temps: [for (final v in (m['temps'] is List ? m['temps'] as List : const [])) v is num ? v.toDouble() : null],
+      soc: i(m['soc']),
+      soh: i(m['soh']),
+      cycles: i(m['cycles']),
+      balancing: m['bal'] is bool ? ((m['bal'] as bool) ? 1 : 0) : i(m['bal']),
+      alarms: i(m['alarm_bits']),
+      runtimeS: i(m['runtime_s']),
+      wireWarnings: i(m['wire_warn']),
+      chargeOn: m['chg'] != false,
+      dischargeOn: m['dsg'] != false,
+      precharging: m['prechg'] == true,
+      heating: m['heat'] == true,
+    );
+  }
+
   double get maxCell => cells.reduce(math.max);
   double get minCell => cells.reduce(math.min);
   int get maxIdx => cells.indexOf(maxCell);

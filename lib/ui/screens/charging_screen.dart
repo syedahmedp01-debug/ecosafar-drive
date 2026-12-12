@@ -16,7 +16,7 @@ class ChargingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: a.engine,
+      listenable: Listenable.merge([a.engine, a.cloud]),
       builder: (context, _) {
         final e = a.engine, d = e.d, cfg = a.cfg;
         final curve = e.chgCurve;
@@ -81,7 +81,9 @@ class ChargingScreen extends StatelessWidget {
                 Expanded(
                   child: Text(
                     d == null
-                        ? 'Connect to the BMS to see charging.'
+                        ? (a.cloud.hasCar && a.cloud.status?['mode'] == 'Charging'
+                            ? 'The car is charging now (reported ${ago(a.cloud.seen)} by ${a.cloud.via}).'
+                            : 'This phone is not connected to the car. Sessions recorded by the car\'s other phones are listed below.')
                         : 'Not charging. Plug in the charger and the session is recorded automatically.',
                     style: tBody,
                   ),
@@ -145,6 +147,31 @@ class ChargingScreen extends StatelessWidget {
                       ),
                   ]),
           ),
+          if (a.cloud.otherCharges.isNotEmpty)
+            Box(
+              title: 'Recorded by the car\'s other phones',
+              child: Column(children: [
+                for (final c in a.cloud.otherCharges.take(30))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(children: [
+                      const Icon(Icons.cloud_outlined, color: C.blue, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(((c['start'] as num?) ?? 0).toInt())),
+                              style: tBody.copyWith(fontWeight: FontWeight.w600)),
+                          Text(
+                              'SOC ${c['soc_start'] ?? '—'}→${c['soc_end'] ?? '—'}%'
+                              '${'${c['via'] ?? ''}'.isEmpty ? '' : ' · by ${c['via']}'}',
+                              style: tSmall),
+                        ]),
+                      ),
+                      Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah', style: numStyle(16)),
+                    ]),
+                  ),
+              ]),
+            ),
         ]);
       },
     );

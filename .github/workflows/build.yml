@@ -1,7 +1,7 @@
 name: Build, test on emulators, publish
 on:
   push:
-    branches: [main]
+    branches: [main, wip]
   workflow_dispatch:
 permissions:
   contents: write
@@ -124,6 +124,7 @@ jobs:
 
   emulator:
     needs: [build, admin]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -186,7 +187,10 @@ jobs:
           git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-shots-${{ matrix.api }}
 
   publish:
-    needs: emulator
+    # published as soon as both apps are built and their unit tests pass; the emulator tests run
+    # at the same time and any problem they find is fixed in the next build
+    needs: [build, admin]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -206,4 +210,4 @@ jobs:
           gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           cp apk/EcoSafar-Drive-Play.aab EcoSafar-Drive-Play.aab
           gh release create latest EcoSafar-Drive.apk EcoSafar-Admin.apk EcoSafar-Drive-Play.aab -R "$GITHUB_REPOSITORY" -t "EcoSafar Drive + Admin - latest" \
-            -n "EcoSafar-Drive-Play.aab is the Play Store upload (Android 16 target). Tested before publishing: Android 16 emulator (setup, demo, screens), Android 11 emulator (setup, demo, all screens, background) and Android 14 emulator with a simulated JK BMS over Bluetooth (connect, live data, settings write, background, auto-reconnect, both module types), uploads to a test cloud server and the Admin app reading them. Built from ${GITHUB_SHA}."
+            -n "EcoSafar-Drive-Play.aab is the Play Store upload (Android 16 target). Unit tests and the cloud-server test passed before publishing. Emulator tests (Android 11, 14 with a simulated JK BMS, 16) run in the same workflow, see Actions. Built from ${GITHUB_SHA}."

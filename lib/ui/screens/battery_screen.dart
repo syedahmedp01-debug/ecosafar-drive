@@ -48,16 +48,29 @@ class _Live extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: a.bms,
+      listenable: Listenable.merge([a.bms, a.cloud]),
       builder: (context, _) {
-        final d = a.bms.last;
+        // not connected to the car: the pack as the car's other phone last reported it
+        final local = a.bms.last;
+        final d = local ?? a.cloud.batteryData;
         if (d == null) {
           return ListView(padding: const EdgeInsets.all(16), children: [
             Box(child: EmptyNote(Icons.bluetooth_searching, a.bms.status)),
           ]);
         }
+        final fromCloud = local == null;
         final info = a.bms.info;
+        final ci = a.cloud.battery?['info'] is Map ? (a.cloud.battery!['info'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
         return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 24), children: [
+          if (fromCloud)
+            Box(
+              accent: C.blue,
+              child: Hint(
+                  'This phone is not connected to the car. Last reading from the cloud, ${ago(d.t)}'
+                  '${a.cloud.fromOtherPhone ? ', reported by ${a.cloud.via}' : ''}.',
+                  color: C.blue,
+                  icon: Icons.cloud_outlined),
+            ),
           Box(
             title: 'Pack',
             child: Column(children: [
@@ -118,13 +131,20 @@ class _Live extends StatelessWidget {
           Box(
             title: 'Device',
             child: Column(children: [
-              KV('Model', info?.model ?? '—'),
-              KV('Hardware / software', info == null ? '—' : '${info.hardware} / ${info.software}'),
-              KV('Bluetooth name', a.bms.deviceName),
-              if ((info?.serial ?? '').isNotEmpty) KV('Serial', info!.serial),
-              if (info != null) KV('Power-on count', '${info.powerOnCount}'),
+              if (fromCloud) ...[
+                KV('Model', '${ci['model'] ?? '—'}'),
+                KV('Hardware / software', ci.isEmpty ? '—' : '${ci['hw'] ?? ''} / ${ci['sw'] ?? ''}'),
+                if ('${ci['serial'] ?? ''}'.isNotEmpty) KV('Serial', '${ci['serial']}'),
+              ] else ...[
+                KV('Model', info?.model ?? '—'),
+                KV('Hardware / software', info == null ? '—' : '${info.hardware} / ${info.software}'),
+                KV('Bluetooth name', a.bms.deviceName),
+                if ((info?.serial ?? '').isNotEmpty) KV('Serial', info!.serial),
+                if (info != null) KV('Power-on count', '${info.powerOnCount}'),
+              ],
               KV('BMS running time', d.runtimeS > 0 ? dur(Duration(seconds: d.runtimeS)) : '—'),
-              KV('Data layout', a.bms.layout == JkLayout.s32 ? 'JK02 32-cell' : (a.bms.layout == JkLayout.s24 ? 'JK02 24-cell' : 'detecting')),
+              if (!fromCloud)
+                KV('Data layout', a.bms.layout == JkLayout.s32 ? 'JK02 32-cell' : (a.bms.layout == JkLayout.s24 ? 'JK02 24-cell' : 'detecting')),
             ]),
           ),
         ]);
@@ -217,7 +237,7 @@ class _Health extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: a.engine,
+      listenable: Listenable.merge([a.engine, a.cloud]),
       builder: (context, _) {
         final e = a.engine, cfg = a.cfg;
         final soh = e.sohPct;
@@ -235,7 +255,23 @@ class _Health extends StatelessWidget {
         final deltas = [for (final r in days) ((r['max_delta'] as num?) ?? 0).toDouble()];
         final life = e.cyclesLeft;
         final perDay = e.cyclesPerDay;
+        final ch = a.cloud.battery?['health'];
+        final cloudHealth = e.d == null && ch is Map ? ch.cast<String, dynamic>() : null;
+        String hv(String k, String Function(num) f) => cloudHealth?[k] is num ? f(cloudHealth![k] as num) : '—';
         return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 24), children: [
+          if (cloudHealth != null)
+            Box(
+              title: 'Measured by the car\'s other phone',
+              accent: C.blue,
+              child: StatGrid([
+                Stat('Health', hv('soh', f0), '%', color: C.green),
+                Stat('Capacity', hv('capacity_ah', f0), 'Ah'),
+                Stat('Pack resistance', hv('ir_mohm', f1), 'mΩ'),
+                Stat('Full cycles', hv('efc', f1), ''),
+                Stat('Cycles left', hv('cycles_left', thousands), ''),
+                Stat('Energy used', hv('out_kwh', f0), 'kWh'),
+              ]),
+            ),
           Box(
             title: 'State of health',
             child: Row(children: [

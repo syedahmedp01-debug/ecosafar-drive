@@ -235,7 +235,7 @@ class Engine extends ChangeNotifier {
     if (open.isNotEmpty) await refresh();
     if (persist) {
       final boot = await Native.takeBootStart();
-      await event('app_start', boot ? 'v2.6 · started by itself after the phone restarted' : 'v2.6');
+      await event('app_start', boot ? 'v2.7 · started by itself after the phone restarted' : 'v2.7');
       if (boot) debugPrint('APP: started after phone restart');
       await _reportDowntime(boot);
     }
@@ -322,7 +322,6 @@ class Engine extends ChangeNotifier {
       if (h['bgRestricted'] == true) 'Battery set to "Restricted" for EcoSafar',
       if (h['bucket'] == 45) 'Android restricted the app as rarely used',
       if (h['powerSave'] == true) 'Battery saver on',
-      if (h['carPairSupported'] == true && h['carPaired'] != true && cfg.bmsId.isNotEmpty) 'Not paired with the car',
       if (oemBrands.contains(brand) && !cfg.oemDone) '${h['brand']} background settings not done',
     ];
     phoneIssues = list.join('; ');
@@ -583,7 +582,11 @@ class Engine extends ChangeNotifier {
   // ---- car on/off and trips (rules in drive_detector.dart) ----
   void _stateStep(double dt, double? current, DateTime t) {
     // without a recent GPS fix the last speed is old news: treat it as unknown (0)
-    final spd = gps.hasFix ? gps.speedKmh : 0.0;
+    var spd = gps.hasFix ? gps.speedKmh : 0.0;
+    // GPS alone (no BMS data) may keep a running trip going, but it may not switch the car on or
+    // start a trip unless this phone was with the car (BMS) in the last 10 minutes. So the other
+    // phones of a family, or a phone riding in another vehicle, never record trips for this car.
+    if (current == null && !tripActive && !ignition && !_withCarRecently(t)) spd = 0;
     drive
       ..ignitionAmps = cfg.ignitionAmps
       ..ignition = ignition
@@ -607,6 +610,11 @@ class Engine extends ChangeNotifier {
           endTrip(at: drive.stoppedAt);
       }
     }
+  }
+
+  bool _withCarRecently(DateTime t) {
+    final f = bms.lastFrameAt;
+    return f != null && t.difference(f).inMinutes < 10;
   }
 
   void _setIgnition(bool on, DateTime t) {
@@ -1387,6 +1395,67 @@ class Engine extends ChangeNotifier {
       'gps_problem': gpsProblem,
       'phone': phoneIssues,
       'ignition': ignition,
+      'bms_t': bms.lastFrameAt?.millisecondsSinceEpoch,
+      'battery': batterySnapshot(),
+    };
+  }
+
+  /// Everything about the pack for EcoSafar Admin (and for this car's other phones): cells,
+  /// temperatures, switches, alarms, the BMS's own figures and settings, and the app's health
+  /// measurements. Null without live data from a real BMS.
+  Map<String, Object?>? batterySnapshot() {
+    final x = d;
+    if (x == null || x.demo || bms.state == LinkState.demo) return null;
+    final info = bms.info, st = bms.settings;
+    final life = cyclesLeft;
+    return {
+      't': x.t.millisecondsSinceEpoch,
+      'cells': [for (final v in x.cells) _r(v, 3)],
+      'res': [for (final v in x.wireRes) _r(v, 3)],
+      'temps': [for (final v in x.temps) _r(v, 1)],
+      'mos': _r(x.mosTemp, 1),
+      'v': _r(x.voltage, 2),
+      'i': _r(x.current, 1),
+      'soc': x.soc,
+      'soh': x.soh,
+      'cycles': x.cycles,
+      'cycle_ah': _r(x.cycleAh, 0),
+      'remain_ah': _r(x.remainingAh, 1),
+      'nominal_ah': _r(x.nominalAh, 0),
+      'chg': x.chargeOn,
+      'dsg': x.dischargeOn,
+      'bal': x.balancing,
+      'bal_a': _r(x.balanceCurrent, 2),
+      'heat': x.heating,
+      'prechg': x.precharging,
+      'alarm_bits': x.alarms,
+      'alarms': x.alarmNames,
+      'wire_warn': x.wireWarnings,
+      'runtime_s': x.runtimeS,
+      'layout': x.layout.name,
+      if (info != null)
+        'info': {
+          'model': info.model,
+          'hw': info.hardware,
+          'sw': info.software,
+          'serial': info.serial,
+          'name': info.name,
+          'power_on': info.powerOnCount,
+        },
+      if (st != null) 'settings': {for (final e in st.values.entries) e.key: _r(e.value, 3)},
+      if (st != null) 'switches': st.switches,
+      if (st != null) 'cells_set': st.cellCount,
+      if (st != null) 'set_t': st.t.millisecondsSinceEpoch,
+      'health': {
+        'soh': _r(sohPct),
+        'capacity_ah': _r(capacityAh),
+        'rated_ah': _r(cfg.ratedAh, 0),
+        'ir_mohm': _r(packIrMilli),
+        'cell_ir': [for (final v in cellIrMilli) _r(v, 2)],
+        'efc': _r(efc),
+        'cycles_left': _r(life.cycles, 0),
+        'out_kwh': _r(totalOutWh / 1000),
+      },
     };
   }
 

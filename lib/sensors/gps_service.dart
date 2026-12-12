@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/mathx.dart';
+import 'speed_filter.dart';
 
 class Fix {
   final DateTime t;
@@ -18,7 +19,13 @@ class Fix {
 /// has nothing for a minute, network (tower / Wi-Fi) positions fill in. When location fails,
 /// [diagnose] finds out why and the engine reports it to EcoSafar.
 class GpsService extends ChangeNotifier {
+  /// Trusted speed (cheap-phone GPS noise filtered out, see SpeedFilter).
   double speedKmh = 0;
+
+  /// What the phone itself reported (for diagnostics only).
+  double rawSpeedKmh = 0;
+  final SpeedFilter _filter = SpeedFilter();
+  bool get moving => _filter.moving;
   double odoKm = 0; // distance driven while the app was running
   Fix? last;
   bool running = false, demo = false;
@@ -105,21 +112,25 @@ class GpsService extends ChangeNotifier {
   void _onNative(dynamic e) {
     if (demo || e is! Map) return;
     double d(Object? v) => v is num ? v.toDouble() : 0;
-    final spd = d(e['spd']);
+    final spd = e['spd'] is num ? (e['spd'] as num).toDouble() : -1.0; // m/s, -1 = not given
     source = '${e['prov'] ?? 'gps'}';
-    final f = Fix(DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch),
-        d(e['lat']), d(e['lon']), spd > 0.4 ? spd * 3.6 : 0, d(e['acc']), d(e['hdg']));
+    final t = DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch);
+    final acc = e['acc'] is num ? d(e['acc']) : 999.0;
+    rawSpeedKmh = spd > 0 ? spd * 3.6 : 0;
+    // tower / Wi-Fi positions never count as movement
+    final trusted = _filter.add(t, d(e['lat']), d(e['lon']), spd >= 0 ? spd * 3.6 : -1, source == 'network' ? 999 : acc);
+    final f = Fix(t, d(e['lat']), d(e['lon']), trusted, acc, d(e['hdg']));
     running = true;
     if (!_gotFix) {
       _gotFix = true;
       debugPrint('GPS: first fix ($source ±${f.accuracy.round()} m)');
     }
-    _accept(f);
+    _accept(f, moving: _filter.moving);
   }
 
   bool _gotFix = false;
 
-  void _accept(Fix f) {
+  void _accept(Fix f, {bool moving = true}) {
     last = f;
     speedKmh = f.speedKmh;
     status = source == 'network' ? 'Approximate (towers/Wi-Fi) ±${f.accuracy.toStringAsFixed(0)} m' : 'GPS ±${f.accuracy.toStringAsFixed(0)} m';
@@ -128,8 +139,8 @@ class GpsService extends ChangeNotifier {
       if (g != null) {
         final m = haversineM(g.lat, g.lon, f.lat, f.lon);
         final dt = f.t.difference(g.t).inMilliseconds / 1000.0;
-        // Count distance only when actually moving, and ignore GPS jumps.
-        if (dt > 0 && m / dt < 55 && (f.speedKmh > 3 || m > 3 * f.accuracy)) {
+        // Count distance only when really moving, and ignore GPS jumps.
+        if (moving && dt > 0 && m / dt < 55 && (f.speedKmh > 3 || m > 3 * f.accuracy)) {
           odoKm += m / 1000;
         }
       }

@@ -133,8 +133,35 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int tab = 0;
+  Timer? _sync;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // while the app is on screen: this car from the cloud (other phones of the same car)
+    _sync = Timer.periodic(const Duration(seconds: 60), (_) => _syncCar());
+    Future.delayed(const Duration(seconds: 3), _syncCar);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sync?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _syncCar();
+  }
+
+  void _syncCar() {
+    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    unawaited(AppState.I.uploader.syncCar(quiet: true));
+  }
 
   @override
   Widget build(BuildContext context) {

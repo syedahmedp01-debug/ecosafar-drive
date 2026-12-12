@@ -24,7 +24,7 @@
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 4;
+const VERSION = 5;
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -35,13 +35,22 @@ const HEAD = {
   Charging: ['Vehicle', 'Session', 'Start', 'End', 'Minutes', 'Ah', 'kWh into battery', 'SOC start', 'SOC end',
     'Max A', 'Max °C', 'Full', 'Grid kWh (est.)', 'Cost Rs (est.)', 'Raw'],
   Daily: ['Vehicle', 'Date', 'km', 'kWh used', 'kWh charged', 'Regen kWh', 'Wh/km', 'Driving h', 'Charging h',
-    'Car on h', 'Max km/h', 'Max cell Δ mV', 'Trips'],
+    'Car on h', 'Max km/h', 'Max cell Δ mV', 'Trips', 'Phone'],
   Events: ['Vehicle', 'Time', 'Event', 'Detail', 'Location', 'Raw'],
   Customers: ['Vehicle', 'Customer', 'Phone', 'Model', 'Battery', 'Conversion date', 'Price Rs', 'Key', 'Status',
     'Created', 'Raw'],
   Phones: ['Device ID', 'Vehicle', 'Name', 'Phone', 'Status', 'Code', 'Requested', 'Activated', 'Last seen', 'App',
     'Phone model', 'Raw'],
+  Commands: ['Id', 'Vehicle', 'Command', 'Created', 'Status', 'Done', 'Result', 'Phone', 'Raw'],
 };
+
+// Remote commands the owner can send from EcoSafar Admin. The phone that is connected to the car's
+// BMS carries them out and reports back. Switching off "discharge" waits until the car stands still.
+const CMD_TYPES = ['charge', 'discharge', 'balancer', 'setting'];
+const CMD_SETTINGS = ['ovp', 'ovpr', 'soc100', 'rcv', 'rfv', 'uvpr', 'soc0', 'uvp', 'pwroff', 'sleepv', 'balstart',
+  'baltrig', 'balmax', 'maxchg', 'chgdly', 'chgocpr', 'maxdsg', 'dsgdly', 'dsgocpr', 'scpr', 'chgotp', 'chgotpr',
+  'chgutp', 'chgutpr', 'dsgotp', 'dsgotpr', 'dsgutp', 'dsgutpr', 'mosotp', 'mosotpr', 'capacity'];
+const CMD_LIFE_MS = 24 * 3600000; // not done within a day: expired
 
 // Settings the owner sets in EcoSafar Admin; every customer app follows them.
 //   esp: 'off' | 'optional' | 'required'  (the EcoSafar box in the car; 'off' until the box exists)
@@ -75,6 +84,8 @@ function doPost(e) {
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
   if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
+  if (body.poll) return json_(phonePoll_(body)); // the car's phone asking for remote commands (fast)
+  if (body.sync || body.track || body.cmdres) return json_(phoneRead_(body)); // other phones of the same account
   if (body.z) {
     try {
       const blob = Utilities.newBlob(Utilities.base64Decode(body.z), 'application/x-gzip');
@@ -93,7 +104,8 @@ function doPost(e) {
     const ss = book_(root);
     const ph = phoneOk_(ss, body.dev, body.tok);
     if (body.ping) {
-      return json_({ ok: true, registered: !!ph, folder: root.getUrl(), sheet: ss.getUrl(), settings: settings_() });
+      if (ph) cachePhone_(ph);
+      return json_({ ok: true, version: VERSION, registered: !!ph, folder: root.getUrl(), sheet: ss.getUrl(), settings: settings_() });
     }
     if (!ph) return json_({ ok: false, error: 'This phone is not registered with EcoSafar', reg: true });
     // the server decides which car and customer this phone belongs to
@@ -105,14 +117,33 @@ function doPost(e) {
       dev.phone = c.phone;
       if (c.model) dev.model = c.model;
     }
+    dev.id = ph.id;
     const res = store_(body, root, ss);
-    if (Date.now() - Number(ph.seen || 0) > 10 * 60000 || ph.app !== dev.app) {
+    const st = body.status || {};
+    const small = phoneState_(st, dev);
+    if (Date.now() - Number(ph.seen || 0) > 10 * 60000 || ph.app !== dev.app ||
+        JSON.stringify([ph.st && ph.st.phone, ph.st && ph.st.car]) !== JSON.stringify([small.phone, small.car])) {
       ph.seen = Date.now();
       ph.app = dev.app || ph.app;
       ph.model = dev.phone_model || ph.model;
+      ph.st = small;
       savePhone_(ss, ph);
     }
-    return json_(Object.assign({ ok: true, settings: settings_() }, res));
+    cachePhone_(ph);
+    if (Array.isArray(body.cmd_results) && body.cmd_results.length) cmdResults_(ss, ph, body.cmd_results);
+    const out = Object.assign({ ok: true, version: VERSION, settings: settings_() }, res);
+    // the account's admin password: kept from the first phone that has one, given to new phones
+    if (c) {
+      const pw = dev.pwd;
+      if (!c.admin && pw && pw.s && pw.h) {
+        c.admin = { s: String(pw.s).slice(0, 64), h: String(pw.h).slice(0, 128), i: Number(pw.i) || 20000 };
+        saveCustomer_(ss, c);
+      }
+      if (!pw && c.admin) out.admin = c.admin;
+    }
+    const cmds = activeCmds_(ph.vehicle);
+    if (cmds.length) out.commands = cmds;
+    return json_(out);
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   } finally {
@@ -188,8 +219,10 @@ function phoneReg_(b) {
 }
 
 function active_(p, c) {
+  cachePhone_(p);
   return {
-    ok: true, state: 'active', token: p.token, vehicle: p.vehicle, settings: settings_(),
+    ok: true, version: VERSION, state: 'active', token: p.token, vehicle: p.vehicle, settings: settings_(),
+    admin: c && c.admin ? c.admin : null,
     profile: c ? {
       vehicle: c.vehicle, name: c.name, phone: c.phone, model: c.model, cells: c.cells, ah: c.ah, date: c.date,
       cost: c.cost,
@@ -206,6 +239,99 @@ function phoneOk_(ss, id, tok) {
 
 function phones_(ss) {
   return rawRows_(ss, 'Phones').map(x => Object.assign(x.o, { _row: x.row }));
+}
+
+/** What the owner sees per phone: is it with the car, and what on the phone needs fixing. */
+function phoneState_(st, dev) {
+  return {
+    t: Number(st.t) || Date.now(), mode: st.mode || '', bms: st.bms || '', car: hasCar_(st) ? 1 : 0,
+    soc: st.soc == null ? null : st.soc, phone: String(st.phone || '').slice(0, 400),
+    gps: String(st.gps_problem || '').slice(0, 200), app: dev.app || '',
+  };
+}
+
+/** True when this phone is with the car right now (its BMS link is up, or it is driving or charging). */
+function hasCar_(st) {
+  if (st.bms === 'live' || st.bms === 'connected') return true;
+  if (st.bms_t && Date.now() - Number(st.bms_t) < 10 * 60000) return true;
+  return st.mode === 'Driving' || st.mode === 'Charging';
+}
+
+/** Remembers token -> car for the quick command check (no spreadsheet needed for it). */
+function cachePhone_(p) {
+  if (!p || !p.id || !p.token || p.status !== 'active') return;
+  const props = PropertiesService.getScriptProperties();
+  const v = sha_('tok:' + p.token) + '|' + normVid_(p.vehicle);
+  if (props.getProperty('PH:' + p.id) !== v) props.setProperty('PH:' + p.id, v);
+}
+
+/** Quick check from the phone that is connected to the car: any remote commands? */
+function phonePoll_(b) {
+  const props = PropertiesService.getScriptProperties();
+  const id = String(b.dev || '');
+  const v = String(props.getProperty('PH:' + id) || '');
+  const i = v.indexOf('|');
+  if (i < 0 || v.slice(0, i) !== sha_('tok:' + String(b.tok || ''))) return { ok: false, error: 'not known', resync: true };
+  return { ok: true, version: VERSION, commands: activeCmds_(v.slice(i + 1)) };
+}
+
+/**
+ * Phones of one account read their own car's data: live status (from whichever phone is with the
+ * car), trips and charging from the other phones, a trip's GPS route; and report command results.
+ * Only the car this phone is registered to, never another customer's.
+ */
+function phoneRead_(b) {
+  const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
+  const ss = book_(root);
+  const ph = phoneOk_(ss, b.dev, b.tok);
+  if (!ph) return { ok: false, error: 'This phone is not registered with EcoSafar', reg: true };
+  const vid = clean_(ph.vehicle);
+  const tz = Session.getScriptTimeZone();
+  if (b.cmdres) {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+    try {
+      cmdResults_(ss, ph, Array.isArray(b.cmdres) ? b.cmdres : []);
+    } finally {
+      lock.releaseLock();
+    }
+    return { ok: true, commands: activeCmds_(ph.vehicle) };
+  }
+  if (b.track) {
+    const q = b.track || {};
+    const from = Number(q.start) - 60000, to = Number(q.end || q.start) + 60000;
+    if (!(from > 0) || !(to > from) || to - from > 3 * 86400000) return { ok: false, error: 'bad time range' };
+    return { ok: true, points: track_(root, vid, { start: from, end: to, from: from, to: to }, tz) };
+  }
+  const q = b.sync || {};
+  const after = k => Number(q[k]) || 0;
+  const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
+  const mine = phones_(ss).filter(p => p.vehicle === ph.vehicle && p.status === 'active');
+  const label = {};
+  mine.forEach(p => { label[p.id] = p.model || p.name || 'another phone'; });
+  // which phone recorded it: "mine" (this phone) or the other phone's model; ids stay on the server
+  const strip = list => list.map(o => {
+    const x = Object.assign({}, o);
+    x.mine = !!x.dev && x.dev === ph.id;
+    x.via = x.dev ? (label[x.dev] || 'another phone') : '';
+    delete x.dev;
+    return x;
+  });
+  const trips = strip(raws_(ss, 'Trips', vid, 200).filter(t => Number(t.start) > after('trips')).slice(0, 80));
+  const charges = strip(raws_(ss, 'Charging', vid, 120).filter(c => Number(c.start) > after('charges')).slice(0, 50));
+  const events = strip(events_(ss, vid, 80, false, tz).filter(e => Number(e.t) > after('events')));
+  const phones = mine.map(p => ({
+    me: p.id === ph.id, name: p.name || '', model: p.model || '', app: p.app || '', seen: p.seen || 0, st: p.st || null,
+  }));
+  if (v && v.device) {
+    v.via = v.device.id === ph.id ? 'this phone' : (label[v.device.id] || 'another phone');
+    v.device = { model: v.device.model || '', battery: v.device.battery || '', app: v.device.app || '',
+      bms: v.device.bms || '', bms_id: v.device.bms_id || '' };
+  }
+  return {
+    ok: true, version: VERSION, now: Date.now(), vehicle: v, trips: trips, charges: charges, events: events,
+    phones: phones, commands: activeCmds_(ph.vehicle),
+  };
 }
 
 function savePhone_(ss, p) {
@@ -312,14 +438,15 @@ function store_(b, root, ss) {
       t.km > 0.2 ? Math.round(t.wh / t.km) : '', t.ah > 0 ? r2_(t.km / t.ah) : '', t.avg_spd, t.max_spd,
       t.soc_start, t.soc_end, r2_((t.regen_wh || 0) / 1000), t.max_a, t.max_kw, t.max_temp, t.harsh,
       t.score == null ? '' : t.score, map_(t.start_lat, t.start_lon), map_(t.end_lat, t.end_lon),
-      JSON.stringify(t)];
+      JSON.stringify(Object.assign({}, t, { dev: dk }))];
   });
   res.charges = appendRows_(ss, 'Charging', b.charges || [], dk, props, c => [vid, c.id, ts_(c.start, tz),
     ts_(c.end, tz), Math.round((c.end - c.start) / 60000), c.ah, r2_(c.wh / 1000), c.soc_start, c.soc_end,
-    c.max_a, c.max_temp, c.full ? 'yes' : 'no', r2_((c.grid_wh || 0) / 1000), c.cost, JSON.stringify(c)]);
+    c.max_a, c.max_temp, c.full ? 'yes' : 'no', r2_((c.grid_wh || 0) / 1000), c.cost,
+    JSON.stringify(Object.assign({}, c, { dev: dk }))]);
   res.events = appendRows_(ss, 'Events', b.events || [], dk, props, ev => [vid, ts_(ev.t, tz), ev.type,
-    ev.detail || '', map_(ev.lat, ev.lon), JSON.stringify(ev)]);
-  upsertDaily_(ss, vid, b.daily || [], tz);
+    ev.detail || '', map_(ev.lat, ev.lon), JSON.stringify(Object.assign({}, ev, { dev: dk }))]);
+  upsertDaily_(ss, vid, b.daily || [], tz, dk);
   upsertVehicle_(ss, dev, b.status || {});
   return res;
 }
@@ -372,21 +499,29 @@ function appendRows_(ss, tab, items, dk, props, map) {
   return rows.length;
 }
 
-function upsertDaily_(ss, vid, days, tz) {
+function upsertDaily_(ss, vid, days, tz, dk) {
   if (!days.length) return;
   const sh = tab_(ss, 'Daily');
+  const w = HEAD.Daily.length;
+  if (String(sh.getRange(1, w, 1, 1).getValues()[0][0]) !== HEAD.Daily[w - 1]) {
+    sh.getRange(1, 1, 1, w).setValues([HEAD.Daily]); // sheet made by server v4: add the Phone column
+  }
   const n = Math.max(0, sh.getLastRow() - 1);
-  const keys = n ? sh.getRange(2, 1, n, 2).getValues().map(r => r[0] + '|' + day_(r[1], tz)) : [];
+  const keys = n ? sh.getRange(2, 1, n, w).getValues().map(r => r[0] + '|' + day_(r[1], tz) + '|' + String(r[w - 1])) : [];
+  const phone = String(dk || '');
   days.forEach(d => {
     const row = [vid, d.day, d.km, d.kwh_out, d.kwh_in, d.kwh_regen,
       d.km > 0.5 ? Math.round(d.kwh_out * 1000 / d.km) : '', d.drive_h, d.charge_h, d.on_h, d.max_spd,
-      d.max_delta, d.trips];
-    const i = keys.indexOf(vid + '|' + d.day);
+      d.max_delta, d.trips, phone];
+    let i = keys.indexOf(vid + '|' + d.day + '|' + phone);
+    // a row from before v5 (no phone): the phone that sends this day first takes it over
+    if (i < 0) i = keys.indexOf(vid + '|' + d.day + '|');
     if (i >= 0) {
       sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+      keys[i] = vid + '|' + d.day + '|' + phone;
     } else {
       sh.appendRow(row);
-      keys.push(vid + '|' + d.day);
+      keys.push(vid + '|' + d.day + '|' + phone);
     }
   });
 }
@@ -396,6 +531,25 @@ function upsertVehicle_(ss, dev, st) {
   const tz = Session.getScriptTimeZone();
   const vid = clean_(dev.vehicle || dev.id || 'unknown');
   const v = x => (x == null ? '' : x);
+  // Several phones can use one car. The car's place and battery come from the phone that is with
+  // the car (BMS connected, driving or charging). A phone that is not with the car does not move
+  // the car on the map: it only updates its own record (Phones tab).
+  {
+    const n0 = Math.max(0, sh.getLastRow() - 1);
+    const ids0 = n0 ? sh.getRange(2, 1, n0, 1).getValues().map(r => String(r[0])) : [];
+    const i0 = ids0.indexOf(vid);
+    const old = i0 >= 0 ? parse_(sh.getRange(i0 + 2, HEAD.Vehicles.length).getValues()[0][0]) : null;
+    if (old && !hasCar_(st)) {
+      const od = old.device || {};
+      if (od.id && dev.id && od.id !== dev.id) return;
+      const os = old.status || {};
+      const keep = ['soc', 'range_km', 'voltage', 'current', 'cell_min', 'cell_max', 'delta_mv', 'batt_temp', 'mos_temp',
+        'alarms', 'cycles', 'soh', 'capacity_ah', 'ir_mohm', 'lat', 'lon', 'gps_t', 'gps_src', 'gps_acc', 'battery', 'bms_t'];
+      const merged = Object.assign({}, st);
+      keep.forEach(k => { if (os[k] != null) merged[k] = os[k]; });
+      st = merged;
+    }
+  }
   const seen = st.t || Date.now();
   const row = [vid, v(dev.customer), dev.phone ? "'" + dev.phone : '', ts_(seen, tz), v(st.mode),
     v(st.bms), v(st.soc), v(st.range_km), v(st.today_km), v(st.odo_km), v(st.wh_km), v(st.km_ah), v(st.soh),
@@ -475,12 +629,27 @@ function admin_(b) {
       const vid = String(b.vehicle || '');
       const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
       return {
-        ok: true, now: Date.now(), vehicle: v,
+        ok: true, version: VERSION, now: Date.now(), vehicle: v,
         daily: daily_(ss, vid, tz),
         trips: raws_(ss, 'Trips', vid, 150),
         charges: raws_(ss, 'Charging', vid, 80),
         events: events_(ss, vid, 150, false, tz),
+        phones: phonesOf_(ss, vid),
+        commands: cmdList_(ss, vid),
       };
+    }
+    case 'commands':
+      return { ok: true, version: VERSION, commands: cmdList_(ss, String(b.vehicle || '')) };
+    case 'command':
+    case 'cancelCommand': {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      try {
+        const err = ownerCmd_(ss, b);
+        return err ? { ok: false, error: err } : { ok: true, version: VERSION, commands: cmdList_(ss, String(b.vehicle || '')) };
+      } finally {
+        lock.releaseLock();
+      }
     }
     case 'track':
       return { ok: true, points: track_(root, String(b.vehicle || ''), b, tz) };
@@ -512,7 +681,13 @@ function customersReply_(ss) {
     delete o._row;
     return o;
   });
-  return { ok: true, customers: customers_(ss), phones: phones, settings: settings_() };
+  const cs = customers_(ss).map(c => {
+    const o = Object.assign({}, c);
+    o.hasAdmin = !!o.admin;
+    delete o.admin;
+    return o;
+  });
+  return { ok: true, customers: cs, phones: phones, settings: settings_() };
 }
 
 /** Owner changes. Returns an error message, or null when done. */
@@ -578,6 +753,129 @@ function ownerChange_(ss, b) {
   return 'unknown action';
 }
 
+// ======================================================================= remote commands
+
+function cmdKey_(vehicle) {
+  return 'CMDS:' + normVid_(vehicle);
+}
+
+/** Commands not finished yet for a car (pending, or waiting for the car to stop), oldest first. */
+function activeCmds_(vehicle) {
+  const props = PropertiesService.getScriptProperties();
+  const list = parse_(props.getProperty(cmdKey_(vehicle))) || [];
+  const now = Date.now();
+  const live = list.filter(c => now - Number(c.created) < CMD_LIFE_MS);
+  if (live.length !== list.length) props.setProperty(cmdKey_(vehicle), JSON.stringify(live));
+  return live;
+}
+
+function saveCmds_(vehicle, list) {
+  PropertiesService.getScriptProperties().setProperty(cmdKey_(vehicle), JSON.stringify(list));
+}
+
+function logCmd_(ss, x) {
+  const tz = Session.getScriptTimeZone();
+  const row = [x.id, x.vehicle, x.label || x.type, ts_(x.created, tz), x.status, x.done ? ts_(x.done, tz) : '',
+    x.result || '', x.phone || '', JSON.stringify(x)];
+  saveRow_(ss, 'Commands', 0, x.id, row);
+}
+
+/** The owner's command (or cancel). Returns an error message, or null when done. */
+function ownerCmd_(ss, b) {
+  const c = customerOf_(ss, b.vehicle);
+  if (!c) return 'Customer not found';
+  const now = Date.now();
+  if (b.action === 'cancelCommand') {
+    const list = activeCmds_(c.vehicle);
+    const x = list.filter(k => k.id === String(b.id || ''))[0];
+    if (!x) return 'This command is already finished';
+    saveCmds_(c.vehicle, list.filter(k => k.id !== x.id));
+    x.status = 'cancelled';
+    x.done = now;
+    x.result = 'Cancelled by EcoSafar';
+    logCmd_(ss, x);
+    return null;
+  }
+  const type = String(b.type || '');
+  if (CMD_TYPES.indexOf(type) < 0) return 'Unknown command';
+  const cmd = { id: Utilities.getUuid(), vehicle: c.vehicle, type: type, created: now, status: 'pending' };
+  if (type === 'setting') {
+    const key = String(b.key || '');
+    if (CMD_SETTINGS.indexOf(key) < 0) return 'This setting cannot be changed remotely';
+    const val = Number(b.value);
+    if (b.value === '' || b.value === null || !isFinite(val)) return 'Enter a number';
+    cmd.key = key;
+    cmd.value = val;
+    cmd.label = String(b.label || key).slice(0, 60) + ' = ' + val;
+  } else {
+    if (typeof b.value !== 'boolean') return 'Choose on or off';
+    cmd.value = b.value;
+    cmd.label = { charge: 'Charging', discharge: 'Driving power (discharge)', balancer: 'Balancer' }[type] +
+      (b.value ? ' ON' : ' OFF');
+  }
+  // a newer command for the same switch or setting replaces one that is still waiting
+  const list = activeCmds_(c.vehicle);
+  const same = k => k.type === cmd.type && String(k.key || '') === String(cmd.key || '');
+  list.filter(same).forEach(k => {
+    k.status = 'cancelled';
+    k.done = now;
+    k.result = 'Replaced by a newer command';
+    logCmd_(ss, k);
+  });
+  const keep = list.filter(k => !same(k));
+  keep.push(cmd);
+  saveCmds_(c.vehicle, keep.slice(-20));
+  logCmd_(ss, cmd);
+  return null;
+}
+
+/** Results from the phone that is with the car: done, failed, or waiting (car moving). */
+function cmdResults_(ss, ph, results) {
+  const list = activeCmds_(ph.vehicle);
+  let changed = false;
+  results.slice(0, 20).forEach(r => {
+    const x = list.filter(k => k.id === String(r && r.id))[0];
+    if (!x) return; // cancelled meanwhile, or reported before
+    const status = ['done', 'failed', 'waiting'].indexOf(r.status) >= 0 ? r.status : 'failed';
+    const result = String(r.result || '').slice(0, 300);
+    if (x.status === status && x.result === result) return;
+    x.status = status;
+    x.result = result;
+    x.phone = ph.model || ph.name || String(ph.id).slice(0, 6);
+    if (status !== 'waiting') x.done = Number(r.t) || Date.now();
+    logCmd_(ss, x);
+    changed = true;
+  });
+  if (changed) saveCmds_(ph.vehicle, list.filter(k => k.status === 'pending' || k.status === 'waiting'));
+}
+
+/** The owner's list for one car: newest first, with expired ones marked. */
+function cmdList_(ss, vid) {
+  const v = normVid_(vid);
+  const out = [];
+  const now = Date.now();
+  const rows = rawRows_(ss, 'Commands');
+  for (let i = rows.length - 1; i >= 0 && out.length < 40; i--) {
+    const x = rows[i].o;
+    if (normVid_(x.vehicle) !== v) continue;
+    if ((x.status === 'pending' || x.status === 'waiting') && now - Number(x.created) >= CMD_LIFE_MS) {
+      x.status = 'expired';
+      x.result = 'The phone with the car did not connect within a day';
+    }
+    out.push(x);
+  }
+  return out;
+}
+
+/** The phones of one car, for the owner (no tokens). */
+function phonesOf_(ss, vid) {
+  const v = normVid_(vid);
+  return phones_(ss).filter(p => normVid_(p.vehicle) === v).map(p => ({
+    id: p.id, name: p.name || '', phone: p.phone || '', model: p.model || '', app: p.app || '', status: p.status,
+    seen: p.seen || 0, via: p.via || '', st: p.st || null,
+  }));
+}
+
 function vehicles_(ss) {
   const sh = tab_(ss, 'Vehicles');
   const n = sh.getLastRow() - 1;
@@ -625,16 +923,27 @@ function events_(ss, vid, limit, alertsOnly, tz) {
   return out;
 }
 
+/** One row per day for the car: the phones' rows added up (each phone records what it saw). */
 function daily_(ss, vid, tz) {
   const sh = tab_(ss, 'Daily');
   const n = sh.getLastRow() - 1;
   if (n < 1) return [];
   const rows = sh.getRange(2, 1, n, HEAD.Daily.length).getValues();
-  return rows.filter(r => String(r[0]) === vid).map(r => ({
-    day: day_(r[1], tz), km: num_(r[2]), kwh_out: num_(r[3]), kwh_in: num_(r[4]), kwh_regen: num_(r[5]),
-    drive_h: num_(r[7]), charge_h: num_(r[8]), on_h: num_(r[9]), max_spd: num_(r[10]), max_delta: num_(r[11]),
-    trips: num_(r[12]),
-  })).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 120);
+  const by = {};
+  rows.filter(r => String(r[0]) === vid).forEach(r => {
+    const day = day_(r[1], tz);
+    const d = by[day] = by[day] || { day: day, km: 0, kwh_out: 0, kwh_in: 0, kwh_regen: 0, drive_h: 0, charge_h: 0,
+      on_h: 0, max_spd: 0, max_delta: 0, trips: 0 };
+    d.km += num_(r[2]); d.kwh_out += num_(r[3]); d.kwh_in += num_(r[4]); d.kwh_regen += num_(r[5]);
+    d.drive_h += num_(r[7]); d.charge_h += num_(r[8]); d.on_h += num_(r[9]); d.trips += num_(r[12]);
+    d.max_spd = Math.max(d.max_spd, num_(r[10]));
+    d.max_delta = Math.max(d.max_delta, num_(r[11]));
+  });
+  return Object.keys(by).map(k => {
+    const d = by[k];
+    ['km', 'kwh_out', 'kwh_in', 'kwh_regen', 'drive_h', 'charge_h', 'on_h'].forEach(f => { d[f] = r2_(d[f]); });
+    return d;
+  }).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 120);
 }
 
 /** GPS points [t_ms, lat, lon, km/h] for one trip (b.trip with b.start/b.end) or one day (b.day). */
@@ -660,6 +969,7 @@ function track_(root, vid, b, tz) {
       if (c.length < 3) continue;
       if (b.trip != null && String(c[5]) !== String(b.trip)) continue;
       const t = c.length > 6 && c[6] ? Number(c[6]) : ms_(c[0], tz);
+      if (b.from && (t < b.from || t > b.to)) continue;
       out.push([t, Number(c[1]), Number(c[2]), Number(c[3]) || 0]);
     }
   });

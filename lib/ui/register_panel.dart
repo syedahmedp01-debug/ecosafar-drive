@@ -175,7 +175,9 @@ class _RegisterPanelState extends State<RegisterPanel> {
       ]);
     } else {
       children.addAll([
-        const Text('Enter the car number and the key you got from EcoSafar.', style: tBody),
+        const Text('Log in with the car number and the key you got from EcoSafar.', style: tBody),
+        const Hint('The same car number and key work on every phone of your family. Each phone then sees the '
+            'car\'s trips, charging, battery and location.'),
         const SizedBox(height: 14),
         TextIn(vid, 'Car number', hint: 'e.g. ES-01'),
         TextIn(code, 'Key from EcoSafar', hint: 'e.g. K7M4-Q2XP'),

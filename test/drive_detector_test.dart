@@ -93,6 +93,19 @@ void main() {
     expect(s.trips, 0);
   });
 
+  test('a parked car whose phone GPS drifts (7 km/h, no current) is not driving', () {
+    final s = Sim()
+      ..run(600, 7, -0.1)
+      ..run(600, 9, 0.0);
+    expect(s.trips, 0, reason: s.log.join(' '));
+    expect(s.log.any((e) => e.startsWith('ignitionOn')), isFalse, reason: s.log.join(' '));
+  });
+
+  test('slow driving in traffic (8 km/h, current flowing) is a trip', () {
+    final s = Sim()..run(60, 8, -12);
+    expect(s.trips, 1, reason: s.log.join(' '));
+  });
+
   test('a short stop under 10 minutes continues the same trip', () {
     final s = Sim()
       ..run(300, 40, -60)

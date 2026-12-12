@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_state.dart';
 import '../../bms/bms_service.dart';
+import '../../cloud/cloud_car.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../logic/engine.dart';
 import '../widgets/common.dart';
-import '../widgets/pair_car.dart';
 import 'trips_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -17,15 +19,17 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: Listenable.merge([a.engine, a.bms, a.gps, a.uploader]),
+      listenable: Listenable.merge([a.engine, a.bms, a.gps, a.uploader, a.cloud, a.remote]),
       builder: (context, _) {
         final e = a.engine;
+        // this phone has no data from the car: show the car as its other phone reported it
+        final fromCloud = e.d == null && a.cloud.hasCar;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), children: [
           const _TopBar(),
           const SizedBox(height: 14),
-          _Hero(e),
+          if (a.remote.note != null) AlertBanner('EcoSafar', a.remote.note!, 1),
+          fromCloud ? _CloudHero(a.cloud) : _Hero(e),
           for (final al in e.active) AlertBanner(al.title, al.body, al.level),
-          const PairCarBanner(),
           _Now(e),
           _TripCard(e),
           _Today(e),
@@ -141,6 +145,122 @@ class _Hero extends StatelessWidget {
         ]),
       ]),
     );
+  }
+}
+
+/// The car as the phone that is with it reported it (this phone is not connected to the car).
+class _CloudHero extends StatelessWidget {
+  final CloudCar c;
+  const _CloudHero(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c.status!;
+    num? n(String k) => s[k] is num ? s[k] as num : null;
+    String v(String k, String Function(num) f) => n(k) == null ? '—' : f(n(k)!);
+    final soc = n('soc');
+    final mode = '${s['mode'] ?? ''}';
+    final lat = n('lat'), lon = n('lon');
+    final gpsT = n('gps_t');
+    final modeColor = switch (mode) {
+      'Charging' => C.green,
+      'Driving' => C.blue,
+      'Car on' => C.teal,
+      _ => C.muted,
+    };
+    return Column(children: [
+      Box(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            GaugeRing(
+              value: ((soc ?? 0) / 100).clamp(0.0, 1.0).toDouble(),
+              size: 120,
+              color: soc != null && soc <= 15 ? C.danger : null,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(soc == null ? '—' : '${soc.round()}', style: numStyle(36, weight: FontWeight.w700)),
+                const Text('% battery', style: tSmall),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Your car', style: tTitle),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  if (mode.isNotEmpty) Pill(mode, color: modeColor),
+                  Pill(ago(c.seen), color: C.muted, icon: Icons.cloud_outlined),
+                ]),
+                const SizedBox(height: 8),
+                Text(c.fromOtherPhone ? 'Reported by ${c.via}' : 'Last reported by this phone', style: tSmall),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          StatGrid([
+            Stat('Range', v('range_km', f0), 'km', color: C.green),
+            Stat('Today', v('today_km', f1), 'km', color: C.blue),
+            Stat('Odometer', v('odo_km', thousands), 'km'),
+            Stat('Voltage', v('voltage', f1), 'V'),
+            Stat('Current', v('current', f1), 'A'),
+            Stat('Battery', v('batt_temp', f0), '°C'),
+          ]),
+          const Hint('This phone is not connected to the car. These are the car\'s latest figures from EcoSafar.'),
+        ]),
+      ),
+      if (lat != null && lon != null && lat != 0)
+        Box(
+          title: 'Where the car is',
+          trailing: gpsT == null ? null : Text(ago(DateTime.fromMillisecondsSinceEpoch(gpsT.toInt())), style: tSmall),
+          child: Column(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                height: 190,
+                child: FlutterMap(
+                  key: ValueKey('$lat,$lon'),
+                  options: MapOptions(
+                    initialCenter: LatLng(lat.toDouble(), lon.toDouble()),
+                    initialZoom: 15,
+                    backgroundColor: C.bg2,
+                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'pk.ecosafar.ecosafar_drive',
+                      tileBuilder: darkModeTileBuilder,
+                    ),
+                    MarkerLayer(markers: [
+                      Marker(
+                        point: LatLng(lat.toDouble(), lon.toDouble()),
+                        width: 22,
+                        height: 22,
+                        child: Container(
+                          decoration: BoxDecoration(
+                              color: modeColor == C.muted ? C.blue : modeColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3)),
+                        ),
+                      ),
+                    ]),
+                    const SimpleAttributionWidget(source: Text('OpenStreetMap contributors')),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => launchUrl(Uri.parse('https://maps.google.com/?q=$lat,$lon'), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.place_outlined, size: 18),
+                label: const Text('Open in Google Maps'),
+              ),
+            ),
+          ]),
+        ),
+    ]);
   }
 }
 

@@ -1,8 +1,9 @@
 /// Decides when the car is switched on, when a trip starts and when it ends,
 /// from the phone's GPS speed and the battery current (negative = out of the battery).
 ///
-/// Rules (v2.4):
+/// Rules (v2.4, v2.7):
 ///  * A trip starts after 5 s of moving (GPS above 5 km/h) or of a strong draw (more than 25 A).
+///    With the BMS connected, slow GPS movement (5-15 km/h) counts only when current flows.
 ///  * Braking with regen (current flowing into the battery) is part of driving. It never
 ///    ends a trip and never counts as charging.
 ///  * Standing still (red light, traffic jam, a short stop) keeps the trip open for up to
@@ -32,7 +33,10 @@ class DriveDetector {
   /// Returns what changed, in order.
   List<DriveChange> step(double dt, double spd, double? current, DateTime t, {required bool charging}) {
     final out = <DriveChange>[];
-    final moving = spd > 5;
+    // With the battery current known, GPS speed alone is not enough: a parked car draws almost
+    // nothing, while a cheap phone's GPS can show 5-10 km/h lying still. A moving EV draws
+    // current (or regenerates), so slow GPS movement counts only with some current.
+    final moving = spd > 5 && (current == null || current.abs() >= 1.5 || spd > 15);
     final drawing = current != null && current < -ignitionAmps;
 
     // ---- car on / off ----

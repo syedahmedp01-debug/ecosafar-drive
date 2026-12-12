@@ -48,6 +48,7 @@ class AppConfig extends ChangeNotifier {
   String regToken = '';
   String regCode = ''; // 4 digits shown while waiting for EcoSafar to activate the phone
   String espMode = 'off'; // the EcoSafar box in the car: 'off' | 'optional' | 'required' (set by EcoSafar)
+  int serverVersion = 0; // EcoSafar server version (5+: several phones per car, sync, remote commands)
 
   // phone setup (v2.6)
   bool oemDone = false; // the brand's own background settings (Autostart etc.) confirmed in setup
@@ -118,6 +119,7 @@ class AppConfig extends ChangeNotifier {
     regCode = st('regCode', regCode);
     espMode = st('espMode', espMode);
     oemDone = b('oemDone', oemDone);
+    serverVersion = i('serverVersion', serverVersion);
     phoneReport = st('phoneReport', phoneReport);
     kwhPrice = d('kwhPrice', kwhPrice);
     petrolPrice = d('petrolPrice', petrolPrice);
@@ -161,6 +163,7 @@ class AppConfig extends ChangeNotifier {
         'regCode': regCode,
         'espMode': espMode,
         'oemDone': oemDone,
+        'serverVersion': serverVersion,
         'phoneReport': phoneReport,
         'kwhPrice': kwhPrice,
         'petrolPrice': petrolPrice,
@@ -303,5 +306,23 @@ class AdminGuard extends ChangeNotifier {
   void lock() {
     _until = null;
     notifyListeners();
+  }
+
+  /// A new phone of the same car takes the car's admin password (sent by the EcoSafar server as
+  /// salt + PBKDF2 hash only), so it is not asked to create a different one. Never replaces one.
+  Future<bool> adoptShared(Object? a) async {
+    if (cfg.hasPassword || a is! Map) return false;
+    final s = '${a['s'] ?? ''}', h = '${a['h'] ?? ''}';
+    final i = a['i'] is num ? (a['i'] as num).toInt() : 0;
+    final hex = RegExp(r'^[0-9a-f]+$');
+    if (!hex.hasMatch(s) || s.length < 16 || s.length > 64 || s.length.isOdd) return false;
+    if (!hex.hasMatch(h) || h.length != 64 || i < 1000 || i > 1000000) return false;
+    cfg
+      ..pwdSalt = s
+      ..pwdHash = h
+      ..pwdIter = i;
+    await cfg.save();
+    notifyListeners();
+    return true;
   }
 }
