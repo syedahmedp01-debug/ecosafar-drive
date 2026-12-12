@@ -147,9 +147,7 @@ class _SetupWizardState extends State<SetupWizard> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: Row(children: [
-              const BrandMark(size: 34),
-              const SizedBox(width: 10),
-              const BrandWordmark(size: 24),
+              const BrandWordmark(size: 26),
               const Spacer(),
               Text('${step + 1} / ${titles.length}', style: tSmall),
             ]),

@@ -21,6 +21,7 @@ object NativeBridge {
         }
         try {
             BleChannel.attach(app, engine)
+            NativeGps.attach(app, engine)
         } catch (e: Throwable) {
             CrashLog.write(app, "Bluetooth channel failed", e)
         }

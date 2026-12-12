@@ -53,10 +53,8 @@ class _TopBar extends StatelessWidget {
       LinkState.idle => ('BMS offline', C.muted, Icons.bluetooth_disabled),
     };
     return Row(children: [
-      const BrandMark(size: 30),
-      const SizedBox(width: 8),
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const BrandWordmark(size: 21),
+        const BrandWordmark(size: 24),
         Text(a.cfg.displayName, style: tSmall),
       ]),
       const Spacer(),

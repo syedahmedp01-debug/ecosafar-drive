@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:flutter/services.dart';
 
 import '../core/mathx.dart';
 
@@ -13,8 +13,10 @@ class Fix {
 }
 
 /// Phone GPS: speed, distance (odometer) and fixes for the trip track.
-/// Keeps running in the background because the app holds a foreground
-/// service of type "location". A watchdog restarts the stream if it stalls.
+/// Since v2.5 the fixes come from the app's own logging service (NativeGps.kt), which asks
+/// Android's GPS directly and keeps working after a restart and with the app closed. If GPS
+/// has nothing for a minute, network (tower / Wi-Fi) positions fill in. When location fails,
+/// [diagnose] finds out why and the engine reports it to EcoSafar.
 class GpsService extends ChangeNotifier {
   double speedKmh = 0;
   double odoKm = 0; // distance driven while the app was running
@@ -23,49 +25,64 @@ class GpsService extends ChangeNotifier {
   String status = 'GPS off';
   void Function(Fix f)? onFix;
 
-  StreamSubscription<Position>? _sub;
+  static const _ch = MethodChannel('ecosafar/gps');
+  static const _ev = EventChannel('ecosafar/gps/events');
+  StreamSubscription<dynamic>? _sub;
   Timer? _watch;
   Fix? _prevGood;
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Where the last fix came from: 'gps' or 'network' (approximate).
+  String source = '';
+
   bool get hasFix => last != null && DateTime.now().difference(last!.t).inSeconds < 20;
 
+  Future<Map<String, dynamic>> diagnose() async {
+    try {
+      final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('diag');
+      return (m ?? const {}).cast<String, dynamic>();
+    } catch (e) {
+      return {'error': '$e'};
+    }
+  }
+
+  /// One plain sentence: why there is no location (or null when location should work).
+  static String? problemOf(Map<String, dynamic> d) {
+    if (d['fine'] != true && d['coarse'] != true) return 'Location permission is off for EcoSafar Drive';
+    if (d['locationOn'] == false || d['gpsOn'] == false) return 'Phone location (GPS) is switched off';
+    if (d['service'] == true && d['serviceLocation'] == false) {
+      return 'Location stopped in the background: the phone restarted and "Location: Allow all the time" is not '
+          'given. Opening the app once fixes it until the next restart';
+    }
+    if (d['powerSave'] == true && d['unrestricted'] != true) {
+      return 'Battery saver is on and the app is not "Unrestricted": the phone limits GPS';
+    }
+    return null;
+  }
+
   Future<bool> permitted() async {
-    final p = await Geolocator.checkPermission();
-    return p == LocationPermission.always || p == LocationPermission.whileInUse;
+    final d = await diagnose();
+    return d['fine'] == true || d['coarse'] == true;
   }
 
   Future<void> start() async {
-    if (running || demo) return;
+    if (demo) return;
     try {
-      if (!await permitted()) {
-        status = 'Location permission needed';
-        notifyListeners();
-        return;
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        status = 'Phone location (GPS) is off';
-        notifyListeners();
-        _arm();
-        return;
-      }
-      // The phone's own GPS (LocationManager), not Google's fused provider: the fused one shows a
-      // "Location Accuracy" pop-up when Google location accuracy is off, and stops the stream if the
-      // user says No. Plain GPS is what a moving car needs anyway.
-      final settings = AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 0,
-        intervalDuration: const Duration(seconds: 2),
-        forceLocationManager: true,
-      );
-      await _sub?.cancel();
-      _sub = Geolocator.getPositionStream(locationSettings: settings).listen(_onPos, onError: (Object e) {
+      _sub ??= _ev.receiveBroadcastStream().listen(_onNative, onError: (Object e) {
         status = 'GPS error: $e';
-        running = false;
+        debugPrint('GPS: stream error $e');
+        _sub = null;
         notifyListeners();
       });
-      running = true;
-      status = 'Searching for GPS…';
+      final r = await _ch.invokeMethod<String>('start') ?? '?';
+      running = r == 'started';
+      status = switch (r) {
+        'started' => last == null ? 'Searching for GPS…' : status,
+        'no_permission' => 'Location permission needed',
+        'no_gps_hardware' => 'This phone has no GPS',
+        _ => 'GPS error ($r)',
+      };
+      debugPrint('GPS: native $r');
       notifyListeners();
     } catch (e) {
       status = 'GPS error: $e';
@@ -79,26 +96,33 @@ class GpsService extends ChangeNotifier {
     _watch?.cancel();
     _watch = Timer.periodic(const Duration(seconds: 60), (_) async {
       if (demo) return;
-      final stale = last == null || DateTime.now().difference(last!.t).inSeconds > 150;
-      if (!running || stale) {
-        running = false;
-        await _sub?.cancel();
+      if (!running || _sub == null) {
         await start();
       }
     });
   }
 
-  void _onPos(Position p) {
-    if (demo) return;
-    final f = Fix(p.timestamp.toLocal(), p.latitude, p.longitude, p.speed > 0.4 ? p.speed * 3.6 : 0, p.accuracy,
-        p.heading);
+  void _onNative(dynamic e) {
+    if (demo || e is! Map) return;
+    double d(Object? v) => v is num ? v.toDouble() : 0;
+    final spd = d(e['spd']);
+    source = '${e['prov'] ?? 'gps'}';
+    final f = Fix(DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch),
+        d(e['lat']), d(e['lon']), spd > 0.4 ? spd * 3.6 : 0, d(e['acc']), d(e['hdg']));
+    running = true;
+    if (!_gotFix) {
+      _gotFix = true;
+      debugPrint('GPS: first fix ($source ±${f.accuracy.round()} m)');
+    }
     _accept(f);
   }
+
+  bool _gotFix = false;
 
   void _accept(Fix f) {
     last = f;
     speedKmh = f.speedKmh;
-    status = 'GPS ±${f.accuracy.toStringAsFixed(0)} m';
+    status = source == 'network' ? 'Approximate (towers/Wi-Fi) ±${f.accuracy.toStringAsFixed(0)} m' : 'GPS ±${f.accuracy.toStringAsFixed(0)} m';
     if (f.accuracy <= 30) {
       final g = _prevGood;
       if (g != null) {
@@ -142,6 +166,7 @@ class GpsService extends ChangeNotifier {
   Future<void> stop() async {
     _watch?.cancel();
     await _sub?.cancel();
+    _sub = null;
     running = false;
     status = 'GPS off';
     notifyListeners();

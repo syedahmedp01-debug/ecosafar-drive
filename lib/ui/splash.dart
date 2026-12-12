@@ -78,7 +78,6 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
           final t = c.value;
           final appear = Curves.easeOutCubic.transform(_seg(t, 0.0, 0.35));
           final glow = math.sin(_seg(t, 0.15, 0.85) * math.pi); // rises and falls
-          final word = Curves.easeOut.transform(_seg(t, 0.40, 0.70));
           final tag = Curves.easeOut.transform(_seg(t, 0.60, 0.90));
           final out = _seg(t, 0.92, 1.0);
           return Opacity(
@@ -113,17 +112,9 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                               ], stops: const [0.0, 0.55, 1.0]),
                             ),
                           ),
-                          const BrandMark(size: 170),
+                          const BrandWordmark(size: 58),
                         ]),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Opacity(
-                    opacity: word,
-                    child: Transform.translate(
-                      offset: Offset(0, 12 * (1 - word)),
-                      child: const BrandWordmark(size: 44),
                     ),
                   ),
                   const SizedBox(height: 10),

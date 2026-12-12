@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -40,6 +40,7 @@ if java.exists():
 # 2. Resources: icons, splash, theme, notification icon
 copy_tree(ROOT / 'tool' / 'android' / 'res', MAIN / 'res')
 copy_tree(ROOT / 'android_res', MAIN / 'res')
+copy_tree(ROOT / 'android_res_drive', MAIN / 'res')  # Drive's own icons: the EcoSafar wordmark only
 
 # 3. Manifest
 man = MAIN / 'AndroidManifest.xml'

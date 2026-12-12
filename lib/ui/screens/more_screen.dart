@@ -52,8 +52,6 @@ class MoreScreen extends StatelessWidget {
           Box(
             gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
             child: Row(children: [
-              const BrandMark(size: 54),
-              const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(cfg.displayName, style: tHeader.copyWith(fontSize: 22)),

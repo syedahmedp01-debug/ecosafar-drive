@@ -235,7 +235,7 @@ class Engine extends ChangeNotifier {
     if (open.isNotEmpty) await refresh();
     if (persist) {
       final boot = await Native.takeBootStart();
-      await event('app_start', boot ? 'v2.4 · started by itself after the phone restarted' : 'v2.4');
+      await event('app_start', boot ? 'v2.5 · started by itself after the phone restarted' : 'v2.5');
       if (boot) debugPrint('APP: started after phone restart');
     }
   }
@@ -404,6 +404,55 @@ class Engine extends ChangeNotifier {
     if (_lastNotif == null || now.difference(_lastNotif!).inSeconds >= 20) {
       _lastNotif = now;
       _updateNotification();
+    }
+    if (_lastGpsCheck == null || now.difference(_lastGpsCheck!).inSeconds >= 60) {
+      _lastGpsCheck = now;
+      unawaited(_checkGps(now));
+    }
+  }
+
+  // ---- location health: find out why there is no location, report it, try again ----
+  DateTime? _lastGpsCheck, _gpsReportAt;
+  String? gpsProblem;
+  String? _gpsReported;
+
+  Future<void> _checkGps(DateTime now) async {
+    if (bms.state == LinkState.demo) return;
+    final f = gps.last;
+    final ageS = f == null ? 1 << 30 : now.difference(f.t).inSeconds;
+    final d = await gps.diagnose();
+    // a known cause is reported at once; "no signal" only while the car is being used
+    var why = GpsService.problemOf(d);
+    final inUse = tripActive || ignition;
+    if (why == null && inUse && ageS > 180) {
+      why = 'No GPS position for ${ageS > 86400 ? 'a long time' : '${(ageS / 60).round()} min'} while the car is on '
+          '(phone in a bag, under metal or indoors?)';
+    }
+    if (why == null) {
+      if (gpsProblem != null) debugPrint('GPS: problem cleared');
+      gpsProblem = null;
+      return;
+    }
+    gpsProblem = why;
+    debugPrint('GPS: problem: $why');
+    unawaited(gps.start()); // try again at once
+    final repeat = _gpsReportAt == null || now.difference(_gpsReportAt!).inMinutes >= 30;
+    if (why != _gpsReported || repeat) {
+      _gpsReported = why;
+      _gpsReportAt = now;
+      // tell the driver too: one tap on the alert opens the app, which restarts location
+      if (GpsService.problemOf(d) != null) {
+        unawaited(Native.alert(4101, 'EcoSafar: location stopped', '$why. Tap to fix.'));
+      }
+      final facts = [
+        'permission ${d['background'] == true ? 'all the time' : (d['fine'] == true ? 'while using' : 'none')}',
+        'GPS ${d['gpsOn'] == true ? 'on' : 'off'}',
+        'last fix ${d['gpsAgeS'] == -1 ? 'never' : '${d['gpsAgeS']} s ago'}',
+        if (d['powerSave'] == true) 'battery saver on',
+        if (d['unrestricted'] != true) 'battery not unrestricted',
+        '${d['brand'] ?? ''}',
+      ].join(', ');
+      await event('gps_problem', '$why · $facts');
     }
   }
 
@@ -1233,6 +1282,9 @@ class Engine extends ChangeNotifier {
       'lat': f?.lat,
       'lon': f?.lon,
       'gps_t': f?.t.millisecondsSinceEpoch,
+      'gps_src': f == null ? null : gps.source,
+      'gps_acc': _r(f?.accuracy, 0),
+      'gps_problem': gpsProblem,
       'ignition': ignition,
     };
   }

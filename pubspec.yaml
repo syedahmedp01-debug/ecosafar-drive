@@ -1,7 +1,7 @@
 name: ecosafar_drive
 description: EcoSafar Drive - EV battery, trips and fleet logging for JK BMS.
 publish_to: 'none'
-version: 2.4.0+5
+version: 2.5.0+6
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

@@ -445,6 +445,9 @@ def admin_app():
 def reboot_test():
     """The phone restarts: EcoSafar Drive must start logging by itself, without being opened
     (this is what a Google Pixel does: no brand "Autostart" switch)."""
+    # Like many customers' phones (Xiaomi etc.): location only "while using the app"
+    adb('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_BACKGROUND_LOCATION', timeout=20)
+    print('  background location revoked (customer gave "while using the app" only)')
     print('  restarting the phone (emulator) ...')
     adb('reboot', timeout=30)
     time.sleep(15)
@@ -482,7 +485,36 @@ def reboot_test():
     if not wait_log(r'APP: started after phone restart', 30, what='restart noticed'):
         fail('reboot: the restart was not recorded (app_start event)')
     shot('90_after_restart')
+    gps_after_restart_test()
     radios_test()
+
+
+def gps_after_restart_test():
+    """No "all the time" location after a restart: the app must say why (event + alert to the driver),
+    and opening it once must bring GPS back in the background."""
+    if not wait_log(r'GPS: problem: Location stopped in the background', 200, what='location problem found'):
+        fail('gps: the app did not notice that location stopped after the restart')
+    seen = 'location stopped' in adb('shell', 'dumpsys', 'notification', '--noredact', timeout=40)
+    print('  driver alert "EcoSafar: location stopped" shown =', seen)
+    if not seen:
+        fail('gps: no alert to the driver about location')
+    adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1', timeout=30)
+    time.sleep(8)
+    logs = adb('logcat', '-d', '-s', 'EcoSafar:*', timeout=40)
+    up = 'service upgraded to location' in logs
+    print('  app opened once: service upgraded to location =', up)
+    if not up:
+        fail('gps: opening the app did not restart location')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(3)
+    for i in range(6):  # app in the background now: GPS must still arrive
+        adb('emu', 'geo', 'fix', f'{73.05 + i * 0.0004:.5f}', '33.70', '540', '8', timeout=20)
+        time.sleep(2)
+    if not wait_log(r'GPS: first fix', 60, what='GPS arriving with the app in the background'):
+        fail('gps: no GPS position with the app in the background after opening it once')
+    if not wait_log(r'GPS: problem cleared', 150, what='location problem cleared'):
+        fail('gps: the location problem was not cleared')
+    adb('shell', 'pm', 'grant', PKG, 'android.permission.ACCESS_BACKGROUND_LOCATION', timeout=20)
 
 
 def radios_test():

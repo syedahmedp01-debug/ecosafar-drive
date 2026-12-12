@@ -14,6 +14,8 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         current = this
         Radios.onScreen(this)
+        LoggerService.upgrade(this)
+        if (!NativeGps.started) NativeGps.start(applicationContext)
     }
 
     override fun onPause() {

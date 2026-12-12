@@ -11,7 +11,7 @@ import '../data/config.dart';
 import '../data/db.dart';
 import '../logic/engine.dart';
 
-const kAppVersion = '2.4.0';
+const kAppVersion = '2.5.0';
 
 class _Batch {
   final Map<String, Object?> payload;

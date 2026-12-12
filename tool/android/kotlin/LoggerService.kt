@@ -80,6 +80,17 @@ class LoggerService : Service() {
             ctx.stopService(Intent(ctx, LoggerService::class.java))
         }
 
+        /** App on screen: if the service runs without location (e.g. after a restart), start it again
+         *  with location now that Android allows it. It then keeps GPS in the background. */
+        fun upgrade(ctx: Context) {
+            if (!running || NativeGps.fgsLocation || !NativeGps.permitted(ctx) || Build.VERSION.SDK_INT < 29) return
+            try {
+                ctx.startForegroundService(Intent(ctx, LoggerService::class.java))
+                android.util.Log.i("EcoSafar", "GPS: service upgraded to location")
+            } catch (_: Exception) {
+            }
+        }
+
         @Synchronized
         fun setWakeLock(ctx: Context, on: Boolean) {
             if (on) {
@@ -128,15 +139,21 @@ class LoggerService : Service() {
                 val all = allowedTypes(this)
                 try {
                     startForeground(ID, n, all)
+                    NativeGps.fgsLocation = all and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0
                 } catch (_: Exception) {
-                    // e.g. location not allowed from the background: keep Bluetooth logging only
+                    // e.g. started after a restart without "Location: all the time": Bluetooth logging only
+                    // until the app is opened once (MainActivity then upgrades the service, see upgrade())
                     startForeground(ID, n, all and ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                    NativeGps.fgsLocation = false
+                    android.util.Log.w("EcoSafar", "GPS: service started without location (background permission?)")
                 }
             } else {
                 startForeground(ID, n)
+                NativeGps.fgsLocation = true
             }
             running = true
             Radios.watch(this)
+            NativeGps.start(this)
         } catch (e: Exception) {
             CrashLog.write(this, "service could not start", e)
             running = false
@@ -156,6 +173,7 @@ class LoggerService : Service() {
     override fun onDestroy() {
         running = false
         Radios.stop()
+        NativeGps.stop()
         setWakeLock(this, false)
         super.onDestroy()
     }
