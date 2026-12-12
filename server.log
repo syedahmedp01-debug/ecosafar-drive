@@ -1,0 +1,8 @@
+fake EcoSafar Fleet server on port 8787
+2026-12-12T05:43:40.157Z admin hello {"ok":true,"version":4,"hasPassword":false}
+2026-12-12T05:43:40.176Z admin setup {"ok":true}
+2026-12-12T05:43:40.178Z admin saveCustomer {"ok":true,"customers":[{"key":"T8AG-Z2QA","status":"active","created":1797054220178,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:45:32.154Z phone request {"ok":true,"state":"pending","code":"3235"}
+2026-12-12T05:45:36.915Z admin customers {"ok":true,"customers":[{"key":"T8AG-Z2QA","status":"active","created":1797054220178,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:45:36.918Z admin activate {"ok":true,"customers":[{"key":"T8AG-Z2QA","status":"active","created":1797054220178,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-12T05:45:40.682Z phone status {"ok":true,"state":"active","token":"67c2c065-e84f-45f9-86e8-a9a550da8546","vehicle":"ES-01","settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"pro
