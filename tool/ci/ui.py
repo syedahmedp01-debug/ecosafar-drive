@@ -712,6 +712,26 @@ def wizard():
     time.sleep(4)
 
 
+class Drive:
+    """Moves the emulator's GPS along a road-like line (~40 km/h), like a car driving in Islamabad."""
+
+    def __init__(self):
+        import threading
+        self.stop = threading.Event()
+        self.t = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        import math
+        lat, lon, k = 33.6844, 73.0479, 0
+        while not self.stop.is_set():
+            heading = math.radians(40 + 35 * math.sin(k / 40))
+            lat += 0.00020 * math.cos(heading)  # about 22 m per 2 s
+            lon += 0.00024 * math.sin(heading)
+            k += 1
+            adb('emu', 'geo', 'fix', f'{lon:.6f}', f'{lat:.6f}', '540', '8', '22', timeout=10)  # 22 knots = 40 km/h
+            self.stop.wait(2)
+
+
 def swipe_left():
     y = int(H * 0.22)
     adb('shell', 'input', 'swipe', str(int(W * 0.85)), str(y), str(int(W * 0.12)), str(y), '250')
