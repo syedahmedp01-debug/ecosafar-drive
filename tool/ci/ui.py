@@ -735,10 +735,13 @@ def wizard():
         fail('vehicle step: the customer name from the server is not filled in')
     next_step('Customer consent')
     shot('06_consent')
-    if BLE:
-        tap('I agree')  # this button moves on by itself
-    else:
-        tap("Don't share")  # demo run: nothing to upload
+    answer = 'I agree' if BLE else "Don't share"  # demo run: nothing to upload
+    for _ in range(3):  # small screens: the buttons are below the text
+        n = find(answer, timeout=4)
+        if n is not None and center(n)[1] < H * 0.88:
+            break
+        swipe_up()
+    tap(answer)  # this button moves on by itself
     check('consent')
     if not has('Permissions', timeout=10):
         fail('wizard did not reach "Permissions"')
