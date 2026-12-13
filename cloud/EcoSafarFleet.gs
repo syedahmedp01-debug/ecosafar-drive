@@ -24,7 +24,7 @@
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 5;
+const VERSION = 6;
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -42,11 +42,16 @@ const HEAD = {
   Phones: ['Device ID', 'Vehicle', 'Name', 'Phone', 'Status', 'Code', 'Requested', 'Activated', 'Last seen', 'App',
     'Phone model', 'Raw'],
   Commands: ['Id', 'Vehicle', 'Command', 'Created', 'Status', 'Done', 'Result', 'Phone', 'Raw'],
+  Messages: ['Id', 'Vehicle', 'Sent', 'Message', 'Raw'],
+  Logs: ['Phone', 'Vehicle', 'Time', 'Phone model', 'Log'],
 };
 
 // Remote commands the owner can send from EcoSafar Admin. The phone that is connected to the car's
 // BMS carries them out and reports back. Switching off "discharge" waits until the car stands still.
-const CMD_TYPES = ['charge', 'discharge', 'balancer', 'setting'];
+const CMD_TYPES = ['charge', 'discharge', 'balancer', 'setting', 'switch', 'shutdown', 'refresh', 'log'];
+const CMD_SWITCHES = ['notemp', 'ocp2', 'float', 'sleep', 'display', 'alarmint', 'heating'];
+const LIVE_MS = 120000; // while the owner watches the live map, phones with the car send a position every ~10 s
+const MSG_MAX = 12; // messages kept per car (Script Properties, ~6 KB)
 const CMD_SETTINGS = ['ovp', 'ovpr', 'soc100', 'rcv', 'rfv', 'uvpr', 'soc0', 'uvp', 'pwroff', 'sleepv', 'balstart',
   'baltrig', 'balmax', 'maxchg', 'chgdly', 'chgocpr', 'maxdsg', 'dsgdly', 'dsgocpr', 'scpr', 'chgotp', 'chgotpr',
   'chgutp', 'chgutpr', 'dsgotp', 'dsgotpr', 'dsgutp', 'dsgutpr', 'mosotp', 'mosotpr', 'capacity'];
@@ -84,7 +89,8 @@ function doPost(e) {
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
   if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
-  if (body.poll) return json_(phonePoll_(body)); // the car's phone asking for remote commands (fast)
+  if (body.poll) return json_(phonePoll_(body)); // remote commands, messages, live mode (fast, no spreadsheet)
+  if (body.pos) return json_(phonePos_(body)); // live position while the owner watches (fast)
   if (body.sync || body.track || body.cmdres) return json_(phoneRead_(body)); // other phones of the same account
   if (body.z) {
     try {
@@ -141,8 +147,10 @@ function doPost(e) {
       }
       if (!pw && c.admin) out.admin = c.admin;
     }
-    const cmds = activeCmds_(ph.vehicle);
-    if (cmds.length) out.commands = cmds;
+    const fp = forPhone_(ph.vehicle, ph.id);
+    if (fp.commands.length) out.commands = fp.commands;
+    if (fp.messages.length) out.messages = fp.messages;
+    if (fp.live) out.live = fp.live;
     return json_(out);
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -259,20 +267,145 @@ function hasCar_(st) {
 
 /** Remembers token -> car for the quick command check (no spreadsheet needed for it). */
 function cachePhone_(p) {
-  if (!p || !p.id || !p.token || p.status !== 'active') return;
+  if (!p || !p.id) return;
   const props = PropertiesService.getScriptProperties();
+  if (!p.token || p.status !== 'active') {
+    if (props.getProperty('PH:' + p.id)) props.setProperty('PH:' + p.id, '');
+    return;
+  }
   const v = sha_('tok:' + p.token) + '|' + normVid_(p.vehicle);
   if (props.getProperty('PH:' + p.id) !== v) props.setProperty('PH:' + p.id, v);
 }
 
 /** Quick check from the phone that is connected to the car: any remote commands? */
 function phonePoll_(b) {
-  const props = PropertiesService.getScriptProperties();
+  const vid = quickPhone_(b);
+  if (!vid) return { ok: false, error: 'not known', resync: true };
   const id = String(b.dev || '');
-  const v = String(props.getProperty('PH:' + id) || '');
+  if (Array.isArray(b.read) && b.read.length) readMsgs_(vid, b.read);
+  return Object.assign({ ok: true, version: VERSION }, forPhone_(vid, id));
+}
+
+/** The car (normalised id) of a registered, active phone, checked without the spreadsheet. */
+function quickPhone_(b) {
+  const v = String(PropertiesService.getScriptProperties().getProperty('PH:' + String(b.dev || '')) || '');
   const i = v.indexOf('|');
-  if (i < 0 || v.slice(0, i) !== sha_('tok:' + String(b.tok || ''))) return { ok: false, error: 'not known', resync: true };
-  return { ok: true, version: VERSION, commands: activeCmds_(v.slice(i + 1)) };
+  if (i < 0 || v.slice(0, i) !== sha_('tok:' + String(b.tok || ''))) return null;
+  return v.slice(i + 1);
+}
+
+/** What every phone reply carries: its commands, the car's messages, and whether to send live positions. */
+function forPhone_(vehicle, phoneId) {
+  return {
+    commands: activeCmds_(vehicle).filter(c => !c.target || c.target === phoneId),
+    messages: msgs_(vehicle),
+    live: liveLeft_(vehicle),
+  };
+}
+
+/** Live position from the phone that is with the car (only while the owner watches). */
+function phonePos_(b) {
+  const vid = quickPhone_(b);
+  if (!vid) return { ok: false, error: 'not known', resync: true };
+  const p = b.pos || {};
+  const num = x => (typeof x === 'number' && isFinite(x) ? x : null);
+  const o = {
+    vehicle: vid, at: Date.now(), t: num(p.t) || Date.now(), lat: num(p.lat), lon: num(p.lon), spd: num(p.spd),
+    soc: num(p.soc), kw: num(p.kw), v: num(p.v), i: num(p.i), mode: String(p.mode || '').slice(0, 20),
+  };
+  CacheService.getScriptCache().put('LV:' + vid, JSON.stringify(o), 600);
+  const props = PropertiesService.getScriptProperties();
+  const idx = parse_(props.getProperty('LVIDX')) || [];
+  if (idx.indexOf(vid) < 0) {
+    idx.push(vid);
+    props.setProperty('LVIDX', JSON.stringify(idx.slice(-200)));
+  }
+  return { ok: true, live: liveLeft_(vid) };
+}
+
+/** Seconds of live mode left for a car (0 = the owner is not watching). */
+function liveLeft_(vehicle) {
+  const props = PropertiesService.getScriptProperties();
+  const until = Math.max(Number(props.getProperty('LIVE_ALL') || 0), Number(props.getProperty('LIVE:' + normVid_(vehicle)) || 0));
+  return Math.max(0, Math.round((until - Date.now()) / 1000));
+}
+
+/** The owner watches: live positions of all cars (or one), and live mode kept on for 2 minutes. */
+function live_(b) {
+  const props = PropertiesService.getScriptProperties();
+  const one = b.vehicle ? normVid_(b.vehicle) : '';
+  props.setProperty(one ? 'LIVE:' + one : 'LIVE_ALL', String(Date.now() + LIVE_MS));
+  const idx = one ? [one] : (parse_(props.getProperty('LVIDX')) || []);
+  const got = idx.length ? CacheService.getScriptCache().getAll(idx.map(v => 'LV:' + v)) : {};
+  const out = [];
+  Object.keys(got).forEach(k => {
+    const o = parse_(got[k]);
+    if (o && Date.now() - Number(o.at) < 10 * 60000) out.push(o);
+  });
+  return { ok: true, version: VERSION, now: Date.now(), live: out };
+}
+
+// ======================================================================= messages to customers
+
+/** Free text for a sheet cell: never read as a formula. */
+function txt_(s) {
+  s = String(s);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function msgKey_(v) {
+  return 'MSG:' + normVid_(v);
+}
+
+/** The car's messages from EcoSafar, newest last, with the time each was read on a phone. */
+function msgs_(vehicle) {
+  return parse_(PropertiesService.getScriptProperties().getProperty(msgKey_(vehicle))) || [];
+}
+
+function readMsgs_(vehicle, ids) {
+  const list = msgs_(vehicle);
+  let changed = false;
+  list.forEach(m => {
+    if (!m.read && ids.map(String).indexOf(m.id) >= 0) {
+      m.read = Date.now();
+      changed = true;
+    }
+  });
+  if (changed) PropertiesService.getScriptProperties().setProperty(msgKey_(vehicle), JSON.stringify(list));
+}
+
+/** The owner's message to one car or to all. Returns an error message, or null when sent. */
+function ownerMsg_(ss, b) {
+  const text = String(b.text || '').trim().slice(0, 400);
+  if (!text) return 'Write the message';
+  const level = ['info', 'warn', 'alarm'].indexOf(b.level) >= 0 ? b.level : 'info';
+  const cars = b.all ? customers_(ss).map(c => c.vehicle) : [String(b.vehicle || '')];
+  if (!b.all && !customerOf_(ss, cars[0])) return 'Customer not found';
+  const tz = Session.getScriptTimeZone();
+  const props = PropertiesService.getScriptProperties();
+  cars.forEach(v => {
+    const m = { id: Utilities.getUuid(), t: Date.now(), text: text, level: level, read: 0 };
+    const list = msgs_(v);
+    list.push(m);
+    props.setProperty(msgKey_(v), JSON.stringify(list.slice(-MSG_MAX)));
+    tab_(ss, 'Messages').appendRow([m.id, v, ts_(m.t, tz), txt_(text), JSON.stringify(Object.assign({ vehicle: v }, m))]);
+  });
+  return null;
+}
+
+/** App logs the owner asked a phone for (newest first, one car). */
+function logs_(ss, vid) {
+  const sh = tab_(ss, 'Logs');
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const tz = Session.getScriptTimeZone();
+  const rows = sh.getRange(2, 1, n, HEAD.Logs.length).getValues();
+  const out = [];
+  for (let i = rows.length - 1; i >= 0 && out.length < 5; i--) {
+    if (normVid_(rows[i][1]) !== normVid_(vid)) continue;
+    out.push({ phone: String(rows[i][0]), t: ms_(rows[i][2], tz), model: String(rows[i][3]), text: String(rows[i][4]) });
+  }
+  return out;
 }
 
 /**
@@ -295,7 +428,7 @@ function phoneRead_(b) {
     } finally {
       lock.releaseLock();
     }
-    return { ok: true, commands: activeCmds_(ph.vehicle) };
+    return Object.assign({ ok: true }, forPhone_(ph.vehicle, ph.id));
   }
   if (b.track) {
     const q = b.track || {};
@@ -328,10 +461,11 @@ function phoneRead_(b) {
     v.device = { model: v.device.model || '', battery: v.device.battery || '', app: v.device.app || '',
       bms: v.device.bms || '', bms_id: v.device.bms_id || '' };
   }
-  return {
+  if (Array.isArray(b.read) && b.read.length) readMsgs_(ph.vehicle, b.read);
+  return Object.assign({
     ok: true, version: VERSION, now: Date.now(), vehicle: v, trips: trips, charges: charges, events: events,
-    phones: phones, commands: activeCmds_(ph.vehicle),
-  };
+    phones: phones,
+  }, forPhone_(ph.vehicle, ph.id));
 }
 
 function savePhone_(ss, p) {
@@ -617,6 +751,8 @@ function admin_(b) {
     return { ok: false, error: 'wrong password' };
   }
   if (props.getProperty('ADMIN_FAILS') !== '0') props.setProperty('ADMIN_FAILS', '0');
+  // a live map asks every few seconds: answered without opening the spreadsheet
+  if (b.action === 'live') return live_(b);
   const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
   const ss = book_(root);
   const tz = Session.getScriptTimeZone();
@@ -636,7 +772,21 @@ function admin_(b) {
         events: events_(ss, vid, 150, false, tz),
         phones: phonesOf_(ss, vid),
         commands: cmdList_(ss, vid),
+        messages: msgs_(vid),
+        logs: logs_(ss, vid).map(l => ({ phone: l.phone, t: l.t, model: l.model, size: l.text.length })),
       };
+    }
+    case 'logs':
+      return { ok: true, logs: logs_(ss, String(b.vehicle || '')) };
+    case 'message': {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      try {
+        const err = ownerMsg_(ss, b);
+        return err ? { ok: false, error: err } : { ok: true, messages: b.all ? [] : msgs_(String(b.vehicle || '')) };
+      } finally {
+        lock.releaseLock();
+      }
     }
     case 'commands':
       return { ok: true, version: VERSION, commands: cmdList_(ss, String(b.vehicle || '')) };
@@ -737,6 +887,7 @@ function ownerChange_(ss, b) {
       p.token = p.token || Utilities.getUuid();
     }
     savePhone_(ss, p);
+    cachePhone_(p);
     return null;
   }
   if (b.action === 'settings') {
@@ -807,15 +958,34 @@ function ownerCmd_(ss, b) {
     cmd.key = key;
     cmd.value = val;
     cmd.label = String(b.label || key).slice(0, 60) + ' = ' + val;
+  } else if (type === 'switch') {
+    const key = String(b.key || '');
+    if (CMD_SWITCHES.indexOf(key) < 0) return 'This switch cannot be changed remotely';
+    if (typeof b.value !== 'boolean') return 'Choose on or off';
+    cmd.key = key;
+    cmd.value = b.value;
+    cmd.label = String(b.label || key).slice(0, 60) + (b.value ? ' ON' : ' OFF');
+  } else if (type === 'shutdown') {
+    if (typeof b.value !== 'boolean') return 'Choose shut down or allow driving';
+    cmd.value = b.value;
+    cmd.label = b.value ? 'Car shut down' : 'Car allowed to drive';
+  } else if (type === 'refresh' || type === 'log') {
+    const p = phones_(ss).filter(x => x.id === String(b.target || '') && normVid_(x.vehicle) === normVid_(c.vehicle))[0];
+    if (!p) return 'Phone not found';
+    cmd.target = p.id;
+    cmd.value = true;
+    cmd.label = (type === 'refresh' ? 'Refresh data' : 'Send app log') + ' (' + (p.model || p.name || 'phone') + ')';
   } else {
     if (typeof b.value !== 'boolean') return 'Choose on or off';
     cmd.value = b.value;
     cmd.label = { charge: 'Charging', discharge: 'Driving power (discharge)', balancer: 'Balancer' }[type] +
       (b.value ? ' ON' : ' OFF');
   }
-  // a newer command for the same switch or setting replaces one that is still waiting
+  // a newer command for the same thing (switch, setting, phone) replaces one that is still waiting;
+  // "shutdown" and "discharge" both set the discharge MOSFET
+  const slot = k => (k.type === 'shutdown' ? 'discharge' : k.type) + '|' + String(k.key || '') + '|' + String(k.target || '');
   const list = activeCmds_(c.vehicle);
-  const same = k => k.type === cmd.type && String(k.key || '') === String(cmd.key || '');
+  const same = k => slot(k) === slot(cmd);
   list.filter(same).forEach(k => {
     k.status = 'cancelled';
     k.done = now;
@@ -836,6 +1006,11 @@ function cmdResults_(ss, ph, results) {
   results.slice(0, 20).forEach(r => {
     const x = list.filter(k => k.id === String(r && r.id))[0];
     if (!x) return; // cancelled meanwhile, or reported before
+    if (x.target && x.target !== ph.id) return; // meant for another phone
+    if (x.type === 'log' && r.log) {
+      tab_(ss, 'Logs').appendRow([ph.id, ph.vehicle, ts_(Date.now(), Session.getScriptTimeZone()), txt_(ph.model || ''),
+        txt_(String(r.log).slice(-45000))]);
+    }
     const status = ['done', 'failed', 'waiting'].indexOf(r.status) >= 0 ? r.status : 'failed';
     const result = String(r.result || '').slice(0, 300);
     if (x.status === status && x.result === result) return;
@@ -1278,6 +1453,22 @@ function dashboardHtml_() {
     ".back{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer;margin-bottom:12px;background:none;border:0;padding:0;font-weight:600}",
     ".back:hover{color:var(--text)}",
     ".alarm{color:var(--danger);font-weight:600}",
+    ".cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:12px}",
+    ".cell{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:8px 9px}",
+    ".cell .n{display:flex;justify-content:space-between;font-size:11px;color:var(--faint)}",
+    ".cell .v{font-family:var(--mono);font-size:15px;font-weight:600;margin-top:3px}",
+    ".cell.hi{border-color:rgba(106,191,0,.7)}.cell.hi .v{color:var(--green)}",
+    ".cell.lo{border-color:rgba(0,181,226,.7)}.cell.lo .v{color:var(--blue)}",
+    ".cell.warn{border-color:var(--warn)}",
+    ".cbar{height:4px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:3px}",
+    ".ctl{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}",
+    ".ctl:first-of-type{border-top:0}.ctl .grow{flex:1}.ctl .h{font-weight:600}.ctl .d{font-size:12.5px;color:var(--muted)}",
+    ".bigctl{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 12px}.bigctl .btn{flex:1;min-width:180px;padding:14px}",
+    ".setg{font-size:11.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--faint);margin:14px 0 2px;font-weight:700}",
+    ".msg{padding:10px 0;border-top:1px solid var(--line)}.msg:first-child{border-top:0}",
+    ".msg .t{white-space:pre-wrap}.msg .w{font-size:12px;color:var(--faint);margin-top:3px}",
+    "pre.log{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:60vh;overflow:auto;font:12px/1.45 var(--mono);white-space:pre-wrap;margin:0}",
+    ".leaflet-tooltip.lv{background:#061015;color:#e9f2f5;border:1px solid #00b5e2;font-weight:600}",
     ".ok{color:var(--green)}",
     ".note{font-size:13px;color:var(--muted);margin-top:10px}",
     "",
@@ -1399,6 +1590,7 @@ function dashboardHtml_() {
     "  if (m === 'Driving') return {k: 'drive', t: 'Driving', cls: 'p-drive live', col: '#00b5e2'};",
     "  if (m === 'Charging') return {k: 'charge', t: 'Charging', cls: 'p-charge live', col: '#2ccb9a'};",
     "  if (m === 'Car on') return {k: 'on', t: 'Car on', cls: 'p-on', col: '#9d8cff'};",
+    "  if (m === 'Car off') return {k: 'caroff', t: 'Car off', cls: 'p-off', col: '#8ba1ab'};",
     "  return {k: 'park', t: 'Parked', cls: 'p-park', col: '#6abf00'};",
     "}",
     "function socCol(s) { return s == null ? '#5a6f79' : s <= 20 ? '#ff5a5f' : s <= 40 ? '#ffb020' : '#6abf00'; }",
@@ -1532,6 +1724,7 @@ function dashboardHtml_() {
     "  updateChrome();",
     "  if (soft && S.view === 'map' && S.maps.big) { drawFleetMarkers(S.maps.big, true); mapList(); return; }",
     "  if (soft && S.view === 'car') return;",
+    "  if (S.liveTimer) { clearInterval(S.liveTimer); S.liveTimer = null; }",
     "  killCharts(); killMaps();",
     "  var V = {overview: overview, map: liveMap, cars: carsView, car: carView, customers: customersView, alerts: alertsView, settings: settingsView}[S.view] || overview;",
     "  V();",
@@ -1620,9 +1813,28 @@ function dashboardHtml_() {
     "// ------------------------------------------------------------------ live map",
     "function liveMap() {",
     "  title('Live map', S.cars.filter(hasLoc).length + ' cars with a location');",
-    "  $('#pg').innerHTML = '<div class=\"maplay\"><div class=\"card flat\"><div class=\"map big\" id=\"bm\"></div></div><div class=\"maplist\" id=\"ml\"></div></div>';",
+    "  $('#pg').innerHTML = '<div class=\"maplay\"><div class=\"card flat\"><div class=\"map big\" id=\"bm\"></div><div class=\"note\" id=\"lvinfo\" style=\"padding:8px 14px 12px\">Live: asking the cars\u2026</div></div><div class=\"maplist\" id=\"ml\"></div></div>';",
     "  var m = baseMap($('#bm')); if (m) { S.maps.big = m; drawFleetMarkers(m); }",
     "  mapList();",
+    "  liveTick();",
+    "  S.liveTimer = setInterval(function () { if (!document.hidden && S.view === 'map') liveTick(); }, 5000);",
+    "}",
+    "function liveTick() {",
+    "  api('live', {}).then(function (r) {",
+    "    if (S.view !== 'map') return;",
+    "    var pts = (r.live || []).filter(function (p) { return n(p.lat) != null && n(p.lon) != null && Date.now() - p.at < 120000; });",
+    "    var info = $('#lvinfo');",
+    "    if (info) info.textContent = pts.length ? 'Live: ' + pts.length + ' car' + (pts.length === 1 ? '' : 's') + ' moving or connected \u00b7 updated ' + hm(Date.now()) :",
+    "      'Live: no car is sending right now. Cars send their position every few seconds while this map is open and their phone is connected to the BMS (EcoSafar Drive 2.8 or newer).';",
+    "    var m = S.maps.big; if (!m || !window.L) return;",
+    "    if (m._lv) m._lv.forEach(function (x) { x.remove(); });",
+    "    m._lv = pts.map(function (p) {",
+    "      var car = S.cars.filter(function (c) { return norm(c.vehicle) === p.vehicle; })[0];",
+    "      var label = (car ? car.vehicle : p.vehicle) + ' \u00b7 ' + f(p.spd) + ' km/h \u00b7 ' + f(p.soc) + '%';",
+    "      return L.circleMarker([p.lat, p.lon], {radius: 9, color: '#061015', weight: 3, fillColor: p.mode === 'Charging' ? '#2ccb9a' : '#00b5e2', fillOpacity: 1})",
+    "        .bindTooltip(label, {permanent: true, direction: 'top', offset: [0, -8], className: 'lv'}).addTo(m);",
+    "    });",
+    "  }, function () {});",
     "}",
     "function mapList() {",
     "  var el = $('#ml'); if (!el) return;",
@@ -1681,6 +1893,9 @@ function dashboardHtml_() {
     "    stat('Pack resistance', f(s.ir_mohm, 1), 'm\u03a9') + stat('Cycles', f(s.cycles), '') + stat('Odometer', f(s.odo_km), 'km') +",
     "    stat('Efficiency', f(s.wh_km), 'Wh/km') + stat('km per Ah', f(s.km_ah, 2), '') + stat('Energy used', f(s.energy_kwh, 1), 'kWh') + stat('Today', f(s.today_km, 1), 'km') +",
     "    '</div>' + (s.alarms ? '<div class=\"alarm\" style=\"margin-top:12px\">' + ic('warn') + ' BMS alarms: ' + esc(s.alarms) + '</div>' : '') + '</div></div>' +",
+    "    '<div class=\"card\" id=\"lvc\" style=\"margin-bottom:16px\"><h3>' + ic('car') + ' Live now<span class=\"grow\"></span><span id=\"lvs\" class=\"pill p-off\"><span class=\"dot\"></span>Asking the car\u2026</span></h3>' +",
+    "    '<div id=\"lvb\" class=\"note\">The phone that is with the car starts sending within about a minute (EcoSafar Drive 2.8 or newer).</div></div>' +",
+    "    '<div id=\"ctl\" style=\"margin-bottom:16px\"><div class=\"card\"><div class=\"loading\"><span class=\"spin\"></span></div></div></div>' +",
     "    '<div class=\"grid g2\" style=\"margin-bottom:16px\"><div class=\"card\"><h3>' + ic('route') + ' Route<span class=\"grow\"></span></h3>' +",
     "    '<div class=\"toolbar\"><div class=\"seg\" id=\"rs\"><button data-r=\"today\">Today</button><button data-r=\"yesterday\">Yesterday</button></div><input type=\"date\" id=\"rd\" aria-label=\"Day\"><span id=\"ri\" class=\"muted\" style=\"font-size:13px\"></span></div>' +",
     "    '<div class=\"map\" id=\"cm\" style=\"height:460px\"></div><div class=\"legend\"><span><i style=\"background:#2ccb9a\"></i>0\u201330 km/h</span><span><i style=\"background:#00b5e2\"></i>30\u201360</span><span><i style=\"background:#ffb020\"></i>60\u201390</span><span><i style=\"background:#ff5a5f\"></i>90+</span></div></div>' +",
@@ -1705,6 +1920,41 @@ function dashboardHtml_() {
     "  $('#rd').addEventListener('change', function () { if ($('#rd').value) loadRoute({day: $('#rd').value}, 'date'); });",
     "  loadRoute({day: ymd(new Date())}, 'today');",
     "  api('vehicle', {vehicle: c.vehicle}).then(function (r) { if (S.view === 'car' && S.car === c.vehicle) { S.veh = r; vehDetails(r); } }, function (e) { toast(e.message); });",
+    "  S.liveAsked = Date.now();",
+    "  carLiveTick();",
+    "  S.liveTimer = setInterval(function () { if (!document.hidden && S.view === 'car') carLiveTick(); }, 5000);",
+    "}",
+    "// the car right now, every 5 s while its page is open (asking keeps the car's live mode on)",
+    "function carLiveTick() {",
+    "  var veh = S.car;",
+    "  api('live', {vehicle: veh}).then(function (r) {",
+    "    if (S.view !== 'car' || S.car !== veh || !$('#lvb')) return;",
+    "    var now = n(r.now) || Date.now();",
+    "    var p = (r.live || []).filter(function (x) { return x.vehicle === norm(veh) && now - n(x.at) < 120000; })[0];",
+    "    var st = $('#lvs'), box = $('#lvb');",
+    "    if (!p) {",
+    "      var asking = Date.now() - (S.liveAsked || 0) < 70000;",
+    "      st.className = 'pill p-off'; st.innerHTML = '<span class=\"dot\"></span>' + (asking ? 'Asking the car\u2026' : 'Not live');",
+    "      box.className = 'note';",
+    "      box.textContent = asking ? 'The phone that is with the car starts sending within about a minute (EcoSafar Drive 2.8 or newer).' :",
+    "        'The car is off, or no phone with EcoSafar Drive 2.8 is with the car right now.';",
+    "      return;",
+    "    }",
+    "    var age = Math.max(0, Math.round((now - n(p.at)) / 1000)), kw = n(p.kw) || 0;",
+    "    var cls = p.mode === 'Driving' ? 'p-drive live' : p.mode === 'Charging' ? 'p-charge live' : 'p-on';",
+    "    st.className = 'pill ' + cls; st.innerHTML = '<span class=\"dot\"></span>LIVE \u00b7 ' + esc(p.mode || 'Car on') + ' \u00b7 ' + age + ' s';",
+    "    var stat = function (l, v, u, col) { return '<div class=\"stat\"><div class=\"l\">' + l + '</div><div class=\"v\"' + (col ? ' style=\"color:' + col + '\"' : '') + '>' + v + (u ? '<small>' + u + '</small>' : '') + '</div></div>'; };",
+    "    box.className = 'stats';",
+    "    box.innerHTML = stat('Speed', f(p.spd), 'km/h', '#00b5e2') + stat(kw > 0.2 ? 'Into battery' : 'Power', f(Math.abs(kw), 1), 'kW', kw > 0.2 ? '#2ccb9a' : '#ffb020') +",
+    "      stat('Battery', f(p.soc), '%', socCol(n(p.soc))) + stat('Voltage', f(p.v, 1), 'V') + stat('Current', f(p.i, 1), 'A') +",
+    "      stat('Position', n(p.lat) != null ? '<a target=\"_blank\" rel=\"noopener\" href=\"https://maps.google.com/?q=' + n(p.lat) + ',' + n(p.lon) + '\">Map \u2197</a>' : 'no GPS', '');",
+    "    var m = S.maps.cm;",
+    "    if (m && window.L && n(p.lat) != null) {",
+    "      if (m._lvm) m._lvm.remove();",
+    "      m._lvm = L.circleMarker([n(p.lat), n(p.lon)], {radius: 9, color: '#061015', weight: 3, fillColor: p.mode === 'Charging' ? '#2ccb9a' : '#00b5e2', fillOpacity: 1})",
+    "        .bindTooltip('Live \u00b7 ' + f(p.spd) + ' km/h', {permanent: true, direction: 'top', offset: [0, -8], className: 'lv'}).addTo(m);",
+    "    }",
+    "  }, function () {});",
     "}",
     "function kv(k, v) { return '<div class=\"kv\"><span>' + k + '</span><b>' + v + '</b></div>'; }",
     "",
@@ -1774,6 +2024,181 @@ function dashboardHtml_() {
     "        '<td class=\"r num\">' + f(n(x.wh) / 1000, 2) + '</td><td class=\"r num\">' + f(x.max_a) + '</td><td class=\"r num\">' + f(x.cost) + '</td></tr>';",
     "    }).join('') + '</tbody></table></div>' : emptyBox('bolt', 'No charging sessions yet.');",
     "  $('#evs').innerHTML = '<div style=\"max-height:420px;overflow:auto\">' + eventList(r.events || [], false) + '</div>';",
+    "  controls(r);",
+    "}",
+    "",
+    "// ------------------------------------------------------------------ battery, remote control, phones, messages",
+    "var JK = {\"params\": [{\"key\": \"ovp\", \"label\": \"Cell OVP\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 3.4, \"max\": 3.65, \"dec\": 3, \"ro\": false, \"help\": \"Charging stops if any cell goes above this.\"}, {\"key\": \"ovpr\", \"label\": \"Cell OVPR\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 3.3, \"max\": 3.6, \"dec\": 3, \"ro\": false, \"help\": \"Charging is allowed again below this. Must be lower than OVP.\"}, {\"key\": \"soc100\", \"label\": \"SOC-100% voltage\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 3.3, \"max\": 3.6, \"dec\": 3, \"ro\": false, \"help\": \"SOC is reset to 100% at this cell voltage.\"}, {\"key\": \"rcv\", \"label\": \"Cell RCV\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 3.3, \"max\": 3.65, \"dec\": 3, \"ro\": false, \"help\": \"Charge voltage requested from a connected inverter.\"}, {\"key\": \"rfv\", \"label\": \"Cell RFV\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 3.3, \"max\": 3.5, \"dec\": 3, \"ro\": false, \"help\": \"Float voltage requested from a connected inverter.\"}, {\"key\": \"uvpr\", \"label\": \"Cell UVPR\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 2.8, \"max\": 3.3, \"dec\": 3, \"ro\": false, \"help\": \"Discharge is allowed again above this. Must be higher than UVP.\"}, {\"key\": \"soc0\", \"label\": \"SOC-0% voltage\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 2.6, \"max\": 3.2, \"dec\": 3, \"ro\": false, \"help\": \"SOC is reset to 0% here. Keep it above UVP.\"}, {\"key\": \"uvp\", \"label\": \"Cell UVP\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 2.5, \"max\": 3.2, \"dec\": 3, \"ro\": false, \"help\": \"Discharge stops if any cell drops below this.\"}, {\"key\": \"pwroff\", \"label\": \"Power-off voltage\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 2.4, \"max\": 3.0, \"dec\": 3, \"ro\": false, \"help\": \"The BMS switches itself off below this. Keep it below UVP.\"}, {\"key\": \"sleepv\", \"label\": \"Smart-sleep voltage\", \"group\": \"Voltage protection\", \"unit\": \"V\", \"min\": 2.5, \"max\": 3.4, \"dec\": 3, \"ro\": false, \"help\": \"\"}, {\"key\": \"balstart\", \"label\": \"Start balance voltage\", \"group\": \"Balancer\", \"unit\": \"V\", \"min\": 3.0, \"max\": 3.5, \"dec\": 3, \"ro\": false, \"help\": \"Balancing only runs above this cell voltage. 3.40 V is good for LiFePO4.\"}, {\"key\": \"baltrig\", \"label\": \"Balance trigger \\u0394\", \"group\": \"Balancer\", \"unit\": \"V\", \"min\": 0.003, \"max\": 0.1, \"dec\": 3, \"ro\": false, \"help\": \"Balancing starts when cells differ by more than this.\"}, {\"key\": \"balmax\", \"label\": \"Max balance current\", \"group\": \"Balancer\", \"unit\": \"A\", \"min\": 0.1, \"max\": 10.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"maxchg\", \"label\": \"Max charge current\", \"group\": \"Current protection\", \"unit\": \"A\", \"min\": 1.0, \"max\": 600.0, \"dec\": 1, \"ro\": false, \"help\": \"For 305 Ah cells, 150 A (0.5C) or less.\"}, {\"key\": \"chgdly\", \"label\": \"Charge OCP delay\", \"group\": \"Current protection\", \"unit\": \"s\", \"min\": 1.0, \"max\": 600.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"chgocpr\", \"label\": \"Charge OCP recovery\", \"group\": \"Current protection\", \"unit\": \"s\", \"min\": 1.0, \"max\": 600.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"maxdsg\", \"label\": \"Max discharge current\", \"group\": \"Current protection\", \"unit\": \"A\", \"min\": 1.0, \"max\": 600.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"dsgdly\", \"label\": \"Discharge OCP delay\", \"group\": \"Current protection\", \"unit\": \"s\", \"min\": 1.0, \"max\": 600.0, \"dec\": 0, \"ro\": false, \"help\": \"30 to 60 s is enough. Long delays heat cables.\"}, {\"key\": \"dsgocpr\", \"label\": \"Discharge OCP recovery\", \"group\": \"Current protection\", \"unit\": \"s\", \"min\": 1.0, \"max\": 600.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"scpdly\", \"label\": \"Short-circuit delay\", \"group\": \"Current protection\", \"unit\": \"\\u00b5s\", \"min\": 1.0, \"max\": 1500.0, \"dec\": 0, \"ro\": true, \"help\": \"Factory value. Not editable here.\"}, {\"key\": \"scpr\", \"label\": \"Short-circuit recovery\", \"group\": \"Current protection\", \"unit\": \"s\", \"min\": 1.0, \"max\": 600.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"chgotp\", \"label\": \"Charge OTP\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 30.0, \"max\": 80.0, \"dec\": 1, \"ro\": false, \"help\": \"50 \\u00b0C keeps the cells healthy.\"}, {\"key\": \"chgotpr\", \"label\": \"Charge OTPR\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 25.0, \"max\": 75.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"chgutp\", \"label\": \"Charge UTP\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": -20.0, \"max\": 15.0, \"dec\": 1, \"ro\": false, \"help\": \"Never charge LiFePO4 below 0 \\u00b0C. 2 \\u00b0C is safe.\"}, {\"key\": \"chgutpr\", \"label\": \"Charge UTPR\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": -15.0, \"max\": 20.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"dsgotp\", \"label\": \"Discharge OTP\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 40.0, \"max\": 80.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"dsgotpr\", \"label\": \"Discharge OTPR\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 35.0, \"max\": 75.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"dsgutp\", \"label\": \"Discharge UTP\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": -40.0, \"max\": 10.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"dsgutpr\", \"label\": \"Discharge UTPR\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": -35.0, \"max\": 15.0, \"dec\": 0, \"ro\": false, \"help\": \"\"}, {\"key\": \"mosotp\", \"label\": \"MOSFET OTP\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 50.0, \"max\": 110.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"mosotpr\", \"label\": \"MOSFET OTPR\", \"group\": \"Temperature protection\", \"unit\": \"\\u00b0C\", \"min\": 45.0, \"max\": 100.0, \"dec\": 1, \"ro\": false, \"help\": \"\"}, {\"key\": \"capacity\", \"label\": \"Battery capacity\", \"group\": \"Battery\", \"unit\": \"Ah\", \"min\": 10.0, \"max\": 2000.0, \"dec\": 1, \"ro\": false, \"help\": \"Used by the BMS for SOC. 305 for AESC 305 Ah cells.\"}], \"switches\": [{\"key\": \"charge\", \"label\": \"Charge MOSFET\", \"help\": \"Off = the battery cannot be charged.\"}, {\"key\": \"discharge\", \"label\": \"Discharge MOSFET\", \"help\": \"Off = the car gets no power.\"}, {\"key\": \"balancer\", \"label\": \"Balancer\", \"help\": \"\"}, {\"key\": \"notemp\", \"label\": \"Disable battery temperature\", \"help\": \"Only for a broken sensor, and only for a short time.\"}, {\"key\": \"ocp2\", \"label\": \"Discharge OCP 2\", \"help\": \"\"}, {\"key\": \"float\", \"label\": \"Charging float mode\", \"help\": \"\"}, {\"key\": \"sleep\", \"label\": \"Smart sleep\", \"help\": \"Keep off for EV use.\"}, {\"key\": \"display\", \"label\": \"Display always on\", \"help\": \"\"}, {\"key\": \"alarmint\", \"label\": \"Intermittent alarm\", \"help\": \"\"}, {\"key\": \"heating\", \"label\": \"Heating\", \"help\": \"\"}]};",
+    "var SWLABEL = {charge: 'Charging', discharge: 'Driving power (discharge)', balancer: 'Balancer'};",
+    "function carOf(r) { return (r && r.vehicle) || S.cars.filter(function (x) { return x.vehicle === S.car; })[0] || {status: {}, device: {}}; }",
+    "function controls(r) {",
+    "  var el = $('#ctl'); if (!el) return;",
+    "  var c = carOf(r), s = c.status || {}, b = s.battery || null;",
+    "  el.innerHTML = '<div class=\"grid g2\" style=\"margin-bottom:16px\">' + carControl(r, b) + phonesCard(r) + '</div>' +",
+    "    batteryCard(b) + '<div class=\"grid g2\" style=\"margin-top:16px\">' + settingsCard(b) + '<div>' + commandsCard(r) + messagesCard(r) + '</div></div>';",
+    "  bindControls(r, b);",
+    "}",
+    "function batteryCard(b) {",
+    "  if (!b || !b.cells || !b.cells.length) return '<div class=\"card\"><h3>' + ic('bolt') + ' Battery &amp; cells</h3>' + emptyBox('info', 'No cell details yet. They arrive from EcoSafar Drive 2.7 or newer while its phone is connected to the BMS.') + '</div>';",
+    "  var cells = b.cells.map(n), lo = Math.min.apply(null, cells), hi = Math.max.apply(null, cells), span = Math.max(0.01, hi - lo);",
+    "  var ilo = cells.indexOf(lo), ihi = cells.indexOf(hi), avg = cells.reduce(function (a, x) { return a + x; }, 0) / cells.length;",
+    "  var delta = Math.round((hi - lo) * 1000), h = b.health || {}, inf = b.info || {};",
+    "  var stat = function (l, v, u, col) { return '<div class=\"stat\"><div class=\"l\">' + l + '</div><div class=\"v\"' + (col ? ' style=\"color:' + col + '\"' : '') + '>' + v + (u ? '<small>' + u + '</small>' : '') + '</div></div>'; };",
+    "  var pillOf = function (on, yes, no) { return '<span class=\"pill ' + (on ? 'p-charge' : 'p-bad') + '\"><span class=\"dot\"></span>' + (on ? yes : no) + '</span>'; };",
+    "  var temps = (b.temps || []).map(function (t, i) { return stat('Battery T' + (i + 1), t == null ? 'N/A' : f(t, 1), t == null ? '' : '\u00b0C', n(t) >= 45 ? '#ff5a5f' : null); }).join('');",
+    "  return '<div class=\"card\"><h3>' + ic('bolt') + ' Battery &amp; cells<span class=\"grow\"></span><span class=\"faint\" style=\"text-transform:none;letter-spacing:0;font-weight:500\">read ' + ago(b.t) + '</span></h3>' +",
+    "    '<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px\">' + pillOf(b.chg !== false, 'Charge ON', 'Charge OFF') + pillOf(b.dsg !== false, 'Discharge ON', 'Discharge OFF') +",
+    "    '<span class=\"pill ' + (b.bal ? 'p-warn' : 'p-park') + '\"><span class=\"dot\"></span>' + (b.bal ? 'Balancing ' + f(Math.abs(n(b.bal_a) || 0), 2) + ' A' : 'Balancer idle') + '</span>' +",
+    "    (b.heat ? '<span class=\"pill p-warn\"><span class=\"dot\"></span>Heating</span>' : '') + (b.prechg ? '<span class=\"pill p-drive\"><span class=\"dot\"></span>Pre-charging</span>' : '') + '</div>' +",
+    "    '<div class=\"stats\">' + stat('SOC', f(b.soc), '%', '#6abf00') + stat('Voltage', f(b.v, 2), 'V') + stat('Current', f(b.i, 1), 'A') + stat('Remaining', f(b.remain_ah, 1), 'Ah') +",
+    "    stat('Capacity (BMS)', f(b.nominal_ah), 'Ah') + stat('SOH (BMS)', f(b.soh), '%') + stat('Cycles', f(b.cycles), '') + stat('Cycle capacity', f(b.cycle_ah), 'Ah') +",
+    "    stat('Highest cell', f(hi, 3), 'V', '#6abf00') + stat('Lowest cell', f(lo, 3), 'V', '#00b5e2') + stat('Average', f(avg, 3), 'V') + stat('Difference', f(delta), 'mV', delta > 50 ? '#ff5a5f' : delta > 20 ? '#ffb020' : '#6abf00') +",
+    "    stat('MOSFET', f(b.mos, 1), '\u00b0C', n(b.mos) > 70 ? '#ff5a5f' : null) + temps +",
+    "    stat('Health (app)', f(h.soh), '%') + stat('Capacity (app)', f(h.capacity_ah), 'Ah') + stat('Pack resistance', f(h.ir_mohm, 1), 'm\u03a9') + stat('Cycles left', f(h.cycles_left), '') + '</div>' +",
+    "    (b.alarms && b.alarms.length ? '<div class=\"alarm\" style=\"margin-top:12px\">' + ic('warn') + ' ' + esc(b.alarms.join(' \u00b7 ')) + '</div>' : '') +",
+    "    '<div class=\"cells\">' + cells.map(function (v, i) {",
+    "      var cls = i === ihi ? ' hi' : i === ilo ? ' lo' : '';",
+    "      if (((n(b.wire_warn) || 0) >> i) & 1) cls += ' warn';",
+    "      var res = b.res && b.res[i] != null ? f(b.res[i], 3) : '';",
+    "      var ir = h.cell_ir && h.cell_ir[i] != null ? ' \u00b7 ' + f(h.cell_ir[i], 2) + ' m\u03a9' : '';",
+    "      var col = i === ihi ? '#6abf00' : i === ilo ? '#00b5e2' : '#5a6f79';",
+    "      return '<div class=\"cell' + cls + '\" title=\"Cell ' + (i + 1) + ir + '\"><div class=\"n\"><span>' + (i + 1) + '</span><span>' + res + '</span></div><div class=\"v\">' + v.toFixed(3) + '</div>' +",
+    "        '<div class=\"cbar\"><i style=\"width:' + Math.max(5, Math.round((v - lo) / span * 100)) + '%;background:' + col + '\"></i></div></div>';",
+    "    }).join('') + '</div>' +",
+    "    '<div class=\"note\">Top right of each cell: balance-wire resistance (\u03a9). Orange border: wire warning. BMS ' + esc(inf.model || '') + (inf.sw ? ' \u00b7 software ' + esc(inf.sw) : '') + (inf.serial ? ' \u00b7 serial ' + esc(inf.serial) : '') + '</div></div>';",
+    "}",
+    "function carControl(r, b) {",
+    "  var sw = (b && b.switches) || {}, dsg = sw.discharge != null ? sw.discharge : (b ? b.dsg !== false : null);",
+    "  var row = function (type, key, label, on, help) {",
+    "    return '<div class=\"ctl\"><div class=\"grow\"><div class=\"h\">' + esc(label) + '</div><div class=\"d\">' + (on == null ? '' : 'Now <b>' + (on ? 'ON' : 'OFF') + '</b> \u00b7 ') + esc(help || '') + '</div></div>' +",
+    "      '<button class=\"btn sm' + (on === false ? ' primary' : '') + '\" data-sw=\"' + type + '\" data-key=\"' + esc(key || '') + '\" data-label=\"' + esc(label) + '\" data-on=\"' + (on === false ? '1' : '0') + '\">' + (on === false ? 'Switch ON' : 'Switch OFF') + '</button></div>';",
+    "  };",
+    "  var extra = JK.switches.filter(function (x) { return ['charge', 'discharge', 'balancer'].indexOf(x.key) < 0 && sw[x.key] != null; });",
+    "  return '<div class=\"card\"><h3>' + ic('car') + ' Car control</h3>' +",
+    "    '<div class=\"bigctl\"><button class=\"btn danger\" id=\"shut\">' + ic('stop') + ' Shut down car</button><button class=\"btn primary\" id=\"allow\">' + ic('play') + ' Allow driving</button></div>' +",
+    "    '<div class=\"note\" style=\"margin:-4px 0 10px\">Shut down = no power to the motor. If the car is moving, it happens when it has stood still for 20 seconds, and the driver is told to park safely first.' + (dsg === false ? ' <b style=\"color:var(--danger)\">Driving power is OFF now.</b>' : '') + '</div>' +",
+    "    row('charge', '', 'Charging', b ? (sw.charge != null ? sw.charge : b.chg !== false) : null, 'charge MOSFET') +",
+    "    row('discharge', '', 'Driving power (discharge)', dsg, 'discharge MOSFET') +",
+    "    row('balancer', '', 'Balancer', sw.balancer != null ? sw.balancer : null, 'cell balancing') +",
+    "    extra.map(function (x) { return row('switch', x.key, x.label, sw[x.key], x.help); }).join('') +",
+    "    '<div class=\"note\">The phone that is connected to the car does it within about a minute, reads it back from the BMS and reports below.</div></div>';",
+    "}",
+    "function settingsCard(b) {",
+    "  var vals = (b && b.settings) || {};",
+    "  var list = JK.params.filter(function (p) { return !p.ro && vals[p.key] != null; });",
+    "  if (!list.length) return '<div class=\"card\"><h3>' + ic('chip') + ' BMS settings</h3>' + emptyBox('info', 'The settings appear once the car\\'s phone has read them from the BMS (EcoSafar Drive 2.7 or newer).') + '</div>';",
+    "  var g = '', html = '';",
+    "  list.forEach(function (p) {",
+    "    if (p.group !== g) { g = p.group; html += '<div class=\"setg\">' + esc(g) + '</div>'; }",
+    "    html += '<div class=\"ctl\"><div class=\"grow\"><div class=\"h\">' + esc(p.label) + '</div><div class=\"d\">' + esc(p.min + '\u2013' + p.max + ' ' + p.unit) + '</div></div>' +",
+    "      '<b class=\"num\">' + Number(vals[p.key]).toFixed(p.dec) + ' <small>' + esc(p.unit) + '</small></b><button class=\"btn sm blue\" data-set=\"' + esc(p.key) + '\">Change</button></div>';",
+    "  });",
+    "  return '<div class=\"card\"><h3>' + ic('chip') + ' BMS settings<span class=\"grow\"></span><span class=\"faint\" style=\"text-transform:none;letter-spacing:0;font-weight:500\">' + (b.set_t ? 'read ' + ago(b.set_t) : '') + '</span></h3>' + html +",
+    "    '<div class=\"note\">Each value is checked here and again on the phone against the related limits before it is written, then read back from the BMS.</div></div>';",
+    "}",
+    "var CMDST = {done: ['p-charge', 'Done'], failed: ['p-bad', 'Failed'], waiting: ['p-warn', 'Waiting'], pending: ['p-drive', 'Sent'], cancelled: ['p-park', 'Cancelled'], expired: ['p-park', 'Expired']};",
+    "function commandsCard(r) {",
+    "  var list = r.commands || [];",
+    "  return '<div class=\"card\" style=\"margin-bottom:16px\"><h3>' + ic('send') + ' Commands</h3>' + (list.length ? '<div style=\"max-height:360px;overflow:auto\">' + list.slice(0, 30).map(function (c) {",
+    "    var st = CMDST[c.status] || ['p-park', c.status], open = c.status === 'pending' || c.status === 'waiting';",
+    "    return '<div class=\"ev\"><div><div class=\"t\">' + esc(c.label || c.type) + '</div><div class=\"d\">' + dt(c.created) + (c.phone ? ' \u00b7 by ' + esc(c.phone) : '') + (c.result ? ' \u00b7 ' + esc(c.result) : '') + '</div></div>' +",
+    "      '<div class=\"w\"><span class=\"pill ' + st[0] + '\">' + st[1] + '</span>' + (open ? '<br><button class=\"btn sm ghost\" data-cancel=\"' + esc(c.id) + '\">Cancel</button>' : '') + '</div></div>';",
+    "  }).join('') + '</div>' : emptyBox('send', 'No commands yet.')) + '</div>';",
+    "}",
+    "function phonesCard(r) {",
+    "  var ph = r.phones || [], logs = r.logs || [];",
+    "  return '<div class=\"card\"><h3>' + ic('phone') + ' Phones on this car</h3>' + (ph.length ? ph.map(function (p) {",
+    "    var st = p.st || {}, active = p.status === 'active';",
+    "    return '<div class=\"ctl\" style=\"align-items:flex-start\"><div class=\"grow\"><div class=\"h\">' + esc(p.model || 'Phone') + (p.name ? ' \u00b7 ' + esc(p.name) : '') +",
+    "      (st.car ? ' <span class=\"pill p-charge\">with the car</span>' : '') + (!active ? ' <span class=\"pill p-bad\">' + esc(p.status) + '</span>' : '') + '</div>' +",
+    "      '<div class=\"d\">' + (p.seen ? 'seen ' + ago(p.seen) : 'not seen yet') + (p.app ? ' \u00b7 app ' + esc(p.app) : '') + (p.phone ? ' \u00b7 ' + esc(p.phone) : '') + '</div>' +",
+    "      (st.phone ? '<div class=\"d\" style=\"color:var(--warn)\">Fix on this phone: ' + esc(st.phone) + '</div>' : '') + (st.gps ? '<div class=\"d\" style=\"color:var(--warn)\">Location: ' + esc(st.gps) + '</div>' : '') + '</div>' +",
+    "      '<div style=\"display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end\">' + (active ? '<button class=\"btn sm\" data-pref=\"' + esc(p.id) + '\">Refresh</button><button class=\"btn sm\" data-plog=\"' + esc(p.id) + '\">Get log</button>' +",
+    "      '<button class=\"btn sm danger\" data-pblock=\"' + esc(p.id) + '\">Block</button>' : '<button class=\"btn sm primary\" data-pallow=\"' + esc(p.id) + '\">Allow</button>') + '</div></div>';",
+    "  }).join('') : emptyBox('phone', 'No phones yet.')) +",
+    "    (logs.length ? '<div class=\"setg\">App logs</div>' + logs.map(function (l, i) { return '<div class=\"ctl\"><div class=\"grow\"><div class=\"h\">' + esc(l.model || 'Phone') + '</div><div class=\"d\">' + dt(l.t) + ' \u00b7 ' + (l.size < 1000 ? l.size + ' characters' : f(l.size / 1000, 1) + ' KB') + '</div></div><button class=\"btn sm blue\" data-viewlog=\"' + i + '\">View</button></div>'; }).join('') : '') +",
+    "    '<div class=\"note\">Refresh: the phone sends everything now. Get log: the phone sends its app log for checking problems. Block: the phone can no longer send or read data.</div></div>';",
+    "}",
+    "function messagesCard(r) {",
+    "  var ms = (r.messages || []).slice().reverse();",
+    "  return '<div class=\"card\"><h3>' + ic('bell') + ' Messages to the customer</h3>' +",
+    "    '<label class=\"f\"><span>New message (shows in the customer\\'s app)</span><textarea id=\"mtx\" rows=\"3\" maxlength=\"400\" style=\"width:100%\" placeholder=\"e.g. Service due: please visit EcoSafar this week\"></textarea></label>' +",
+    "    '<div class=\"toolbar\"><div class=\"seg\" id=\"mlv\"><button data-l=\"info\" class=\"on\">Info</button><button data-l=\"warn\">Important</button><button data-l=\"alarm\">Urgent</button></div><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn primary\" id=\"msend\">' + ic('send') + ' Send</button></div>' +",
+    "    (ms.length ? ms.map(function (m) { return '<div class=\"msg\"><div class=\"t\">' + esc(m.text) + '</div><div class=\"w\">' + dt(m.t) + ' \u00b7 ' + (m.read ? 'read ' + ago(m.read) : 'not read yet') + (m.level !== 'info' ? ' \u00b7 ' + esc(m.level) : '') + '</div></div>'; }).join('') : '') + '</div>';",
+    "}",
+    "function bindControls(r, b) {",
+    "  var v = S.car, done = function (x, msg) { if (x && x.commands) { r.commands = x.commands; } toast(msg); controls(r); };",
+    "  var send = function (args, msg) { return api('command', Object.assign({vehicle: v}, args)).then(function (x) { done(x, msg); }, function (e) { toast(e.message); }); };",
+    "  var sh = $('#shut'), al = $('#allow');",
+    "  if (sh) sh.addEventListener('click', function () {",
+    "    ask('Shut down ' + v + '?\\n\\nThe motor gets no power until you allow driving again. If the car is moving, it waits until the car has stood still for 20 seconds; the driver is told to park safely.', 'Shut down', true)",
+    "      .then(function (ok) { if (ok) send({type: 'shutdown', value: true}, 'Shut down sent'); });",
+    "  });",
+    "  if (al) al.addEventListener('click', function () { send({type: 'shutdown', value: false}, 'Allow driving sent'); });",
+    "  $$('[data-sw]').forEach(function (btn) {",
+    "    btn.addEventListener('click', function () {",
+    "      var on = btn.getAttribute('data-on') === '1', type = btn.getAttribute('data-sw'), key = btn.getAttribute('data-key'), label = btn.getAttribute('data-label');",
+    "      ask(label + ' ' + (on ? 'ON' : 'OFF') + '?' + (type === 'discharge' && !on ? '\\n\\nThe car gets no power (it waits until the car stands still).' : ''), on ? 'Switch on' : 'Switch off', !on)",
+    "        .then(function (ok) { if (ok) send(type === 'switch' ? {type: 'switch', key: key, value: on, label: label} : {type: type, value: on}, 'Sent to the car'); });",
+    "    });",
+    "  });",
+    "  $$('[data-set]').forEach(function (btn) {",
+    "    btn.addEventListener('click', function () {",
+    "      var p = JK.params.filter(function (x) { return x.key === btn.getAttribute('data-set'); })[0], cur = b.settings[p.key];",
+    "      modal('<h2>' + esc(p.label) + '</h2>' + (p.help ? '<p class=\"muted\">' + esc(p.help) + '</p>' : '') +",
+    "        '<label class=\"f\"><span>New value (' + esc(p.unit) + ') \u00b7 now ' + Number(cur).toFixed(p.dec) + ' \u00b7 allowed ' + p.min + '\u2013' + p.max + '</span><input id=\"sv\" type=\"number\" step=\"any\" value=\"' + Number(cur).toFixed(p.dec) + '\"></label>' +",
+    "        '<div class=\"alarm\" id=\"se\" style=\"min-height:20px\"></div><div class=\"toolbar\"><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn\" data-close>Cancel</button><button class=\"btn primary\" id=\"sok\">Send to the car</button></div>',",
+    "      function (d, close) {",
+    "        $('#sok', d).addEventListener('click', function () {",
+    "          var x = parseFloat(String($('#sv', d).value).replace(',', '.'));",
+    "          if (!isFinite(x)) { $('#se', d).textContent = 'Enter a number'; return; }",
+    "          if (x < p.min || x > p.max) { $('#se', d).textContent = 'Allowed ' + p.min + '\u2013' + p.max + ' ' + p.unit; return; }",
+    "          close(); send({type: 'setting', key: p.key, value: x, label: p.label}, 'Setting sent');",
+    "        });",
+    "      });",
+    "    });",
+    "  });",
+    "  $$('[data-cancel]').forEach(function (btn) { btn.addEventListener('click', function () { api('cancelCommand', {vehicle: v, id: btn.getAttribute('data-cancel')}).then(function (x) { done(x, 'Cancelled'); }, function (e) { toast(e.message); }); }); });",
+    "  $$('[data-pref]').forEach(function (btn) { btn.addEventListener('click', function () { send({type: 'refresh', target: btn.getAttribute('data-pref')}, 'The phone will send everything within a minute'); }); });",
+    "  $$('[data-plog]').forEach(function (btn) { btn.addEventListener('click', function () { send({type: 'log', target: btn.getAttribute('data-plog')}, 'The phone will send its log within a minute'); }); });",
+    "  $$('[data-pblock]').forEach(function (btn) {",
+    "    btn.addEventListener('click', function () {",
+    "      ask('Block this phone?\\n\\nIt can no longer send or read data until you allow it again.', 'Block', true).then(function (ok) {",
+    "        if (ok) api('block', {device: btn.getAttribute('data-pblock')}).then(function (x) { takeBook(x); toast('Phone blocked'); reloadCar(); }, function (e) { toast(e.message); });",
+    "      });",
+    "    });",
+    "  });",
+    "  $$('[data-pallow]').forEach(function (btn) { btn.addEventListener('click', function () { api('activate', {device: btn.getAttribute('data-pallow'), vehicle: v}).then(function (x) { takeBook(x); toast('Phone allowed again'); reloadCar(); }, function (e) { toast(e.message); }); }); });",
+    "  $$('[data-viewlog]').forEach(function (btn) {",
+    "    btn.addEventListener('click', function () {",
+    "      api('logs', {vehicle: v}).then(function (x) {",
+    "        var l = (x.logs || [])[+btn.getAttribute('data-viewlog')];",
+    "        if (l) modal('<h2>App log \u00b7 ' + esc(l.model || 'Phone') + '</h2><p class=\"muted\">' + dt(l.t) + '</p><pre class=\"log\">' + esc(l.text) + '</pre><div class=\"toolbar\" style=\"margin-top:12px\"><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn\" data-close>Close</button></div>');",
+    "      }, function (e) { toast(e.message); });",
+    "    });",
+    "  });",
+    "  var lvl = 'info';",
+    "  $$('#mlv button').forEach(function (bt) { bt.addEventListener('click', function () { lvl = bt.getAttribute('data-l'); $$('#mlv button').forEach(function (x) { x.classList.toggle('on', x === bt); }); }); });",
+    "  var ms = $('#msend');",
+    "  if (ms) ms.addEventListener('click', function () {",
+    "    var t = String($('#mtx').value || '').trim();",
+    "    if (!t) { toast('Write the message'); return; }",
+    "    ms.disabled = true;",
+    "    api('message', {vehicle: v, text: t, level: lvl}).then(function (x) { r.messages = x.messages || r.messages; toast('Message sent'); controls(r); }, function (e) { ms.disabled = false; toast(e.message); });",
+    "  });",
+    "}",
+    "function reloadCar() { var v = S.car; api('vehicle', {vehicle: v}).then(function (x) { if (S.view === 'car' && S.car === v) { S.veh = x; controls(x); } }, function () {}); }",
+    "function messageAll() {",
+    "  modal('<h2>Message to all customers</h2><p class=\"muted\">Shows in every customer\\'s EcoSafar Drive app.</p><label class=\"f\"><span>Message</span><textarea id=\"atx\" rows=\"4\" maxlength=\"400\" style=\"width:100%\"></textarea></label>' +",
+    "    '<div class=\"alarm\" id=\"ae\" style=\"min-height:20px\"></div><div class=\"toolbar\"><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn\" data-close>Cancel</button><button class=\"btn primary\" id=\"aok\">' + ic('send') + ' Send to all</button></div>',",
+    "  function (d, close) {",
+    "    $('#aok', d).addEventListener('click', function () {",
+    "      var t = String($('#atx', d).value || '').trim();",
+    "      if (!t) { $('#ae', d).textContent = 'Write the message'; return; }",
+    "      $('#aok', d).disabled = true;",
+    "      api('message', {all: true, text: t}).then(function () { close(); toast('Sent to all customers'); }, function (e) { $('#aok', d).disabled = false; $('#ae', d).textContent = e.message; });",
+    "    });",
+    "  });",
     "}",
     "",
     "// ------------------------------------------------------------------ events / alerts",
@@ -1783,7 +2208,10 @@ function dashboardHtml_() {
     "  trip_start: ['play', '#00b5e2', 'Trip started'], trip_end: ['stop', '#00b5e2', 'Trip ended'],",
     "  charge_start: ['bolt', '#2ccb9a', 'Charging started'], charge_end: ['bolt', '#2ccb9a', 'Charging finished'],",
     "  ignition_on: ['car', '#9d8cff', 'Car switched on'], ignition_off: ['car', '#5a6f79', 'Car switched off'],",
-    "  app_start: ['phone', '#5a6f79', 'App started'], capacity: ['info', '#6abf00', 'Capacity measured']",
+    "  app_start: ['phone', '#5a6f79', 'App started'], capacity: ['info', '#6abf00', 'Capacity measured'],",
+    "  app_stopped: ['warn', '#ffb020', 'App stopped by the phone'], phone_setup: ['phone', '#ffb020', 'Phone settings'],",
+    "  gps_problem: ['map', '#ffb020', 'Location problem'], remote_command: ['send', '#00b5e2', 'Remote command'],",
+    "  car_off: ['car', '#5a6f79', 'Car off']",
     "};",
     "function eventList(evs, withCar) {",
     "  if (!evs.length) return emptyBox('bell', withCar ? 'No alerts. All cars are fine.' : 'No events yet.');",
@@ -1819,7 +2247,7 @@ function dashboardHtml_() {
     "  title('Customers', S.customers.length + ' customers \u00b7 ' + S.phones.filter(function (x) { return x.status === 'active'; }).length + ' registered phones');",
     "  var pg = $('#pg');",
     "  pg.innerHTML =",
-    "    '<div class=\"toolbar\"><input id=\"cq\" placeholder=\"Search car, name or phone\" style=\"max-width:340px\"><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn primary\" id=\"add\">' + ic('plus') + ' Add customer</button></div>' +",
+    "    '<div class=\"toolbar\"><input id=\"cq\" placeholder=\"Search car, name or phone\" style=\"max-width:340px\"><span class=\"grow\" style=\"flex:1\"></span><button class=\"btn\" id=\"mall\">' + ic('send') + ' Message all</button><button class=\"btn primary\" id=\"add\">' + ic('plus') + ' Add customer</button></div>' +",
     "    (p.length ? '<div class=\"card\" style=\"margin-bottom:16px;border-color:rgba(255,176,32,.4)\"><h3 style=\"color:var(--warn)\">' + ic('phone') + ' Waiting for you to activate</h3>' +",
     "      p.map(function (x) {",
     "        return '<div class=\"pend\"><div class=\"code\">' + esc(x.code) + '</div><div class=\"who\"><b>' + esc(x.name || 'Unknown') + '</b> \u00b7 ' + esc(x.phone) +",
@@ -1875,6 +2303,7 @@ function dashboardHtml_() {
     "  draw();",
     "  $('#cq').addEventListener('input', draw);",
     "  $('#add').addEventListener('click', function () { custForm(null); });",
+    "  $('#mall').addEventListener('click', messageAll);",
     "  $$('[data-act]').forEach(function (b) { b.addEventListener('click', function () { activateDialog(S.phones.filter(function (x) { return x.id === b.getAttribute('data-act'); })[0]); }); });",
     "  $$('[data-rej]').forEach(function (b) {",
     "    b.addEventListener('click', function () { ask('Reject this phone?\\n\\nIt will be blocked.', 'Reject', true).then(function (ok) { if (ok) change('block', {device: b.getAttribute('data-rej')}, 'Phone blocked'); }); });",

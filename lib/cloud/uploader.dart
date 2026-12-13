@@ -7,14 +7,18 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../app_state.dart';
+import '../core/app_log.dart';
+import '../core/errors.dart';
 import '../data/config.dart';
 import '../data/db.dart';
 import '../bms/bms_service.dart';
 import '../logic/engine.dart';
+import '../platform/native.dart';
 import 'cloud_car.dart';
+import 'inbox.dart';
 import 'remote_commands.dart';
 
-const kAppVersion = '2.7.0';
+const kAppVersion = '2.8.0';
 
 class _Batch {
   final Map<String, Object?> payload;
@@ -34,12 +38,16 @@ class Uploader extends ChangeNotifier {
   final Engine engine;
   Uploader(this.db, this.cfg, this.engine);
 
-  /// Set by AppState: EcoSafar's remote commands, and this car as the cloud knows it.
+  /// Set by AppState: EcoSafar's remote commands, this car as the cloud knows it, EcoSafar's messages.
   RemoteCommands? remote;
   CloudCar? cloud;
+  Inbox? inbox;
 
   /// Server v5+: several phones per car, sync, remote commands.
   bool get v5 => cfg.serverVersion >= 5;
+
+  /// Server v6+: messages, live map, every BMS switch, car shutdown, phone commands.
+  bool get v6 => cfg.serverVersion >= 6;
 
   DateTime? lastOk, lastTry;
   String status = 'Not synced yet';
@@ -49,18 +57,139 @@ class Uploader extends ChangeNotifier {
   DateTime? _nextAllowed;
   Timer? _timer;
 
-  Timer? _pollTimer;
+  Timer? _pollTimer, _liveTimer;
+  DateTime? _lastPoll;
 
   void start() {
     _timer?.cancel();
     // driving or charging: every 90 s (the car's other phones see it nearly live); parked: see run()
     _timer = Timer.periodic(const Duration(seconds: 90), (_) => run());
     Future.delayed(const Duration(seconds: 25), run);
-    // the phone that is with the car asks every minute whether EcoSafar sent a command
+    // EcoSafar's commands and messages: the phone that is with the car asks every minute, the
+    // car's other phones every 5 minutes (small requests, no spreadsheet on the server)
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) => poll());
-    remote?.report = () => unawaited(reportCommands());
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pollTick());
+    Future.delayed(const Duration(seconds: 40), _pollTick);
+    remote
+      ?..report = () => unawaited(reportCommands())
+      ..refresh = _refreshAll
+      ..logText = _logText;
     _loadLast();
+  }
+
+  bool get _withCar => engine.bms.state == LinkState.connected;
+
+  void _pollTick() {
+    if (!_withCar) {
+      if (!v6) return; // older server: only the phone with the car asks (for commands)
+      if (_lastPoll != null && DateTime.now().difference(_lastPoll!).inSeconds < 290) return;
+    }
+    unawaited(poll());
+  }
+
+  /// EcoSafar's "Refresh data": everything recorded goes up now, and this phone gets the car's news.
+  Future<void> _refreshAll() async {
+    final err = await run(force: true);
+    if (err != null && err != 'Already syncing') throw Exception(err);
+    await syncCar(quiet: true);
+  }
+
+  /// EcoSafar's "Get log": what the app printed lately, the phone's background settings, errors.
+  Future<String> _logText() async {
+    final b = StringBuffer()
+      ..writeln('EcoSafar Drive $kAppVersion on ${AppState.I.phoneModel}, ${DateTime.now()}')
+      ..writeln('Car ${cfg.vehicleId} · BMS ${engine.bms.state.name}${engine.bms.streaming ? ' (data coming)' : ''}'
+          ' · ${engine.modeLabel} · trip ${engine.tripActive} · GPS fix ${engine.gps.hasFix}')
+      ..writeln('Upload: $summary · server v${cfg.serverVersion}');
+    try {
+      final h = await Native.health();
+      b.writeln('Phone: ${jsonEncode(h)}');
+    } catch (_) {}
+    if (AppErrors.recent.isNotEmpty) {
+      b
+        ..writeln('--- recent errors')
+        ..writeln(AppErrors.recent.take(8).join('\n'));
+    }
+    b
+      ..writeln('--- app log (newest last)')
+      ..write(AppLog.text(maxChars: 38000));
+    final s = b.toString();
+    return s.length > 44000 ? s.substring(s.length - 44000) : s;
+  }
+
+  /// Commands for this phone: all of them on the phone with the car; only the phone's own ones
+  /// (refresh, log) on a phone away from the car, so a phone never runs a stale battery command
+  /// later when it meets the car.
+  void _commands(Object? list) {
+    if (list is! List) return;
+    remote?.offer(_withCar
+        ? list
+        : [for (final c in list) if (c is Map && (c['type'] == 'refresh' || c['type'] == 'log')) c]);
+  }
+
+  /// What a reply from server v6 carries for every phone: messages and live mode.
+  void _news(Map<String, dynamic> j) {
+    final m = j['messages'];
+    if (m is List && m.isNotEmpty) unawaited(inbox?.offer(m));
+    final live = j['live'];
+    if (live is num) _live(live.toInt());
+  }
+
+  // ---------------------------------------------------------------- live map (server v6)
+
+  int _liveLeft = 0;
+  DateTime? _liveSetAt;
+  bool _posBusy = false;
+
+  /// EcoSafar is watching the live map: the phone with the car sends its position every 10 s.
+  void _live(int seconds) {
+    _liveLeft = seconds;
+    _liveSetAt = DateTime.now();
+    if (seconds > 0 && _liveTimer == null) {
+      debugPrint('CLOUD: live map on');
+      _liveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPos());
+      unawaited(_sendPos());
+    }
+  }
+
+  bool get _liveOn => _liveLeft > 0 && _liveSetAt != null && DateTime.now().difference(_liveSetAt!).inSeconds < _liveLeft;
+
+  Future<void> _sendPos() async {
+    if (!_liveOn || !v6 || !cfg.cloudReady) {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+      return;
+    }
+    // only the phone that is with the car (the others would show where the phone is, not the car)
+    if (!(_withCar || engine.tripActive) || _posBusy) return;
+    _posBusy = true;
+    try {
+      final f = engine.gps.last;
+      final x = engine.d;
+      final r = await _call({
+        'key': cfg.cloudKey,
+        'dev': cfg.deviceId,
+        'tok': cfg.regToken,
+        'pos': {
+          't': DateTime.now().millisecondsSinceEpoch,
+          if (f != null) 'lat': _n(f.lat, 6),
+          if (f != null) 'lon': _n(f.lon, 6),
+          'spd': _n(engine.gps.speedKmh, 1),
+          'soc': x?.soc,
+          'kw': _n(x?.powerKw, 2),
+          'v': _n(x?.voltage, 2),
+          'i': _n(x?.current, 1),
+          'mode': engine.modeLabel,
+        },
+      });
+      if (r.err == null && r.json['live'] is num) {
+        _liveLeft = (r.json['live'] as num).toInt();
+        _liveSetAt = DateTime.now();
+      }
+    } catch (_) {
+    } finally {
+      _posBusy = false;
+    }
   }
 
   Future<void> _loadLast() async {
@@ -286,7 +415,8 @@ class Uploader extends ChangeNotifier {
     if (r.err == null) {
       await _settings(r.json['settings']);
       await _server(r.json);
-      if (v5) remote?.offer(r.json['commands'] ?? const []);
+      if (v5) _commands(r.json['commands'] ?? const []);
+      if (v6) _news(r.json);
     }
     if (r.json['reg'] == true) return 'This phone is not registered with EcoSafar. Please call EcoSafar.';
     return r.err;
@@ -310,18 +440,32 @@ class Uploader extends ChangeNotifier {
 
   bool _polling = false;
 
-  /// The phone that is connected to the car asks whether EcoSafar sent a command (cheap request).
+  /// Asks whether EcoSafar sent a command or a message (cheap request), and tells which messages
+  /// the customer has read.
   Future<void> poll() async {
     if (_polling || !v5 || !cfg.cloudReady) return;
-    if (engine.bms.state != LinkState.connected) return;
+    if (!_withCar && !v6) return;
     _polling = true;
+    _lastPoll = DateTime.now();
     try {
-      final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'poll': 1});
+      final read = inbox?.toReport ?? const <String>[];
+      final r = await _call({
+        'key': cfg.cloudKey,
+        'dev': cfg.deviceId,
+        'tok': cfg.regToken,
+        'poll': 1,
+        if (v6 && read.isNotEmpty) 'read': read,
+      });
       if (r.err == null) {
-        remote?.offer(r.json['commands'] ?? const []);
+        _commands(r.json['commands'] ?? const []);
+        if (v6) {
+          if (read.isNotEmpty) await inbox?.reported(read);
+          _news(r.json);
+        }
       } else if (r.json['resync'] == true) {
         await syncCar(quiet: true);
       }
+    } catch (_) {
     } finally {
       _polling = false;
     }
@@ -335,7 +479,8 @@ class Uploader extends ChangeNotifier {
     final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'cmdres': sent});
     if (r.err == null) {
       remote?.confirmed([for (final x in sent) '${x['id']}']);
-      remote?.offer(r.json['commands'] ?? const []);
+      _commands(r.json['commands'] ?? const []);
+      if (v6) _news(r.json);
     }
   }
 
@@ -362,7 +507,12 @@ class Uploader extends ChangeNotifier {
       // a second phone learns the car's BMS, so it connects by itself when it is next to the car
       final dv = r.json['vehicle'] is Map ? (r.json['vehicle'] as Map)['device'] : null;
       if (dv is Map && cfg.bmsId.isEmpty) await engine.bms.adopt('${dv['bms_id'] ?? ''}', '${dv['bms'] ?? ''}');
-      if (engine.bms.state == LinkState.connected) remote?.offer(r.json['commands'] ?? const []);
+      if (v6) {
+        _commands(r.json['commands'] ?? const []);
+        _news(r.json);
+      } else if (_withCar) {
+        remote?.offer(r.json['commands'] ?? const []);
+      }
       return null;
     } finally {
       c.busy = false;

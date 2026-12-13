@@ -145,7 +145,13 @@ class Engine extends ChangeNotifier {
     return VehicleMode.parked;
   }
 
-  String get modeLabel => const ['Parked', 'Car on', 'Driving', 'Charging'][mode.index];
+  /// The car's BMS is switched on and off with the car, so no data from the BMS = the car is off.
+  /// (While driving, a short Bluetooth gap keeps the trip going: see the car-off rule in _tick.)
+  bool get carOff =>
+      bms.state != LinkState.demo && !bms.streaming && !tripActive && !charging && !ignition;
+
+  /// "Car off", "Car on" (BMS on, standing), "Driving" or "Charging".
+  String get modeLabel => carOff ? 'Car off' : const ['Car on', 'Car on', 'Driving', 'Charging'][mode.index];
 
   // ======================= load =======================
 
@@ -416,6 +422,8 @@ class Engine extends ChangeNotifier {
       return;
     }
     if (!persist) return;
+    // the BMS goes off with the car: not a problem (the car-off rule records it after 2 minutes)
+    if (e == 'bms_disconnected') return;
     if (e.startsWith('setting:') || e.startsWith('switch:')) {
       event('bms_setting', e);
     } else {
@@ -487,9 +495,11 @@ class Engine extends ChangeNotifier {
     }
     final dt = now.difference(_tickLast).inMilliseconds / 1000.0;
     _tickLast = now;
-    if (!bms.streaming && dt > 0 && dt < 30) {
-      // GPS-only operation when the BMS is not available.
-      _stateStep(dt, null, now);
+    if (!bms.streaming && dt > 0 && dt < 30 && bms.state != LinkState.demo) {
+      _carOffRule(now);
+      // GPS only (no BMS data): a running trip may go on through a short Bluetooth gap,
+      // but GPS never starts one (the car is off without its BMS)
+      if (tripActive || ignition) _stateStep(dt, null, now);
       if (_lastFlush == null || now.difference(_lastFlush!).inSeconds >= 60) {
         _lastFlush = now;
         unawaited(_flush(now));
@@ -507,6 +517,25 @@ class Engine extends ChangeNotifier {
     if (_lastPhoneCheck == null || now.difference(_lastPhoneCheck!).inMinutes >= 5) {
       _lastPhoneCheck = now;
       unawaited(_checkPhone());
+    }
+  }
+
+  /// No data from the BMS for 2 minutes = the car was switched off: the trip ends where the data
+  /// stopped and the car is off. (Charging: after 10 minutes, a charge runs for hours.)
+  void _carOffRule(DateTime now) {
+    final last = bms.lastFrameAt;
+    final goneS = last == null ? 1 << 30 : now.difference(last).inSeconds;
+    final hadTrip = tripActive;
+    if (goneS >= 120 && (tripActive || ignition)) {
+      if (tripActive) unawaited(endTrip(at: last));
+      if (ignition) _setIgnition(false, last ?? now);
+      drive.reset();
+      event('car_off', hadTrip ? 'BMS off, trip ended' : 'BMS off');
+      debugPrint('ENGINE: car off (no BMS data for ${goneS ~/ 60} min)');
+    }
+    if (goneS >= 600 && charging && d != null) {
+      unawaited(_endCharge(d!));
+      debugPrint('ENGINE: charging ended (no BMS data for 10 min)');
     }
   }
 
@@ -1344,7 +1373,7 @@ class Engine extends ChangeNotifier {
         break;
       default:
         text = x == null
-            ? (bms.state == LinkState.connected ? 'Connected to BMS' : 'Waiting for BMS · ${gps.status}')
+            ? (bms.state == LinkState.connected ? 'Connected to the car' : 'Car off · connects when the car is switched on')
             : '${x.soc}% · about ${f0(rangeKm)} km range · $modeLabel';
     }
     if (text == _lastNotifText) return;

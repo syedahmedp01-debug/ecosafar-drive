@@ -120,6 +120,8 @@ class Pack:
         o, ro = self.o, self.ro
         t = time.time() - self.t0
         current = -45.0 - 35.0 * math.sin(t / 6.0)  # A, discharging 10..80 A
+        if os.path.exists('/tmp/fake_jk_idle'):  # the test has parked the car
+            current = -1.5
         self.soc = max(5.0, self.soc - 0.002)
         cells = []
         for i in range(self.ncell):

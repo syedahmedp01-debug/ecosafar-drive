@@ -1,7 +1,7 @@
 name: ecosafar_admin
 description: EcoSafar Admin - the owner's view of every EcoSafar car.
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.3.0+4
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

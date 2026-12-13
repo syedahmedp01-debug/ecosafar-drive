@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../fleet.dart';
 import '../ui/widgets/kit.dart';
 import '../widgets/car_bits.dart';
+import 'control_panel.dart';
 import 'vehicle.dart';
 
 class FleetScreen extends StatelessWidget {
@@ -34,6 +35,11 @@ class FleetScreen extends StatelessWidget {
                 Text('Admin · ${cars.length} car${cars.length == 1 ? '' : 's'}', style: tSmall),
               ]),
               const Spacer(),
+              IconButton(
+                onPressed: () => messageAll(context),
+                icon: const Icon(Icons.campaign_outlined, color: C.muted),
+                tooltip: 'Message all customers',
+              ),
               if (f.loading)
                 const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               else

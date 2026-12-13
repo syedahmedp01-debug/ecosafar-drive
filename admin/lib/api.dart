@@ -17,6 +17,36 @@ class ApiError implements Exception {
 
 double? n(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
 
+/// Car numbers as the server compares them: "ES-01" and "es 01" are the same car.
+String normVid(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+/// A live position from the phone that is with a car (server v6, sent only while the owner watches).
+class LivePos {
+  final String vehicle, mode;
+  final double? lat, lon, spd, soc, kw, v, i;
+  final double ageS; // seconds old when it was fetched (by the server's clock)
+  final DateTime fetched;
+  LivePos(this.vehicle, this.mode, this.lat, this.lon, this.spd, this.soc, this.kw, this.v, this.i, this.ageS, this.fetched);
+
+  factory LivePos.from(Map<String, dynamic> m, double serverNow) => LivePos(
+        '${m['vehicle'] ?? ''}',
+        '${m['mode'] ?? ''}',
+        n(m['lat']),
+        n(m['lon']),
+        n(m['spd']),
+        n(m['soc']),
+        n(m['kw']),
+        n(m['v']),
+        n(m['i']),
+        ((serverNow - (n(m['at']) ?? serverNow)) / 1000).clamp(0, 1e9).toDouble(),
+        DateTime.now(),
+      );
+
+  double get age => ageS + DateTime.now().difference(fetched).inMilliseconds / 1000;
+  bool get fresh => age < 120;
+  bool get hasLocation => lat != null && lon != null && lat != 0;
+}
+
 /// One car as last reported by its EcoSafar Drive app.
 class Car {
   final String id;
@@ -38,6 +68,9 @@ class Car {
   String get app => '${device['app'] ?? ''}';
   String get phoneModel => '${device['phone_model'] ?? ''}';
   String get mode => '${status['mode'] ?? ''}';
+
+  /// EcoSafar Drive 2.8+: the car's BMS is off = the car is switched off.
+  bool get carOff => mode == 'Car off';
   String get bms => '${status['bms'] ?? ''}';
   double? get soc => n(status['soc']);
   double? get rangeKm => n(status['range_km']);
@@ -162,17 +195,40 @@ class Api {
 
   Future<Map<String, dynamic>> vehicle(String id) => call('vehicle', {'vehicle': id});
 
-  /// Remote command for the car's BMS (server v5): charge / discharge / balancer on-off, or a
-  /// protection setting. Returns the car's command list.
-  Future<List<Map<String, dynamic>>> command(String vehicle, String type, {required Object value, String? key, String? label}) async {
+  /// Remote command (server v5+): charge / discharge / balancer on-off, a protection setting;
+  /// server v6+: any BMS switch, car shutdown, and refresh / log for one phone ([target]).
+  /// Returns the car's command list.
+  Future<List<Map<String, dynamic>>> command(String vehicle, String type,
+      {required Object value, String? key, String? label, String? target}) async {
     final m = await call('command', {
       'vehicle': vehicle,
       'type': type,
       'value': value,
       if (key != null) 'key': key,
       if (label != null) 'label': label,
+      if (target != null) 'target': target,
     });
     return _cmds(m);
+  }
+
+  /// Live positions (server v6). Asking keeps live mode on for 2 minutes: the phones that are with
+  /// the cars send their position every 10 seconds. [vehicle] = one car, else all.
+  Future<List<LivePos>> live({String? vehicle}) async {
+    final m = await call('live', {if (vehicle != null) 'vehicle': vehicle});
+    final now = n(m['now']) ?? DateTime.now().millisecondsSinceEpoch.toDouble();
+    return [for (final p in (m['live'] as List? ?? [])) LivePos.from((p as Map).cast<String, dynamic>(), now)];
+  }
+
+  /// A message to one customer's app, or to every customer ([all]). level: info, warn or alarm.
+  Future<List<Map<String, dynamic>>> message(String text, {String? vehicle, bool all = false, String level = 'info'}) async {
+    final m = await call('message', {'text': text, 'level': level, if (all) 'all': true, if (vehicle != null) 'vehicle': vehicle});
+    return [for (final x in (m['messages'] as List? ?? [])) (x as Map).cast<String, dynamic>()];
+  }
+
+  /// The app logs this car's phones sent (newest first, with the full text).
+  Future<List<Map<String, dynamic>>> logs(String vehicle) async {
+    final m = await call('logs', {'vehicle': vehicle});
+    return [for (final x in (m['logs'] as List? ?? [])) (x as Map).cast<String, dynamic>()];
   }
 
   Future<List<Map<String, dynamic>>> cancelCommand(String vehicle, String id) async =>

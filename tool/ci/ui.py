@@ -388,6 +388,12 @@ def admin_app():
     adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.9)), '300')
     time.sleep(1)
     before = len(log_lines(r'ADMIN: route'))
+    # the button sits under the live box and car control: scroll until it is on screen
+    for _ in range(5):
+        n = find("Today's route", timeout=4)
+        if n is not None and center(n)[1] < H * 0.85:
+            break
+        swipe_up()
     if tap("Today's route", timeout=10, required=False):
         if not wait_log(r'ADMIN: route [1-9]', 40, after=before, what='admin route with GPS points'):
             fail('admin: today\'s route has no GPS points')
@@ -445,6 +451,76 @@ def admin_app():
         fail('admin: "Optional" (EcoSafar box) not found: ' + screen_text()[:400])
     if adb('shell', 'pidof', ADMIN).strip() == '':
         fail('admin: app crashed')
+
+
+def remote_v6_test(drive):
+    """EcoSafar's remote help (server v6) on the phone that is with the car: a message, the live
+    position, the app log, "refresh data", and "shut down car" / "allow driving" written to the BMS."""
+    print('== remote help (server v6) ==')
+    v = owner('vehicle', vehicle='ES-01')
+    if (v.get('version') or 0) < 6:
+        fail(f'v6: the test server is version {v.get("version")}')
+        return
+    phones = [p for p in v.get('phones', []) if p.get('status') == 'active']
+    if not phones:
+        fail('v6: no active phone on ES-01')
+        return
+    dev = phones[0]['id']
+    # park the car: no more GPS movement, (almost) no current
+    drive.stop.set()
+    time.sleep(2.5)
+    for _ in range(3):
+        adb('emu', 'geo', 'fix', f'{drive.lon:.6f}', f'{drive.lat:.6f}', '540', '8', '0', timeout=10)
+        time.sleep(1)
+    open('/tmp/fake_jk_idle', 'w').close()
+    print('  car parked (GPS still, idle current)')
+    print('  message:', owner('message', vehicle='ES-01', text='Test message from EcoSafar', level='warn').get('ok'))
+    print('  get log:', owner('command', vehicle='ES-01', type='log', value=True, target=dev).get('ok'))
+    print('  refresh:', owner('command', vehicle='ES-01', type='refresh', value=True, target=dev).get('ok'))
+    print('  shut down car:', owner('command', vehicle='ES-01', type='shutdown', value=True).get('ok'))
+    got = {}
+    end = time.time() + 260
+    while time.time() < end and len(got) < 5:
+        live = owner('live', vehicle='ES-01').get('live', [])
+        if live and 'live' not in got:
+            got['live'] = {k: live[0].get(k) for k in ('mode', 'spd', 'soc', 'lat')}
+        v = owner('vehicle', vehicle='ES-01')
+        if v.get('logs') and 'log' not in got:
+            got['log'] = v['logs'][0].get('size')
+        for c in v.get('commands', []):
+            if c.get('type') in ('refresh', 'shutdown') and c.get('status') in ('done', 'failed'):
+                got.setdefault(c['type'], f"{c['status']}: {c.get('result')}")
+        if 'msg' not in got and log_lines(r'INBOX: \d+ new message'):
+            got['msg'] = True
+        time.sleep(8)
+    print('  results:', got)
+    for k, what in [('msg', 'the message did not reach the app'), ('live', 'no live position while watching'),
+                    ('log', 'the app log did not arrive'), ('refresh', '"refresh data" was not done'),
+                    ('shutdown', '"shut down car" was not done')]:
+        if k not in got:
+            fail(f'v6: {what}')
+    if 'shutdown' in got and not str(got['shutdown']).startswith('done'):
+        fail(f"v6: shut down car: {got['shutdown']}")
+    if 'setting discharge (register 0x1E) stored: 0' not in fake_jk_log():
+        fail('v6: the BMS never got "driving power OFF"')
+    # allow driving again
+    print('  allow driving:', owner('command', vehicle='ES-01', type='shutdown', value=False).get('ok'))
+    done = None
+    end = time.time() + 150
+    while time.time() < end and done is None:
+        time.sleep(8)
+        for c in owner('commands', vehicle='ES-01').get('commands', []):
+            if c.get('type') == 'shutdown' and c.get('value') is False and c.get('status') in ('done', 'failed'):
+                done = f"{c['status']}: {c.get('result')}"
+    print('  allow driving:', done)
+    if not (done or '').startswith('done') or 'setting discharge (register 0x1E) stored: 1' not in fake_jk_log():
+        fail(f'v6: "allow driving" did not switch driving power back on ({done})')
+    try:
+        os.remove('/tmp/fake_jk_idle')
+    except OSError:
+        pass
+    shot('37_after_remote_help')
+    check('remote help v6')
 
 
 def reboot_test():
@@ -720,13 +796,16 @@ class Drive:
         self.stop = threading.Event()
         self.t = threading.Thread(target=self.run, daemon=True)
 
+    lat, lon = 33.6844, 73.0479
+
     def run(self):
         import math
-        lat, lon, k = 33.6844, 73.0479, 0
+        lat, lon, k = self.lat, self.lon, 0
         while not self.stop.is_set():
             heading = math.radians(40 + 35 * math.sin(k / 40))
             lat += 0.00020 * math.cos(heading)  # about 22 m per 2 s
             lon += 0.00024 * math.sin(heading)
+            self.lat, self.lon = lat, lon
             k += 1
             adb('emu', 'geo', 'fix', f'{lon:.6f}', f'{lat:.6f}', '540', '8', '22', timeout=10)  # 22 knots = 40 km/h
             self.stop.wait(2)
@@ -897,6 +976,7 @@ def main():
         time.sleep(2)
         shot('34_reconnected')
         check('reconnect')
+        remote_v6_test(drive)
         # The older JK Bluetooth module: one FFE1 channel and the 24-cell frame layout.
         subprocess.run(['bash', '-c', 'pkill -f fake_jk.py; sleep 1'])
         subprocess.Popen(['bash', '-c', 'exec python3 tool/ci/fake_jk.py --transport android-netsim --profile old '

@@ -9,7 +9,9 @@ import '../../cloud/cloud_car.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../logic/engine.dart';
+import '../widgets/car_dash.dart';
 import '../widgets/common.dart';
+import '../widgets/inbox_card.dart';
 import 'trips_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -19,14 +21,17 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: Listenable.merge([a.engine, a.bms, a.gps, a.uploader, a.cloud, a.remote]),
+      listenable: Listenable.merge([a.engine, a.bms, a.gps, a.uploader, a.cloud, a.remote, a.inbox]),
       builder: (context, _) {
         final e = a.engine;
-        // this phone has no data from the car: show the car as its other phone reported it
-        final fromCloud = e.d == null && a.cloud.hasCar;
+        // this phone is not with the car: show the car as the phone that is with it reports it
+        // (or, if this phone never saw the car, as the cloud last knew it)
+        final fromCloud = a.cloud.hasCar && ((e.carOff && a.cloud.liveElsewhere) || e.d == null);
+        final unread = a.inbox.unread.reversed.take(3);
         return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), children: [
           const _TopBar(),
           const SizedBox(height: 14),
+          for (final m in unread) MessageCard(m),
           if (a.remote.note != null) AlertBanner('EcoSafar', a.remote.note!, 1),
           fromCloud ? _CloudHero(a.cloud) : _Hero(e),
           for (final al in e.active) AlertBanner(al.title, al.body, al.level),
@@ -46,17 +51,20 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = AppState.I;
-    return ListenableBuilder(listenable: a.bms, builder: (context, _) => _bar(a));
+    return ListenableBuilder(listenable: Listenable.merge([a.bms, a.engine]), builder: (context, _) => _bar(a));
   }
 
   Widget _bar(AppState a) {
     final b = a.bms;
-    final (txt, col, ic) = switch (b.state) {
-      LinkState.connected => (b.streaming ? 'BMS live' : 'BMS connected', C.green, Icons.bluetooth_connected),
+    final e = a.engine;
+    // the BMS is switched on and off with the car: BMS data = car on, no BMS = car off
+    final (String txt, Color col, IconData ic) = switch (b.state) {
       LinkState.demo => ('Demo', C.blue, Icons.play_circle_outline),
-      LinkState.connecting => ('Connecting', C.warn, Icons.bluetooth_searching),
-      LinkState.scanning => ('Searching', C.warn, Icons.bluetooth_searching),
-      LinkState.idle => ('BMS offline', C.muted, Icons.bluetooth_disabled),
+      _ when b.streaming => ('Car on', C.green, Icons.power_settings_new),
+      _ when e.tripActive || e.ignition || e.charging => ('Reconnecting', C.warn, Icons.bluetooth_searching),
+      LinkState.connected || LinkState.connecting => ('Connecting', C.warn, Icons.bluetooth_searching),
+      _ when a.cfg.bmsId.isEmpty => ('No BMS paired', C.muted, Icons.bluetooth_disabled),
+      _ => ('Car off', C.muted, Icons.power_settings_new),
     };
     return Row(children: [
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -69,89 +77,69 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+String _carTitle() {
+  final c = AppState.I.cfg;
+  return [c.vehicleModel, c.displayName].where((x) => x.trim().isNotEmpty).join(' · ');
+}
+
+/// This phone's car, live: the animated car with speedometer and power meter.
 class _Hero extends StatelessWidget {
   final Engine e;
   const _Hero(this.e);
 
   @override
   Widget build(BuildContext context) {
+    final a = AppState.I;
     final d = e.d;
-    final b = AppState.I.bms;
-    if (d == null) {
-      return Box(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
-        child: Row(children: [
-          GaugeRing(value: 0, size: 120, child: Icon(Icons.bluetooth_searching, color: C.muted.withValues(alpha: 0.7), size: 34)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Waiting for the battery', style: tTitle),
-              const SizedBox(height: 6),
-              Text(b.status, style: tSmall),
-              const SizedBox(height: 6),
-              Text(AppState.I.cfg.bmsId.isEmpty
-                  ? 'No BMS paired yet. Ask EcoSafar to pair it (More › Admin).'
-                  : 'The app connects by itself when the BMS is on and nearby.',
-                  style: tSmall),
-            ]),
-          ),
-        ]),
-      );
+    final off = e.carOff;
+    final demo = a.bms.state == LinkState.demo;
+    final live = a.bms.streaming || demo;
+    final mode = off
+        ? CarDashMode.off
+        : switch (e.mode) {
+            VehicleMode.charging => CarDashMode.charging,
+            VehicleMode.driving => CarDashMode.driving,
+            _ => CarDashMode.on,
+          };
+    final last = a.bms.lastFrameAt;
+    final String caption;
+    if (a.cfg.bmsId.isEmpty && !demo) {
+      caption = 'No BMS paired yet. Ask EcoSafar to pair it (More › EcoSafar admin).';
+    } else if (off) {
+      caption = last == null
+          ? 'Car off. The app connects by itself when you switch the car on.'
+          : 'Car switched off ${ago(last)}. The app connects by itself when you switch it on.';
+    } else if (!live) {
+      caption = 'Reconnecting to the car…';
+    } else {
+      caption = e.rangeBasis;
     }
-    final modeColor = switch (e.mode) {
-      VehicleMode.charging => C.green,
-      VehicleMode.driving => C.blue,
-      VehicleMode.on => C.teal,
-      VehicleMode.parked => C.muted,
-    };
-    return Box(
-      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
-      child: Column(children: [
-        Row(children: [
-          GaugeRing(
-            value: d.soc / 100,
-            size: 150,
-            color: d.soc <= 15 ? C.danger : null,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${d.soc}', style: numStyle(44, weight: FontWeight.w700)),
-              Text('% battery', style: tSmall),
-            ]),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Range', style: tLabel),
-              Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Text(f0(e.rangeKm), style: numStyle(46, color: C.green, weight: FontWeight.w700)),
-                const SizedBox(width: 4),
-                const Text('km', style: tLabel),
-              ]),
-              Text(e.rangeBasis, style: tSmall),
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                Pill(e.modeLabel, color: modeColor),
-                Pill('Full ≈ ${f0(e.fullRangeKm)} km', color: C.blue),
-              ]),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 14),
-        const Divider(height: 1, color: C.line),
-        const SizedBox(height: 14),
-        StatGrid([
-          Stat('Voltage', f1(d.voltage), 'V', size: 20),
-          Stat('Current', f1(d.current), 'A', size: 20, color: d.current >= 0 ? C.green : C.blue),
-          Stat('Power', f1(d.powerKw.abs()), 'kW', size: 20),
-        ]),
-      ]),
+    return CarDash(
+      mode: mode,
+      soc: d?.soc,
+      speedKmh: off || !a.gps.hasFix ? 0 : a.gps.speedKmh,
+      powerKw: !live || d == null ? 0 : d.powerKw,
+      rangeKm: d == null ? null : e.rangeKm,
+      fullRangeKm: d == null ? null : e.fullRangeKm,
+      title: _carTitle(),
+      caption: caption,
     );
   }
 }
 
-/// The car as the phone that is with it reported it (this phone is not connected to the car).
+/// The car as the phone that is with it reports it (this phone is not connected to the car).
 class _CloudHero extends StatelessWidget {
   final CloudCar c;
   const _CloudHero(this.c);
+
+  static CarDashMode modeOf(CloudCar c) {
+    if (!c.liveElsewhere) return CarDashMode.off;
+    return switch ('${c.status?['mode'] ?? ''}') {
+      'Driving' => CarDashMode.driving,
+      'Charging' => CarDashMode.charging,
+      _ => CarDashMode.on,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,51 +147,33 @@ class _CloudHero extends StatelessWidget {
     num? n(String k) => s[k] is num ? s[k] as num : null;
     String v(String k, String Function(num) f) => n(k) == null ? '—' : f(n(k)!);
     final soc = n('soc');
-    final mode = '${s['mode'] ?? ''}';
+    final mode = modeOf(c);
     final lat = n('lat'), lon = n('lon');
     final gpsT = n('gps_t');
-    final modeColor = switch (mode) {
-      'Charging' => C.green,
-      'Driving' => C.blue,
-      'Car on' => C.teal,
-      _ => C.muted,
-    };
+    final volt = n('voltage'), amp = n('current');
+    final markColor = mode == CarDashMode.off ? C.blue : CarDash.colorOf(mode);
+    final live = mode != CarDashMode.off;
     return Column(children: [
+      CarDash(
+        mode: mode,
+        soc: soc?.round(),
+        speedKmh: live ? (n('spd') ?? 0).toDouble() : 0,
+        powerKw: live && volt != null && amp != null ? volt * amp / 1000 : 0,
+        rangeKm: n('range_km')?.toDouble(),
+        title: _carTitle(),
+        caption: live
+            ? 'Live from ${c.via}, which is with the car · ${ago(c.seen)}'
+            : 'Car off. Last report ${ago(c.seen)}${c.fromOtherPhone ? ' from ${c.via}' : ''}.',
+      ),
       Box(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            GaugeRing(
-              value: ((soc ?? 0) / 100).clamp(0.0, 1.0).toDouble(),
-              size: 120,
-              color: soc != null && soc <= 15 ? C.danger : null,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(soc == null ? '—' : '${soc.round()}', style: numStyle(36, weight: FontWeight.w700)),
-                const Text('% battery', style: tSmall),
-              ]),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Your car', style: tTitle),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (mode.isNotEmpty) Pill(mode, color: modeColor),
-                  Pill(ago(c.seen), color: C.muted, icon: Icons.cloud_outlined),
-                ]),
-                const SizedBox(height: 8),
-                Text(c.fromOtherPhone ? 'Reported by ${c.via}' : 'Last reported by this phone', style: tSmall),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 14),
           StatGrid([
-            Stat('Range', v('range_km', f0), 'km', color: C.green),
             Stat('Today', v('today_km', f1), 'km', color: C.blue),
             Stat('Odometer', v('odo_km', thousands), 'km'),
+            Stat('Battery', v('batt_temp', f0), '°C'),
             Stat('Voltage', v('voltage', f1), 'V'),
             Stat('Current', v('current', f1), 'A'),
-            Stat('Battery', v('batt_temp', f0), '°C'),
+            Stat('Cell spread', v('delta_mv', f0), 'mV'),
           ]),
           const Hint('This phone is not connected to the car. These are the car\'s latest figures from EcoSafar.'),
         ]),
@@ -238,9 +208,7 @@ class _CloudHero extends StatelessWidget {
                         height: 22,
                         child: Container(
                           decoration: BoxDecoration(
-                              color: modeColor == C.muted ? C.blue : modeColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 3)),
+                              color: markColor, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
                         ),
                       ),
                     ]),
@@ -277,16 +245,20 @@ class _Now extends StatelessWidget {
     return Box(
       title: 'Now',
       child: StatGrid([
-        Stat('Speed', f0(gps.speedKmh), 'km/h', icon: Icons.speed),
+        Stat('Voltage', d == null ? '—' : f1(d.voltage), 'V', icon: Icons.electric_bolt),
+        Stat('Current', d == null ? '—' : f1(d.current), 'A',
+            icon: Icons.swap_vert, color: d == null ? null : (d.current >= 0 ? C.green : C.blue)),
         Stat('Energy left', f1(e.usableWh / 1000), 'kWh', icon: Icons.bolt),
         Stat('Battery', bt == null ? 'N/A' : f0(bt), bt == null ? '' : '°C',
             icon: Icons.thermostat, color: bt == null ? C.warn : (bt >= 45 ? C.danger : null)),
         Stat('Cell spread', d == null ? '—' : f0(d.deltaMv), 'mV',
             icon: Icons.align_vertical_center, color: d != null && d.deltaMv > 50 ? C.warn : null),
         Stat('Odometer', thousands(e.odoNowKm), 'km', icon: Icons.add_road),
+        Stat('Speed', f0(gps.hasFix ? gps.speedKmh : 0), 'km/h', icon: Icons.speed),
         left != null
             ? Stat('At this power', left >= 90 ? f1(left / 60) : f0(left), left >= 90 ? 'h' : 'min', icon: Icons.timer_outlined)
-            : Stat('Cycles', d == null ? '—' : '${d.cycles}', '', icon: Icons.loop),
+            : const Stat('At this power', '—', '', icon: Icons.timer_outlined),
+        Stat('Cycles', d == null ? '—' : '${d.cycles}', '', icon: Icons.loop),
       ]),
     );
   }

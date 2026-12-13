@@ -12,6 +12,7 @@ Color carColor(Car c) {
   if (c.charging) return C.green;
   if (c.driving) return C.blue;
   if (c.lowBattery) return C.warn;
+  if (c.carOff) return C.muted;
   return C.teal;
 }
 
@@ -20,6 +21,7 @@ String carState(Car c) {
   if (c.charging) return 'Charging';
   if (c.driving) return 'Driving';
   if (c.mode == 'Car on') return 'Car on';
+  if (c.carOff) return 'Car off';
   return 'Parked';
 }
 
@@ -27,6 +29,7 @@ IconData carIcon(Car c) {
   if (c.charging) return Icons.ev_station;
   if (c.driving) return Icons.directions_car;
   if (!c.online) return Icons.cloud_off_outlined;
+  if (c.carOff) return Icons.power_settings_new;
   return Icons.local_parking;
 }
 
@@ -138,6 +141,7 @@ String eventTitle(String type) => switch (type) {
       'phone_setup' => 'Phone settings',
       'gps_problem' => 'Location problem',
       'remote_command' => 'Remote command',
+      'car_off' => 'Car off (BMS off)',
       _ => type.replaceAll('_', ' '),
     };
 
@@ -145,7 +149,7 @@ IconData eventIcon(String type) => switch (type) {
       'alert' => Icons.warning_amber_rounded,
       'trip_start' || 'trip_end' => Icons.route,
       'charge_start' || 'charge_end' => Icons.ev_station,
-      'ignition_on' || 'ignition_off' => Icons.power_settings_new,
+      'ignition_on' || 'ignition_off' || 'car_off' => Icons.power_settings_new,
       'bms_connected' || 'bms_disconnected' => Icons.bluetooth,
       'bms_setting' => Icons.tune,
       'app_crash' || 'app_error' => Icons.bug_report_outlined,

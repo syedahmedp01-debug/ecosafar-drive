@@ -11,6 +11,7 @@ import '../ui/widgets/kit.dart';
 import '../widgets/car_bits.dart';
 import '../widgets/maps.dart';
 import 'battery_panel.dart';
+import 'control_panel.dart';
 
 /// Everything about one car: live status, location, daily use, trips, charging, history.
 class VehiclePage extends StatefulWidget {
@@ -49,6 +50,8 @@ class _VehiclePageState extends State<VehiclePage> {
     }
   }
 
+  int get _version => n(data?['version'])?.toInt() ?? 4;
+
   List<Map<String, dynamic>> _list(String k) =>
       [for (final x in (data?[k] as List? ?? [])) (x as Map).cast<String, dynamic>()];
 
@@ -68,17 +71,34 @@ class _VehiclePageState extends State<VehiclePage> {
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
           if (car != null) ...[
             _customer(car),
+            LiveCarBox(vehicle: widget.id, version: _version),
+            CarControlBox(
+              vehicle: widget.id,
+              version: _version,
+              battery: car.pack,
+              commands: cmds ?? _list('commands'),
+              onChanged: (l) => setState(() => cmds = l),
+            ),
             _status(car),
             _location(car),
+            MessagesBox(vehicle: widget.id, version: _version, messages: _list('messages')),
             BatteryPanel(car.pack),
             RemotePanel(
               vehicle: widget.id,
               battery: car.pack,
               commands: cmds ?? _list('commands'),
-              version: n(data?['version'])?.toInt() ?? 4,
+              version: _version,
               onChanged: (l) => setState(() => cmds = l),
             ),
-            if (data?['phones'] is List) PhonesPanel(_list('phones')),
+            if (data?['phones'] is List)
+              PhonesControl(
+                vehicle: widget.id,
+                version: _version,
+                phones: _list('phones'),
+                logs: _list('logs'),
+                onCommands: (l) => setState(() => cmds = l),
+                onReload: _load,
+              ),
           ],
           if (data != null) ...[
             _daily(),

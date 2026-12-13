@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_state.dart';
+import 'core/app_log.dart';
 import 'core/errors.dart';
 import 'core/theme.dart';
 import 'ui/screens/battery_screen.dart';
@@ -18,6 +19,7 @@ import 'ui/splash.dart';
 void main() {
   runZonedGuarded(() {
     WidgetsFlutterBinding.ensureInitialized();
+    AppLog.install();
     FlutterError.onError = (d) {
       FlutterError.presentError(d);
       AppErrors.record(d.exception, d.stack);
@@ -167,7 +169,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     const pages = [HomeScreen(), BatteryScreen(), TripsScreen(), ChargingScreen(), MoreScreen()];
     return Scaffold(
-      body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
+      // only the visible tab animates (the car on Home stops while another tab is open)
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(index: tab, children: [
+          for (var i = 0; i < pages.length; i++) TickerMode(enabled: i == tab, child: pages[i]),
+        ]),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),

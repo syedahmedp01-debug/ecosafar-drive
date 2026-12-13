@@ -29,6 +29,15 @@ class CloudCar extends ChangeNotifier {
   void changed() => notifyListeners();
   bool get fromOtherPhone => hasCar && via.isNotEmpty && via != 'this phone';
 
+  /// Another phone of this car is with it right now (it reported the car on, driving or charging
+  /// in the last 4 minutes).
+  bool get liveElsewhere {
+    if (!fromOtherPhone) return false;
+    if (DateTime.now().difference(seen!).inMinutes >= 4) return false;
+    final m = '${status?['mode'] ?? ''}';
+    return m == 'Driving' || m == 'Charging' || m == 'Car on' || m == 'Parked';
+  }
+
   /// The pack as last reported (cells etc.), or null.
   Map<String, dynamic>? get battery {
     final b = status?['battery'];

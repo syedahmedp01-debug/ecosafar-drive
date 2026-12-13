@@ -5,6 +5,7 @@ import 'api.dart';
 import 'core/theme.dart';
 import 'book.dart';
 import 'fleet.dart';
+import 'live.dart';
 import 'screens/alerts.dart';
 import 'screens/customers.dart';
 import 'screens/fleet.dart';
@@ -56,6 +57,7 @@ class _GateState extends State<Gate> {
     return Shell(onSignOut: () async {
       Fleet.I.stop();
       Customers.I.stop();
+      LiveFleet.I.stop();
       await Api.I.signOut();
       setState(() {});
     });
@@ -85,7 +87,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     Fleet.I.stop();
     Customers.I.stop();
+    LiveFleet.I.stop();
     super.dispose();
+  }
+
+  /// The live map runs only while the Map tab is on screen.
+  void _live() {
+    final on = tab == 1 && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    on ? LiveFleet.I.start() : LiveFleet.I.stop();
   }
 
   @override
@@ -97,6 +106,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       Fleet.I.stop();
       Customers.I.stop();
     }
+    _live();
   }
 
   @override
@@ -120,6 +130,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             onDestinationSelected: (i) {
               setState(() => tab = i);
               if (i == 2) Customers.I.refresh();
+              _live();
             },
             destinations: [
               const NavigationDestination(

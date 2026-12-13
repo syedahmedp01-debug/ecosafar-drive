@@ -59,7 +59,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
       ),
-      const Hint('EcoSafar Admin 1.2 · only for the company owner. Keep this phone locked.'),
+      const Hint('EcoSafar Admin 1.3 · only for the company owner. Keep this phone locked.'),
     ]);
   }
 }

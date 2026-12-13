@@ -17,6 +17,7 @@ DateTime dayFromKey(String k) {
 }
 
 String hm(DateTime t) => '${two(t.hour)}:${two(t.minute)}';
+String hms(DateTime t) => '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 String dayLabel(DateTime t) => '${t.day} ${_mon[t.month - 1]}';
 String dowLabel(DateTime t) => _dow[t.weekday - 1];
 String monthLabel(DateTime t) => '${_mon[t.month - 1]} ${t.year}';

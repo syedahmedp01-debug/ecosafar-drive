@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'bms/bms_service.dart';
 import 'cloud/cloud_car.dart';
+import 'cloud/inbox.dart';
 import 'cloud/remote_commands.dart';
 import 'cloud/uploader.dart';
 import 'core/errors.dart';
@@ -29,6 +30,7 @@ class AppState {
   late Uploader uploader;
   late RemoteCommands remote;
   late CloudCar cloud;
+  late Inbox inbox;
 
   final ValueNotifier<bool> ready = ValueNotifier(false);
   final ValueNotifier<String?> startError = ValueNotifier(null);
@@ -72,11 +74,14 @@ class AppState {
     uploader = Uploader(db, cfg, engine);
     remote = RemoteCommands(db, bms, gps, engine);
     cloud = CloudCar(db);
+    inbox = Inbox(db);
     uploader
       ..remote = remote
-      ..cloud = cloud;
+      ..cloud = cloud
+      ..inbox = inbox;
     await remote.load();
     await cloud.load();
+    await inbox.load();
     bms.stream.listen(engine.onBms);
     bms.events.listen(engine.onLinkEvent);
     bms.onDemoSpeed = gps.demoTick;

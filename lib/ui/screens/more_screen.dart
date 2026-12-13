@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../platform/native.dart';
 import '../../platform/perms.dart';
 import '../widgets/common.dart';
+import '../widgets/inbox_card.dart';
 import '../widgets/oem_guide.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -22,7 +23,7 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = AppState.I;
     return ListenableBuilder(
-      listenable: Listenable.merge([a.cfg, a.uploader, a.admin, a.bms, a.cloud]),
+      listenable: Listenable.merge([a.cfg, a.uploader, a.admin, a.bms, a.cloud, a.inbox]),
       builder: (context, _) {
         final cfg = a.cfg;
         Future<void> open(Widget page) async {
@@ -63,6 +64,11 @@ class MoreScreen extends StatelessWidget {
               ),
             ]),
           ),
+          if (a.inbox.items.isNotEmpty)
+            Box(
+              title: 'Messages from EcoSafar',
+              child: Column(children: [for (final m in a.inbox.items.reversed.take(10)) MessageCard(m)]),
+            ),
           Box(
             title: 'Data sharing with EcoSafar',
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

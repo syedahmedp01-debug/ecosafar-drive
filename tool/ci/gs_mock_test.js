@@ -147,7 +147,7 @@ let u = up('dev-1-aaaaaaaa', tok1, { device: { id: 'dev-1-aaaaaaaa', app: '2.7.0
   status: { t: t0 + 1300000, mode: 'Parked', bms: 'live', soc: 59, lat: 33.6, lon: 73.0, bms_t: Date.now(),
     battery: { cells: [3.301, 3.299], chg: true, dsg: true } } });
 assert.strictEqual(u.ok, true, JSON.stringify(u));
-assert.strictEqual(u.version, 5);
+assert.strictEqual(u.version, 6);
 assert.strictEqual(u.admin, undefined, 'a phone with a password gets none');
 const c1 = own('customers').customers[0];
 assert.strictEqual(c1.admin, undefined, 'the hash is not sent to the owner list');
@@ -180,7 +180,7 @@ up('dev-3-cccccccc', tok3, { device: { id: 'dev-3-cccccccc', app: '2.7.0', phone
   trips: [{ id: 1, start: t0 + 3600000, end: t0 + 3900000, km: 3, wh: 400, ah: 5, soc_start: 57, soc_end: 55 }],
   daily: [{ day: '2026-12-10', km: 3, kwh_out: 0.4, kwh_in: 0, kwh_regen: 0, drive_h: 0.1, charge_h: 0, on_h: 0.1, max_spd: 40, max_delta: 9, trips: 1 }] });
 let vv = own('vehicle', { vehicle: 'ES-01' });
-assert.strictEqual(vv.version, 5);
+assert.strictEqual(vv.version, 6);
 assert.strictEqual(vv.daily[0].km, 8.2, 'phone 1 (5.2 km) + phone 3 (3 km) on the same day');
 assert.strictEqual(vv.daily[0].trips, 2);
 assert.strictEqual(vv.trips.length, 2);
@@ -269,14 +269,79 @@ sheets.Commands.forEach((r, i) => { if (i > 0 && r[0] === old[0].id) { const o =
 assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).commands.length, 0);
 assert.strictEqual(own('commands', { vehicle: 'ES-01' }).commands.filter(c => c.id === old[0].id)[0].status, 'expired');
 
+// ================= v6: every switch, car shutdown, phone commands, messages, live map =================
+assert.strictEqual(own('command', { vehicle: 'ES-01', type: 'switch', key: 'charge', value: true }).ok, false, 'not a "switch"');
+cm = own('command', { vehicle: 'ES-01', type: 'switch', key: 'heating', value: true, label: 'Heating' });
+assert.strictEqual(cm.ok, true, JSON.stringify(cm));
+assert.strictEqual(cm.commands[0].label, 'Heating ON');
+cm = own('command', { vehicle: 'ES-01', type: 'shutdown', value: true });
+assert.strictEqual(cm.commands[0].label, 'Car shut down');
+// discharge and shutdown set the same switch: the newer replaces the older
+cm = own('command', { vehicle: 'ES-01', type: 'discharge', value: true });
+assert.strictEqual(cm.commands.filter(c => c.type === 'shutdown')[0].status, 'cancelled');
+// a command for one phone only
+assert.strictEqual(own('command', { vehicle: 'ES-01', type: 'refresh', target: 'dev-5-eeeeeeee' }).ok, false, 'phone of another car');
+cm = own('command', { vehicle: 'ES-01', type: 'log', target: 'dev-3-cccccccc' });
+assert.strictEqual(cm.ok, true, JSON.stringify(cm));
+assert.ok(cm.commands[0].label.startsWith('Send app log'));
+let p3 = post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 });
+let p1 = post({ key: K, dev: 'dev-1-aaaaaaaa', tok: tok1, poll: 1 });
+assert.ok(p3.commands.some(c => c.type === 'log'), 'phone 3 gets its command');
+assert.ok(!p1.commands.some(c => c.type === 'log'), 'phone 1 does not');
+const cLog = p3.commands.filter(c => c.type === 'log')[0];
+post({ key: K, dev: 'dev-1-aaaaaaaa', tok: tok1, cmdres: [{ id: cLog.id, status: 'done', log: 'not mine' }] });
+assert.ok(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).commands.some(c => c.id === cLog.id), 'another phone cannot finish it');
+post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, cmdres: [{ id: cLog.id, status: 'done', result: 'sent', log: 'line 1\nAPP: started\nline 3' }] });
+const lg = own('logs', { vehicle: 'ES-01' }).logs;
+assert.strictEqual(lg.length, 1);
+assert.ok(lg[0].text.includes('APP: started'));
+assert.strictEqual(lg[0].phone, 'dev-3-cccccccc');
+assert.strictEqual(own('vehicle', { vehicle: 'ES-01' }).logs[0].size, lg[0].text.length);
+
+// messages to a car, read receipts, to all cars
+assert.strictEqual(own('message', { vehicle: 'ES-01', text: '  ' }).ok, false);
+assert.strictEqual(own('message', { vehicle: 'XX-99', text: 'hi' }).ok, false);
+let ms = own('message', { vehicle: 'ES-01', text: 'Service due: please visit EcoSafar this week', level: 'warn' });
+assert.strictEqual(ms.ok, true, JSON.stringify(ms));
+assert.strictEqual(ms.messages.length, 1);
+p1 = post({ key: K, dev: 'dev-1-aaaaaaaa', tok: tok1, poll: 1 });
+assert.strictEqual(p1.messages[0].text, 'Service due: please visit EcoSafar this week');
+assert.strictEqual(p1.messages[0].read, 0);
+post({ key: K, dev: 'dev-1-aaaaaaaa', tok: tok1, poll: 1, read: [p1.messages[0].id] });
+assert.ok(own('vehicle', { vehicle: 'ES-01' }).messages[0].read > 0, 'the owner sees it was read');
+assert.strictEqual(post({ key: K, dev: 'dev-5-eeeeeeee', tok: r5.token, poll: 1 }).messages.length, 0, 'not for ES-02');
+own('message', { all: true, text: 'Eid holiday: workshop closed on Monday' });
+assert.strictEqual(post({ key: K, dev: 'dev-5-eeeeeeee', tok: r5.token, poll: 1 }).messages.length, 1, 'to all cars');
+for (let i = 0; i < 15; i++) own('message', { vehicle: 'ES-01', text: 'm' + i });
+assert.strictEqual(post({ key: K, dev: 'dev-1-aaaaaaaa', tok: tok1, poll: 1 }).messages.length, 12, 'kept small');
+assert.ok(sheets.Messages.length >= 18, 'every message is in the Messages tab');
+
+// live map: positions only while the owner watches
+let pg = post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, pos: { t: Date.now(), lat: 33.66, lon: 73.07, spd: 42, soc: 54, kw: 9.5, mode: 'Driving' } });
+assert.deepStrictEqual([pg.ok, pg.live], [true, 0]);
+assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: 'bad', pos: { lat: 1, lon: 2 } }).ok, false);
+let lv = own('live', {});
+assert.strictEqual(lv.live.length, 1);
+assert.deepStrictEqual([lv.live[0].vehicle, lv.live[0].spd, lv.live[0].mode], ['ES01', 42, 'Driving']);
+assert.ok(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).live > 100, 'phones are told to send positions');
+assert.ok(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, pos: { lat: 33.661, lon: 73.071 } }).live > 100);
+assert.strictEqual(own('live', {}).live[0].lat, 33.661);
+
+// blocking a phone stops it at once, also for the quick requests
+assert.strictEqual(own('block', { device: 'dev-3-cccccccc' }).ok, true);
+assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).ok, false, 'blocked: no commands');
+assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, pos: { lat: 1, lon: 2 } }).ok, false, 'blocked: no live');
+assert.strictEqual(own('activate', { device: 'dev-3-cccccccc', vehicle: 'ES-01' }).ok, true);
+assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).ok, true, 'allowed again');
+
 for (let i = 0; i < 8; i++) post({ action: 'fleet', password: 'guess' + i });
 assert.ok(/Too many/.test(post({ action: 'fleet', password: 'Owner-Pass-1' }).error), 'locked after 8 wrong tries');
 
 // ---- web dashboard
-assert.strictEqual(srv.doGet().version, 5);
+assert.strictEqual(srv.doGet().version, 6);
 const page = srv.page();
 assert.ok(page.includes('<title>EcoSafar Fleet</title>') && page.includes('dashboardCall'), 'dashboard page served');
 assert.ok(!page.includes('%%LOGO%%'), 'logo built in');
 assert.strictEqual(srv.dashboardCall({ action: 'hello' }).hasPassword, true);
 
-console.log('Cloud server test: PASS (web dashboard, owner password, customers and keys, registration by key and by owner, uploads only from registered phones, no duplicates, settings, block, key reset, fleet, vehicle, GPS track, several phones per car, sync of own car only, admin password shared, remote commands, lock-outs)');
+console.log('Cloud server test: PASS (web dashboard, owner password, customers and keys, registration by key and by owner, uploads only from registered phones, no duplicates, settings, block, key reset, fleet, vehicle, GPS track, several phones per car, sync of own car only, admin password shared, remote commands, every switch, car shutdown, phone commands and logs, messages, live map, block, lock-outs)');

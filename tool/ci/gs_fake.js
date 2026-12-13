@@ -11,6 +11,7 @@ const crypto = require('crypto');
 function load(uploadKey = 'test-key-123') {
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
+  const cache = {};
   const props = {};
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
@@ -84,6 +85,15 @@ function load(uploadKey = 'test-key-123') {
     DriveApp: { getRootFolder: () => folder('root'), getFileById: () => ({ moveTo() {} }) },
     SpreadsheetApp: { create: () => ss, openById: () => ss, newConditionalFormatRule: rule },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    // CacheService: values expire after the given seconds (like Apps Script's script cache)
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => (cache[k] && cache[k].until > Date.now() ? cache[k].v : null),
+        put: (k, v, s) => { cache[k] = { v: String(v), until: Date.now() + 1000 * (s || 600) }; },
+        getAll: (ks) => { const o = {}; ks.forEach(k => { if (cache[k] && cache[k].until > Date.now()) o[k] = cache[k].v; }); return o; },
+        remove: (k) => { delete cache[k]; },
+      }),
+    },
     Session: { getScriptTimeZone: () => 'UTC' },
     MimeType: { CSV: 'text/csv' },
     HtmlService: {

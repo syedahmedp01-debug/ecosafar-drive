@@ -249,6 +249,13 @@ class _RemotePanelState extends State<RemotePanel> {
     return r == true;
   }
 
+  /// Any other switch of the BMS (server v6).
+  Future<void> _other(JkSwitch sw, bool on) async {
+    final body = '${sw.label} will be switched ${on ? 'ON' : 'OFF'}.${sw.help.isEmpty ? '' : '\n\n${sw.help}'}';
+    if (!await _confirm('${sw.label} ${on ? 'ON' : 'OFF'}?', body, on ? 'Switch on' : 'Switch off')) return;
+    await _send('switch', on, key: sw.key, label: sw.label);
+  }
+
   Future<void> _switch(String type, String label, bool on) async {
     final off = !on;
     final body = switch (type) {
@@ -347,14 +354,36 @@ class _RemotePanelState extends State<RemotePanel> {
             ),
           ]),
         );
+    final others = [
+      for (final x in kJkSwitches)
+        if (!const ['charge', 'discharge', 'balancer'].contains(x.key) && sw.containsKey(x.key)) x
+    ];
     return Column(children: [
       Box(
-        title: 'Remote control',
+        title: 'BMS switches',
         trailing: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : null,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           switchRow('charge', 'Charging', b == null ? null : chg, 'charge MOSFET'),
           switchRow('discharge', 'Driving power', b == null ? null : dsg, 'discharge MOSFET; waits until the car stands still'),
           switchRow('balancer', 'Balancer', bal, 'cell balancing'),
+          if (widget.version >= 6)
+            for (final x in others)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(x.label, style: tBody.copyWith(fontWeight: FontWeight.w600)),
+                      Text('Now ${sw[x.key]! ? 'ON' : 'OFF'}${x.help.isEmpty ? '' : ' · ${x.help}'}', style: tSmall),
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: busy ? null : () => _other(x, !sw[x.key]!),
+                    child: Text(sw[x.key]! ? 'Switch OFF' : 'Switch ON'),
+                  ),
+                ]),
+              ),
           const Hint('The phone that is connected to the car does it within about a minute, reads it back from the '
               'BMS and reports here. The driver is told.'),
         ]),
@@ -437,60 +466,6 @@ class _RemotePanelState extends State<RemotePanel> {
             TextButton(onPressed: busy ? null : () => _cancel('${c['id']}'), child: const Text('Cancel')),
         ]),
       ]),
-    );
-  }
-}
-
-/// The phones logged in to this car, and what on each needs fixing.
-class PhonesPanel extends StatelessWidget {
-  final List<Map<String, dynamic>> phones;
-  const PhonesPanel(this.phones, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Box(
-      title: 'Phones on this car',
-      child: phones.isEmpty
-          ? const EmptyNote(Icons.phone_android_outlined, 'No phone details yet (server version 5 needed).')
-          : Column(children: [
-              for (final p in phones)
-                Builder(builder: (context) {
-                  final st = _map(p['st']) ?? const {};
-                  final seen = n(p['seen']);
-                  final withCar = st['car'] == 1;
-                  final issues = '${st['phone'] ?? ''}';
-                  final gps = '${st['gps'] ?? ''}';
-                  final active = p['status'] == 'active';
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(Icons.phone_android, color: !active ? C.faint : (withCar ? C.green : C.muted), size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(
-                              [
-                                '${p['model'] ?? ''}'.isEmpty ? 'Phone' : '${p['model']}',
-                                if ('${p['name'] ?? ''}'.isNotEmpty) '${p['name']}',
-                              ].join(' · '),
-                              style: tBody),
-                          Text(
-                              [
-                                if (!active) '${p['status']}',
-                                if (withCar) 'with the car',
-                                if (seen != null && seen > 0) 'seen ${ago(DateTime.fromMillisecondsSinceEpoch(seen.toInt()))}',
-                                if ('${p['app'] ?? ''}'.isNotEmpty) 'app ${p['app']}',
-                              ].join(' · '),
-                              style: tSmall),
-                          if (issues.isNotEmpty && issues != 'All phone settings OK')
-                            Text('Fix on this phone: $issues', style: tSmall.copyWith(color: C.warn)),
-                          if (gps.isNotEmpty) Text('Location: $gps', style: tSmall.copyWith(color: C.warn)),
-                        ]),
-                      ),
-                    ]),
-                  );
-                }),
-            ]),
     );
   }
 }

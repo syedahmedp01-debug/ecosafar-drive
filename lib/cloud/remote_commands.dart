@@ -10,8 +10,9 @@ import '../logic/engine.dart';
 import '../platform/native.dart';
 import '../sensors/gps_service.dart';
 
-/// Carries out EcoSafar's remote commands (sent from EcoSafar Admin) on the car's BMS: charging
-/// and driving power (discharge) on/off, balancer on/off, protection settings.
+/// Carries out EcoSafar's remote commands (sent from EcoSafar Admin or the web dashboard): on the
+/// car's BMS every switch (charging, driving power, balancer and the others), "shut down car", and
+/// the protection settings; on this phone "refresh" (send everything now) and "send app log".
 ///
 ///  * Only the phone that is connected to the car's BMS does them. A phone away from the car
 ///    leaves them for the phone that is with the car.
@@ -38,8 +39,10 @@ class RemoteCommands extends ChangeNotifier {
   /// Shown to the driver while a command waits (e.g. "park safely").
   String? note;
 
-  /// Set by the uploader: send the results now.
+  /// Set by the uploader: send the results now; send all data now; the app log to send.
   void Function()? report;
+  Future<void> Function()? refresh;
+  Future<String> Function()? logText;
 
   bool get pending => _todo.isNotEmpty;
 
@@ -78,14 +81,18 @@ class RemoteCommands extends ChangeNotifier {
     unawaited(_run());
   }
 
+  static bool _forPhone(Map<String, dynamic> c) => c['type'] == 'refresh' || c['type'] == 'log';
+
   Future<void> _run() async {
     _trackStill();
     if (_busy || _todo.isEmpty) return;
-    // only the phone that is connected to the car's BMS can do them
-    if (bms.state != LinkState.connected || bms.settings == null) return;
+    // commands for this phone run at once; the BMS ones only on the phone connected to the BMS
+    final withCar = bms.state == LinkState.connected && bms.settings != null;
+    final now = [for (final c in _todo.values) if (_forPhone(c) || withCar) c];
+    if (now.isEmpty) return;
     _busy = true;
     try {
-      for (final c in _todo.values.toList()) {
+      for (final c in now) {
         await _one(c);
       }
     } catch (e) {
@@ -114,7 +121,28 @@ class RemoteCommands extends ChangeNotifier {
   Future<void> _one(Map<String, dynamic> c) async {
     final id = '${c['id']}', type = '${c['type']}';
     final label = '${c['label'] ?? type}';
-    if (type == 'discharge' && c['value'] == false && !_standing) {
+    if (type == 'refresh' || type == 'log') {
+      _todo.remove(id);
+      _done.add(id);
+      await db.set('remote_done', jsonEncode(_done));
+      if (type == 'refresh') {
+        try {
+          await refresh?.call();
+          _result(id, 'done', 'Sent everything');
+        } catch (e) {
+          _result(id, 'failed', '$e');
+        }
+      } else {
+        final log = await (logText?.call() ?? Future.value(''));
+        _result(id, 'done', 'Log sent (${log.length} characters)', log: log);
+      }
+      debugPrint('REMOTE: $label done');
+      notifyListeners();
+      return;
+    }
+    // "shut down car" = driving power (discharge MOSFET) off; "allow driving" = on
+    final dischargeOff = (type == 'discharge' && c['value'] == false) || (type == 'shutdown' && c['value'] == true);
+    if (dischargeOff && !_standing) {
       if (c['_told'] != true) {
         c['_told'] = true;
         _result(id, 'waiting', 'The car is moving: driving power switches off as soon as it stands still');
@@ -140,14 +168,17 @@ class RemoteCommands extends ChangeNotifier {
         err = validateParam(p, v, st.values) ?? await bms.writeParam(p, v);
       }
     } else {
+      // charge / discharge / balancer, "switch" (with its key), "shutdown" (discharge, inverted)
+      final key = type == 'switch' ? '${c['key']}' : (type == 'shutdown' ? 'discharge' : type);
+      final on = type == 'shutdown' ? c['value'] == false : c['value'] == true;
       JkSwitch? sw;
       for (final x in kJkSwitches) {
-        if (x.key == type) sw = x;
+        if (x.key == key) sw = x;
       }
-      if (sw == null || c['value'] is! bool || !st.switches.containsKey(type)) {
+      if (sw == null || c['value'] is! bool || !st.switches.containsKey(key)) {
         err = 'This switch is not available on this BMS';
       } else {
-        err = await bms.writeSwitch(sw, c['value'] as bool);
+        err = await bms.writeSwitch(sw, on);
       }
     }
     _todo.remove(id);
@@ -157,19 +188,29 @@ class RemoteCommands extends ChangeNotifier {
     final ok = err == null;
     _result(id, ok ? 'done' : 'failed', ok ? 'Done and read back from the BMS' : err);
     debugPrint('REMOTE: $label: ${ok ? 'done' : 'failed: $err'}');
-    if (type == 'discharge') note = null;
+    if (type == 'discharge' || type == 'shutdown') note = null;
     await engine.event('remote_command', '$label (EcoSafar): ${ok ? 'done' : 'failed, $err'}');
-    if (ok && (type == 'charge' || type == 'discharge')) {
-      final on = c['value'] == true;
-      unawaited(Native.alert(4202, 'EcoSafar changed your battery',
-          '${type == 'charge' ? 'Charging' : 'Driving power'} switched ${on ? 'ON' : 'OFF'} by EcoSafar. Call EcoSafar if you need help.'));
+    if (ok && (type == 'charge' || type == 'discharge' || type == 'shutdown')) {
+      final on = type == 'shutdown' ? c['value'] == false : c['value'] == true;
+      unawaited(Native.alert(
+          4202,
+          'EcoSafar changed your battery',
+          type == 'shutdown'
+              ? (on ? 'EcoSafar allowed the car to drive again.' : 'EcoSafar switched the car off. Call EcoSafar if you need help.')
+              : '${type == 'charge' ? 'Charging' : 'Driving power'} switched ${on ? 'ON' : 'OFF'} by EcoSafar. Call EcoSafar if you need help.'));
     }
     notifyListeners();
   }
 
-  void _result(String id, String status, String result) {
+  void _result(String id, String status, String result, {String? log}) {
     results.removeWhere((r) => r['id'] == id);
-    results.add({'id': id, 'status': status, 'result': result, 't': DateTime.now().millisecondsSinceEpoch});
+    results.add({
+      'id': id,
+      'status': status,
+      'result': result,
+      't': DateTime.now().millisecondsSinceEpoch,
+      if (log != null) 'log': log,
+    });
     report?.call();
   }
 

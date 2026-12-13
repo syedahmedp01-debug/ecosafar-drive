@@ -278,9 +278,11 @@ class _SetupWizardState extends State<SetupWizard> {
             'EcoSafar uses it only for your warranty, service and safety, for example to call you if the battery '
             'shows a problem. It is not sold or shared with anyone else. Every phone logged in to this car '
             '(for example your family\'s) also sees the car\'s trips, charging, battery and location.\n\n'
-            'For safety and service, EcoSafar can also check and change the battery\'s protection settings, and '
-            'switch charging or driving power on or off from its office. Driving power is never switched off '
-            'while the car is moving; the app tells you before it happens.\n\n'
+            'For safety and service, EcoSafar can also check and change the battery\'s settings, switch charging '
+            'or driving power on or off (switch the car off) from its office, follow the car live on its map '
+            'while the car is on, send you messages, and ask this phone for its app log when something does not '
+            'work. Driving power is never switched off while the car is moving; the app tells you before it '
+            'happens.\n\n'
             'The app shows a notification while it is recording. You can ask EcoSafar to stop sharing at any time.',
             style: TextStyle(fontFamily: kFont, color: C.text, fontSize: 15.5, height: 1.4),
           ),
