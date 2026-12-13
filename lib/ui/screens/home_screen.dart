@@ -51,18 +51,22 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = AppState.I;
-    return ListenableBuilder(listenable: Listenable.merge([a.bms, a.engine]), builder: (context, _) => _bar(a));
+    return ListenableBuilder(listenable: Listenable.merge([a.bms, a.engine, a.cloud]), builder: (context, _) => _bar(a));
   }
 
   Widget _bar(AppState a) {
     final b = a.bms;
     final e = a.engine;
     // the BMS is switched on and off with the car: BMS data = car on, no BMS = car off
+    // (unless another phone of this car is with it and reports it on)
+    final elsewhere = a.cloud.liveElsewhere ? '${a.cloud.status?['mode'] ?? ''}' : '';
     final (String txt, Color col, IconData ic) = switch (b.state) {
       LinkState.demo => ('Demo', C.blue, Icons.play_circle_outline),
       _ when b.streaming => ('Car on', C.green, Icons.power_settings_new),
       _ when e.tripActive || e.ignition || e.charging => ('Reconnecting', C.warn, Icons.bluetooth_searching),
       LinkState.connected || LinkState.connecting => ('Connecting', C.warn, Icons.bluetooth_searching),
+      _ when elsewhere.isNotEmpty =>
+        (elsewhere == 'Parked' ? 'Car on' : elsewhere, C.blue, Icons.cloud_outlined),
       _ when a.cfg.bmsId.isEmpty => ('No BMS paired', C.muted, Icons.bluetooth_disabled),
       _ => ('Car off', C.muted, Icons.power_settings_new),
     };
