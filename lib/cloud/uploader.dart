@@ -70,10 +70,12 @@ class Uploader extends ChangeNotifier {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pollTick());
     Future.delayed(const Duration(seconds: 40), _pollTick);
-    remote
-      ?..report = () => unawaited(reportCommands())
-      ..refresh = _refreshAll
-      ..logText = _logText;
+    final r = remote;
+    if (r != null) {
+      r.report = () => unawaited(reportCommands());
+      r.refresh = _refreshAll;
+      r.logText = _logText;
+    }
     _loadLast();
   }
 
