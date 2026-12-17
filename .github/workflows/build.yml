@@ -124,7 +124,8 @@ jobs:
 
   emulator:
     needs: [build, admin]
-    if: github.ref == 'refs/heads/main'
+    # wip too, so a change can be seen on the emulators' screenshots before it is published
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
