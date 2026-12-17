@@ -121,11 +121,11 @@ class _RegisterPanelState extends State<RegisterPanel> {
         Box(
           accent: C.blue,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('YOUR CODE', style: tLabel),
+            Text('YOUR CODE', style: tLabel),
             const SizedBox(height: 4),
             Text(cfg.regCode.isEmpty ? '----' : cfg.regCode, style: numStyle(44, color: C.blue)),
             const SizedBox(height: 8),
-            const Text('Request sent. EcoSafar will activate this phone; tell them this code if they ask. '
+            Text('Request sent. EcoSafar will activate this phone; tell them this code if they ask. '
                 'This screen moves on by itself.', style: tBody),
             const SizedBox(height: 12),
             const LinearProgressIndicator(minHeight: 3),
@@ -153,7 +153,7 @@ class _RegisterPanelState extends State<RegisterPanel> {
       ]);
     } else if (ask) {
       children.addAll([
-        const Text('EcoSafar will activate this phone for you. Enter your name and phone number.', style: tBody),
+        Text('EcoSafar will activate this phone for you. Enter your name and phone number.', style: tBody),
         const SizedBox(height: 14),
         TextIn(name, 'Your name'),
         TextIn(phone, 'Your phone number', type: TextInputType.phone),
@@ -175,7 +175,7 @@ class _RegisterPanelState extends State<RegisterPanel> {
       ]);
     } else {
       children.addAll([
-        const Text('Log in with the car number and the key you got from EcoSafar.', style: tBody),
+        Text('Log in with the car number and the key you got from EcoSafar.', style: tBody),
         const Hint('The same car number and key work on every phone of your family. Each phone then sees the '
             'car\'s trips, charging, battery and location.'),
         const SizedBox(height: 14),
@@ -208,7 +208,7 @@ class _RegisterPanelState extends State<RegisterPanel> {
         alignment: Alignment.centerLeft,
         child: TextButton(
           onPressed: () => setState(() => customServer = true),
-          child: const Text('Use a different server', style: TextStyle(color: C.muted)),
+          child: Text('Use a different server', style: TextStyle(color: C.muted)),
         ),
       ));
     }

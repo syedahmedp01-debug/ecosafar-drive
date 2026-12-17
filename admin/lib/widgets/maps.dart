@@ -39,7 +39,7 @@ class RouteMap extends StatelessWidget {
       return Container(
         color: C.bg2,
         alignment: Alignment.center,
-        child: const Text('No GPS points for this period', style: tSmall),
+        child: Text('No GPS points for this period', style: tSmall),
       );
     }
     return FlutterMap(

@@ -22,11 +22,11 @@ class BatteryScreen extends StatelessWidget {
     return DefaultTabController(
       length: 3,
       child: Column(children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Row(children: [Text('Battery', style: tHeader)]),
         ),
-        const TabBar(
+        TabBar(
           indicatorColor: C.green,
           labelColor: C.text,
           unselectedLabelColor: C.muted,
@@ -218,9 +218,9 @@ class _CellTile extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Row(children: [
-          Text('$n', style: const TextStyle(fontFamily: kFont, color: C.faint, fontSize: 11)),
+          Text('$n', style: TextStyle(fontFamily: kFont, color: C.faint, fontSize: 11)),
           const Spacer(),
-          if (res != null) Text(res!.toStringAsFixed(3), style: const TextStyle(fontFamily: kFont, color: C.faint, fontSize: 9.5)),
+          if (res != null) Text(res!.toStringAsFixed(3), style: TextStyle(fontFamily: kFont, color: C.faint, fontSize: 9.5)),
         ]),
         Text(v.toStringAsFixed(3), style: numStyle(15.5, color: isMax || isMin ? c : C.text)),
         Meter(frac.isFinite ? frac.clamp(0.05, 1.0).toDouble() : 0.5, color: c, height: 4),
@@ -475,7 +475,7 @@ class _ParamsState extends State<_Params> {
                   style: tSmall),
             ),
             if (busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-            IconButton(onPressed: b.refreshSettings, icon: const Icon(Icons.refresh, color: C.muted), tooltip: 'Read again'),
+            IconButton(onPressed: b.refreshSettings, icon: Icon(Icons.refresh, color: C.muted), tooltip: 'Read again'),
           ]),
           Text('Read ${ago(st.t)} · ${st.cellCount} cells configured', style: tSmall),
           const SizedBox(height: 10),

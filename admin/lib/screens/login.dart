@@ -89,12 +89,12 @@ class _LoginScreenState extends State<LoginScreen> {
         child: ListView(padding: const EdgeInsets.fromLTRB(22, 40, 22, 24), children: [
           const Row(children: [BrandMark(size: 46), SizedBox(width: 12), BrandWordmark(size: 32)]),
           const SizedBox(height: 6),
-          const Text('Admin · owner\'s view of every car', style: tSmall),
+          Text('Admin · owner\'s view of every car', style: tSmall),
           const SizedBox(height: 34),
           if (editServer) ...[
-            const Text('Server link', style: tTitle),
+            Text('Server link', style: tTitle),
             const SizedBox(height: 6),
-            const Text('The web-app link of your EcoSafar Fleet script (it ends in /exec).', style: tSmall),
+            Text('The web-app link of your EcoSafar Fleet script (it ends in /exec).', style: tSmall),
             const SizedBox(height: 12),
             TextIn(server, 'Server link', type: TextInputType.url),
             FilledButton(onPressed: busy ? null : _check, child: Text(busy ? 'Checking…' : 'Continue')),

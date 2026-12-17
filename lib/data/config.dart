@@ -53,6 +53,7 @@ class AppConfig extends ChangeNotifier {
   // phone setup (v2.6)
   bool oemDone = false; // the brand's own background settings (Autostart etc.) confirmed in setup
   String phoneReport = ''; // last phone-health report sent to EcoSafar
+  int themeMode = 0; // look of the app: 0 = like the phone, 1 = light, 2 = dark (not locked)
 
   // costs
   double kwhPrice = 60;
@@ -119,6 +120,7 @@ class AppConfig extends ChangeNotifier {
     regCode = st('regCode', regCode);
     espMode = st('espMode', espMode);
     oemDone = b('oemDone', oemDone);
+    themeMode = i('themeMode', themeMode);
     serverVersion = i('serverVersion', serverVersion);
     phoneReport = st('phoneReport', phoneReport);
     kwhPrice = d('kwhPrice', kwhPrice);
@@ -163,6 +165,7 @@ class AppConfig extends ChangeNotifier {
         'regCode': regCode,
         'espMode': espMode,
         'oemDone': oemDone,
+        'themeMode': themeMode,
         'serverVersion': serverVersion,
         'phoneReport': phoneReport,
         'kwhPrice': kwhPrice,

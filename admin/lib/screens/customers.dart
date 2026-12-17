@@ -45,7 +45,7 @@ class CustomersScreen extends StatelessWidget {
           onRefresh: b.refresh,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
-              const Expanded(child: Text('Customers', style: tHeader)),
+              Expanded(child: Text('Customers', style: tHeader)),
               if (b.loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 8),
               FilledButton.icon(
@@ -183,7 +183,7 @@ class _CustomerCard extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          const Text('KEY', style: tLabel),
+          Text('KEY', style: tLabel),
           const SizedBox(width: 10),
           Text(c.key, style: numStyle(20, color: C.green)),
           const Spacer(),
@@ -193,7 +193,7 @@ class _CustomerCard extends StatelessWidget {
               Clipboard.setData(ClipboardData(text: c.key));
               toast(context, 'Key copied');
             },
-            icon: const Icon(Icons.copy, size: 20, color: C.muted),
+            icon: Icon(Icons.copy, size: 20, color: C.muted),
           ),
           IconButton(
             tooltip: 'Send on WhatsApp',
@@ -218,7 +218,7 @@ class CustomerPage extends StatelessWidget {
       builder: (context, _) {
         final b = Customers.I;
         final c = b.customers.where((x) => x.vehicle == vehicle).firstOrNull;
-        if (c == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('Not found', style: tBody)));
+        if (c == null) return Scaffold(appBar: AppBar(), body: Center(child: Text('Not found', style: tBody)));
         final phones = b.phonesOf(c.vehicle);
         return Scaffold(
           appBar: AppBar(title: Text(c.vehicle), actions: [

@@ -8,6 +8,7 @@ import 'cloud/inbox.dart';
 import 'cloud/remote_commands.dart';
 import 'cloud/uploader.dart';
 import 'core/errors.dart';
+import 'core/theme.dart';
 import 'data/config.dart';
 import 'data/db.dart';
 import 'logic/engine.dart';
@@ -62,6 +63,7 @@ class AppState {
     await db.open();
     cfg = AppConfig(db);
     await cfg.load();
+    ThemeCtl.mode.value = cfg.themeMode;
     if (cfg.deviceId.isEmpty) {
       cfg.deviceId = AppConfig.newId();
       await cfg.save();

@@ -47,7 +47,7 @@ class _TripsScreenState extends State<TripsScreen> {
         final pay = e.paybackMonths;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
           Row(children: [
-            const Text('Trips & usage', style: tHeader),
+            Text('Trips & usage', style: tHeader),
             const Spacer(),
             for (final d in const [7, 30, 365])
               Padding(
@@ -57,7 +57,7 @@ class _TripsScreenState extends State<TripsScreen> {
                   selected: days == d,
                   onSelected: (_) => setState(() => days = d),
                   selectedColor: C.green.withValues(alpha: 0.2),
-                  side: const BorderSide(color: C.line),
+                  side: BorderSide(color: C.line),
                   labelStyle: TextStyle(fontFamily: kFont, color: days == d ? C.green : C.muted, fontWeight: FontWeight.w600),
                   showCheckmark: false,
                 ),

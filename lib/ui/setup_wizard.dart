@@ -209,7 +209,7 @@ class _SetupWizardState extends State<SetupWizard> {
   Widget _body() {
     switch (step) {
       case 0:
-        return const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('EcoSafar Drive connects to the car\'s JK BMS and the phone\'s GPS. It shows battery, range, trips '
               'and charging, and keeps logging in the background.', style: tBody),
           SizedBox(height: 12),
@@ -218,7 +218,7 @@ class _SetupWizardState extends State<SetupWizard> {
         ]);
       case 1:
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Only phones registered with EcoSafar can use the EcoSafar cloud. Registration is needed once '
+          Text('Only phones registered with EcoSafar can use the EcoSafar cloud. Registration is needed once '
               'and needs internet.', style: tSmall),
           const SizedBox(height: 14),
           RegisterPanel(onRegistered: () {
@@ -235,7 +235,7 @@ class _SetupWizardState extends State<SetupWizard> {
           return const Hint('The admin password is already set.', color: C.green, icon: Icons.check_circle_outline);
         }
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('This password locks all settings on this phone, including the BMS settings.', style: tBody),
+          Text('This password locks all settings on this phone, including the BMS settings.', style: tBody),
           const SizedBox(height: 14),
           TextIn(pwd1, 'Admin password', obscure: true),
           TextIn(pwd2, 'Repeat password', obscure: true),
@@ -249,7 +249,7 @@ class _SetupWizardState extends State<SetupWizard> {
               const Icon(Icons.verified_outlined, color: C.green),
               const SizedBox(width: 10),
               Expanded(child: Text('Car ${a.cfg.vehicleId}', style: tTitle)),
-              const Text('from EcoSafar', style: tSmall),
+              Text('from EcoSafar', style: tSmall),
             ]),
           ),
           TextIn(model, 'Vehicle model'),
@@ -270,7 +270,7 @@ class _SetupWizardState extends State<SetupWizard> {
           const SizedBox(height: 16),
           Text('Dear ${a.cfg.customerName.isEmpty ? 'customer' : a.cfg.customerName},', style: tTitle),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'This app records your car\'s battery, charging, when the car is on, and your trips with GPS '
             'location. It keeps recording in the background, also when the app is closed, so no trip or '
             'charge is missed.\n\n'
@@ -306,7 +306,7 @@ class _SetupWizardState extends State<SetupWizard> {
               ]),
             );
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Allow these so the app can log trips and battery data in the background.', style: tBody),
+          Text('Allow these so the app can log trips and battery data in the background.', style: tBody),
           const SizedBox(height: 14),
           row('Bluetooth, location, notifications', 'Needed to talk to the BMS and record trips',
               (p?.core ?? false) && (p?.notifications ?? false), () async {
@@ -337,7 +337,7 @@ class _SetupWizardState extends State<SetupWizard> {
             final d = b.last;
             final scanning = b.scanning;
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Switch on the BMS and stay next to the car. Close the JK app on all phones first: '
+              Text('Switch on the BMS and stay next to the car. Close the JK app on all phones first: '
                   'the BMS accepts only one connection.', style: tBody),
               const SizedBox(height: 6),
               const Hint('Not near the car (for example a second phone of the family)? Tap Finish. This phone then '
@@ -381,7 +381,7 @@ class _SetupWizardState extends State<SetupWizard> {
                   leading: Icon(Icons.battery_charging_full, color: r.jk ? C.green : C.muted),
                   title: Text(r.name.isEmpty ? 'JK module (no name)' : r.name, style: tBody),
                   subtitle: Text('${r.mac} · ${r.signal}', style: tSmall),
-                  trailing: const Icon(Icons.chevron_right, color: C.muted),
+                  trailing: Icon(Icons.chevron_right, color: C.muted),
                   onTap: () => b.pick(r),
                 )),
               const Hint('You can finish without a BMS and connect it later from More › Admin.'),

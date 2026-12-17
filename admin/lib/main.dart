@@ -15,7 +15,10 @@ import 'screens/settings.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+  // the owner's app keeps the dark look
+  ThemeCtl.mode.value = 2;
+  ThemeCtl.resolve(Brightness.dark);
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
     systemNavigationBarColor: C.bg,
@@ -31,6 +34,7 @@ class AdminApp extends StatelessWidget {
         title: 'EcoSafar Admin',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (context, child) => PageBackground(child: child!),
         home: const Gate(),
       );
 }
@@ -52,7 +56,7 @@ class _GateState extends State<Gate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ready) return const Scaffold(backgroundColor: C.bg);
+    if (!ready) return Scaffold(backgroundColor: C.bg);
     if (!Api.I.configured) return LoginScreen(onDone: () => setState(() {}));
     return Shell(onSignOut: () async {
       Fleet.I.stop();

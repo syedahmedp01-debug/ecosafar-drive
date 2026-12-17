@@ -80,7 +80,7 @@ class CarCard extends StatelessWidget {
               ],
             ]),
           ),
-          const Icon(Icons.chevron_right, color: C.faint),
+          Icon(Icons.chevron_right, color: C.faint),
         ]),
       ),
     );
@@ -200,7 +200,7 @@ class EventTile extends StatelessWidget {
             if (lat != null && lon != null)
               IconButton(
                 tooltip: 'Open in Google Maps',
-                icon: const Icon(Icons.place_outlined, color: C.muted, size: 20),
+                icon: Icon(Icons.place_outlined, color: C.muted, size: 20),
                 onPressed: () => launchUrl(Uri.parse('https://maps.google.com/?q=$lat,$lon'), mode: LaunchMode.externalApplication),
               ),
           ]),

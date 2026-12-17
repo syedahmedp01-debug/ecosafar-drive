@@ -37,18 +37,18 @@ class FleetScreen extends StatelessWidget {
               const Spacer(),
               IconButton(
                 onPressed: () => messageAll(context),
-                icon: const Icon(Icons.campaign_outlined, color: C.muted),
+                icon: Icon(Icons.campaign_outlined, color: C.muted),
                 tooltip: 'Message all customers',
               ),
               if (f.loading)
                 const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               else
-                IconButton(onPressed: f.refresh, icon: const Icon(Icons.refresh, color: C.muted), tooltip: 'Refresh'),
+                IconButton(onPressed: f.refresh, icon: Icon(Icons.refresh, color: C.muted), tooltip: 'Refresh'),
             ]),
             const SizedBox(height: 12),
             if (f.error != null) Box(child: Hint(f.error!, color: C.warn, icon: Icons.cloud_off_outlined)),
             Box(
-              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
               child: StatGrid([
                 Stat('Online now', '$online', '', color: C.green, icon: Icons.wifi_tethering),
                 Stat('Driving', '$driving', '', color: C.blue, icon: Icons.directions_car),

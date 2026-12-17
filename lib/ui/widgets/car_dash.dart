@@ -110,15 +110,18 @@ class _CarDashState extends State<CarDash> with SingleTickerProviderStateMixin {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF0E1C24), Color(0xFF091319)],
+          colors: C.dark
+              ? const [Color(0xE6132430), Color(0xE60C1821)]
+              : const [Color(0xF2FFFFFF), Color(0xE6EAF4F8)],
         ),
         border: Border.all(color: col.withValues(alpha: w.mode == CarDashMode.off ? 0.18 : 0.45)),
         boxShadow: [
-          if (w.mode != CarDashMode.off) BoxShadow(color: col.withValues(alpha: 0.16), blurRadius: 28, spreadRadius: -6),
+          ...C.glassShadow,
+          if (w.mode != CarDashMode.off) BoxShadow(color: col.withValues(alpha: C.dark ? 0.16 : 0.12), blurRadius: 28, spreadRadius: -6),
         ],
       ),
       child: Column(children: [
@@ -206,7 +209,7 @@ class _CarDashState extends State<CarDash> with SingleTickerProviderStateMixin {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
             child: Row(children: [
-              const Icon(Icons.info_outline, size: 14, color: C.faint),
+              Icon(Icons.info_outline, size: 14, color: C.faint),
               const SizedBox(width: 6),
               Expanded(child: Text(w.caption, style: tSmall)),
             ]),
@@ -266,12 +269,13 @@ class _CarPainter extends CustomPainter {
     Offset p(double x, double y) => Offset(x0 + x * carW, bodyBottom - y * carH);
 
     // ---- road with lane marks (they run backwards while driving)
+    final dk = C.dark;
     final road = Paint()
-      ..color = const Color(0xFF1C2E38)
+      ..color = dk ? const Color(0xFF1C2E38) : const Color(0xFFC9D6DE)
       ..strokeWidth = 2;
     canvas.drawLine(Offset(0, roadY + 1), Offset(size.width, roadY + 1), road);
     final lane = Paint()
-      ..color = const Color(0xFF2A4250)
+      ..color = dk ? const Color(0xFF2A4250) : const Color(0xFFB7C7D1)
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
     const gap = 46.0;
@@ -309,7 +313,7 @@ class _CarPainter extends CustomPainter {
     // ---- charging cable from a charger post into the car's rear, energy flowing in
     if (charging) {
       final post = Rect.fromLTWH(x0 - carW * 0.2, roadY - carH * 0.95, carW * 0.07, carH * 0.95);
-      canvas.drawRRect(RRect.fromRectAndRadius(post, const Radius.circular(5)), Paint()..color = const Color(0xFF1F3542));
+      canvas.drawRRect(RRect.fromRectAndRadius(post, const Radius.circular(5)), Paint()..color = dk ? const Color(0xFF1F3542) : const Color(0xFF9DB0BB));
       canvas.drawRRect(
           RRect.fromRectAndRadius(Rect.fromLTWH(post.left + 3, post.top + 6, post.width - 6, 8), const Radius.circular(3)),
           Paint()..color = C.green.withValues(alpha: 0.7));
@@ -325,7 +329,7 @@ class _CarPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 4
-            ..color = const Color(0xFF263E4B));
+            ..color = dk ? const Color(0xFF263E4B) : const Color(0xFF7F95A1));
       for (var i = 0; i < 5; i++) {
         final f = (t * 0.55 + i / 5) % 1.0;
         final q = _cubic(a, c1, c2, b, f);
@@ -338,81 +342,140 @@ class _CarPainter extends CustomPainter {
       }
     }
 
-    // ---- body
-    final body = Path()
-      ..moveTo(p(0.02, 0.05).dx, p(0.02, 0.05).dy)
-      ..lineTo(p(0.0, 0.42).dx, p(0.0, 0.42).dy)
-      ..quadraticBezierTo(p(0.0, 0.52).dx, p(0.0, 0.52).dy, p(0.04, 0.55).dx, p(0.04, 0.55).dy)
-      ..lineTo(p(0.10, 0.58).dx, p(0.10, 0.58).dy)
-      // rear of the cabin (hatchback: nearly upright)
-      ..lineTo(p(0.14, 0.96).dx, p(0.14, 0.96).dy)
-      ..quadraticBezierTo(p(0.15, 1.0).dx, p(0.15, 1.0).dy, p(0.19, 1.0).dx, p(0.19, 1.0).dy)
+    // ---- body: a small three-box car (Suzuki Mehran) with wheel arches, door and window lines
+    Offset q(double x, double y) => p(x, y);
+    final shell = Path()
+      ..moveTo(q(0.015, 0.06).dx, q(0.015, 0.06).dy)
+      ..lineTo(q(0.0, 0.40).dx, q(0.0, 0.40).dy)
+      ..quadraticBezierTo(q(0.0, 0.53).dx, q(0.0, 0.53).dy, q(0.05, 0.56).dx, q(0.05, 0.56).dy)
+      // short boot
+      ..lineTo(q(0.16, 0.60).dx, q(0.16, 0.60).dy)
+      // rear screen, slightly sloped
+      ..quadraticBezierTo(q(0.19, 0.63).dx, q(0.19, 0.63).dy, q(0.21, 0.72).dx, q(0.21, 0.72).dy)
+      ..lineTo(q(0.25, 0.95).dx, q(0.25, 0.95).dy)
+      ..quadraticBezierTo(q(0.26, 1.0).dx, q(0.26, 1.0).dy, q(0.31, 1.0).dx, q(0.31, 1.0).dy)
       // roof
-      ..lineTo(p(0.56, 1.0).dx, p(0.56, 1.0).dy)
-      ..quadraticBezierTo(p(0.60, 1.0).dx, p(0.60, 1.0).dy, p(0.62, 0.96).dx, p(0.62, 0.96).dy)
+      ..lineTo(q(0.60, 1.0).dx, q(0.60, 1.0).dy)
+      ..quadraticBezierTo(q(0.645, 1.0).dx, q(0.645, 1.0).dy, q(0.665, 0.95).dx, q(0.665, 0.95).dy)
       // windscreen
-      ..lineTo(p(0.74, 0.60).dx, p(0.74, 0.60).dy)
+      ..lineTo(q(0.765, 0.63).dx, q(0.765, 0.63).dy)
       // bonnet
-      ..lineTo(p(0.95, 0.53).dx, p(0.95, 0.53).dy)
-      ..quadraticBezierTo(p(1.0, 0.51).dx, p(1.0, 0.51).dy, p(1.0, 0.42).dx, p(1.0, 0.42).dy)
-      ..lineTo(p(0.985, 0.05).dx, p(0.985, 0.05).dy)
+      ..quadraticBezierTo(q(0.78, 0.60).dx, q(0.78, 0.60).dy, q(0.83, 0.59).dx, q(0.83, 0.59).dy)
+      ..lineTo(q(0.965, 0.55).dx, q(0.965, 0.55).dy)
+      ..quadraticBezierTo(q(1.0, 0.54).dx, q(1.0, 0.54).dy, q(1.0, 0.44).dx, q(1.0, 0.44).dy)
+      ..lineTo(q(0.99, 0.06).dx, q(0.99, 0.06).dy)
       ..close();
+    // wheel arches cut out of the body
+    final arches = Path();
+    for (final wx in [0.205, 0.80]) {
+      arches.addOval(Rect.fromCircle(center: Offset(x0 + wx * carW, roadY - wheelR), radius: wheelR * 1.28));
+    }
+    final body = Path.combine(PathOperation.difference, shell, arches);
     final bodyRect = Rect.fromPoints(p(0, 0), p(1, 1));
+    // paint: white pearl in the light look, deep slate in the dark look
+    final paint = off
+        ? (dk ? const [Color(0xFF223440), Color(0xFF16242D)] : const [Color(0xFFE9EFF3), Color(0xFFCCD8DF)])
+        : (dk ? const [Color(0xFF34576A), Color(0xFF1A2E3A)] : const [Color(0xFFFFFFFF), Color(0xFFD5E1E8)]);
     canvas.drawPath(
         body,
+        Paint()
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: paint)
+              .createShader(bodyRect));
+    // soft reflection along the upper body
+    canvas.save();
+    canvas.clipPath(body);
+    canvas.drawRect(
+        Rect.fromLTRB(p(0, 0).dx, p(0, 0.62).dy, p(1, 0).dx, p(0, 0.50).dy),
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: off
-                ? const [Color(0xFF1B2A33), Color(0xFF131F26)]
-                : const [Color(0xFF26414F), Color(0xFF152630)],
-          ).createShader(bodyRect));
+            colors: [Colors.white.withValues(alpha: dk ? 0.10 : 0.75), Colors.white.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTRB(p(0, 0).dx, p(0, 0.62).dy, p(1, 0).dx, p(0, 0.50).dy)));
+    // brand stripe along the side
+    final stripe = Rect.fromLTRB(p(0.02, 0).dx, p(0, 0.47).dy, p(0.985, 0).dx, p(0, 0.43).dy);
+    canvas.drawRect(
+        stripe,
+        Paint()
+          ..shader = LinearGradient(colors: [C.blue.withValues(alpha: off ? 0.25 : 0.9), C.green.withValues(alpha: off ? 0.25 : 0.9)])
+              .createShader(stripe));
+    canvas.restore();
     if (!off) {
       canvas.drawPath(
           body,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 5
-            ..color = col.withValues(alpha: 0.22)
+            ..color = col.withValues(alpha: dk ? 0.22 : 0.16)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
     }
     canvas.drawPath(
         body,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = off ? const Color(0xFF2A3E49) : col.withValues(alpha: 0.85));
+          ..strokeWidth = 1.4
+          ..color = off ? (dk ? const Color(0xFF2E4350) : const Color(0xFFB4C3CC)) : col.withValues(alpha: dk ? 0.85 : 0.7));
 
-    // ---- windows (rear and front, with the pillar between)
+    // ---- windows (rear and front, with the pillar between) and the door line
     final glass = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: off
-            ? const [Color(0xFF16242C), Color(0xFF101B21)]
-            : [col.withValues(alpha: 0.30), const Color(0xFF0C171D)],
+            ? (dk ? const [Color(0xFF16242C), Color(0xFF101B21)] : const [Color(0xFFB8C8D1), Color(0xFF93A9B5)])
+            : (dk
+                ? [col.withValues(alpha: 0.35), const Color(0xFF0C171D)]
+                : [const Color(0xFFBFE6F5), const Color(0xFF3F6577)]),
       ).createShader(bodyRect);
     final rearWin = Path()
-      ..moveTo(p(0.17, 0.62).dx, p(0.17, 0.62).dy)
-      ..lineTo(p(0.20, 0.92).dx, p(0.20, 0.92).dy)
-      ..lineTo(p(0.38, 0.92).dx, p(0.38, 0.92).dy)
-      ..lineTo(p(0.38, 0.62).dx, p(0.38, 0.62).dy)
+      ..moveTo(q(0.235, 0.66).dx, q(0.235, 0.66).dy)
+      ..lineTo(q(0.27, 0.93).dx, q(0.27, 0.93).dy)
+      ..lineTo(q(0.44, 0.93).dx, q(0.44, 0.93).dy)
+      ..lineTo(q(0.44, 0.66).dx, q(0.44, 0.66).dy)
       ..close();
     final frontWin = Path()
-      ..moveTo(p(0.42, 0.62).dx, p(0.42, 0.62).dy)
-      ..lineTo(p(0.42, 0.92).dx, p(0.42, 0.92).dy)
-      ..lineTo(p(0.57, 0.92).dx, p(0.57, 0.92).dy)
-      ..lineTo(p(0.69, 0.62).dx, p(0.69, 0.62).dy)
+      ..moveTo(q(0.47, 0.66).dx, q(0.47, 0.66).dy)
+      ..lineTo(q(0.47, 0.93).dx, q(0.47, 0.93).dy)
+      ..lineTo(q(0.62, 0.93).dx, q(0.62, 0.93).dy)
+      ..lineTo(q(0.725, 0.66).dx, q(0.725, 0.66).dy)
       ..close();
     canvas.drawPath(rearWin, glass);
     canvas.drawPath(frontWin, glass);
+    // a light streak across the glass
+    final streak = Paint()
+      ..color = Colors.white.withValues(alpha: dk ? 0.10 : 0.45)
+      ..strokeWidth = carH * 0.05
+      ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.clipPath(Path.combine(PathOperation.union, rearWin, frontWin));
+    canvas.drawLine(q(0.30, 0.66), q(0.40, 0.95), streak);
+    canvas.drawLine(q(0.52, 0.66), q(0.62, 0.95), streak);
+    canvas.restore();
+    final trim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = dk ? const Color(0x553C5A6A) : const Color(0x55607986);
+    // door line and handle
+    canvas.drawLine(q(0.455, 0.62), q(0.455, 0.14), trim);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromCenter(center: q(0.52, 0.55), width: carW * 0.04, height: carH * 0.035), const Radius.circular(2)),
+        Paint()..color = dk ? const Color(0xFF4E6B7A) : const Color(0xFF9AAEB9));
+    // side mirror
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromCenter(center: q(0.745, 0.66), width: carW * 0.035, height: carH * 0.08), const Radius.circular(3)),
+        Paint()..color = dk ? const Color(0xFF2B4554) : const Color(0xFFC3D2DA));
+    // bumpers
+    final bumper = Paint()..color = dk ? const Color(0xFF0F1B22) : const Color(0xFF55707E);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTRB(q(0.94, 0).dx, q(0, 0.22).dy, q(1.005, 0).dx, q(0, 0.10).dy), const Radius.circular(3)), bumper);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTRB(q(0.005, 0).dx, q(0, 0.22).dy, q(0.07, 0).dx, q(0, 0.10).dy), const Radius.circular(3)), bumper);
 
     // ---- lights: headlight (front), tail light (rear)
     final lightsOn = !off && mode != CarDashMode.parked;
     final head = Rect.fromCenter(center: p(0.975, 0.36), width: carW * 0.035, height: carH * 0.12);
     canvas.drawRRect(RRect.fromRectAndRadius(head, const Radius.circular(3)),
-        Paint()..color = lightsOn ? const Color(0xFFE8F6FF) : const Color(0xFF3A4E58));
+        Paint()..color = lightsOn ? const Color(0xFFFFF6D6) : (dk ? const Color(0xFF3A4E58) : const Color(0xFFB4C3CC)));
     if (lightsOn && driving) {
       final beam = Path()
         ..moveTo(head.right, head.top)
@@ -428,7 +491,7 @@ class _CarPainter extends CustomPainter {
     }
     final tail = Rect.fromCenter(center: p(0.012, 0.36), width: carW * 0.025, height: carH * 0.14);
     canvas.drawRRect(RRect.fromRectAndRadius(tail, const Radius.circular(3)),
-        Paint()..color = lightsOn ? const Color(0xFFFF4D57) : const Color(0xFF4A2F33));
+        Paint()..color = lightsOn ? const Color(0xFFFF4D57) : (dk ? const Color(0xFF4A2F33) : const Color(0xFFD9A1A4)));
     if (lightsOn) {
       canvas.drawCircle(
           tail.center,
@@ -439,9 +502,9 @@ class _CarPainter extends CustomPainter {
     }
 
     // ---- the battery inside the car: fills with the charge, glows while charging
-    final cap = Rect.fromLTRB(p(0.27, 0).dx, p(0, 0.40).dy, p(0.73, 0).dx, p(0, 0.18).dy);
+    final cap = Rect.fromLTRB(p(0.31, 0).dx, p(0, 0.38).dy, p(0.69, 0).dx, p(0, 0.18).dy);
     final capR = RRect.fromRectAndRadius(cap, Radius.circular(cap.height / 2));
-    canvas.drawRRect(capR, Paint()..color = const Color(0xFF0A1419));
+    canvas.drawRRect(capR, Paint()..color = dk ? const Color(0xFF0A1419) : const Color(0xFFE6EEF2));
     final frac = ((soc ?? 0) / 100).clamp(0.0, 1.0);
     final sc = _socColor(soc);
     if (frac > 0) {
@@ -479,25 +542,32 @@ class _CarPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2
-          ..color = const Color(0xFF34505E));
+          ..color = dk ? const Color(0xFF34505E) : const Color(0xFFB0C1CA));
     if (charging) _bolt(canvas, Offset(cap.center.dx, cap.center.dy), cap.height * 0.8);
 
     // ---- wheels (they turn with the speed)
     final ang = driving ? t * (math.min(speed, 35) * 0.45) : 0.0;
     for (final wx in [0.205, 0.80]) {
       final c = Offset(x0 + wx * carW, roadY - wheelR);
-      canvas.drawCircle(c, wheelR * 1.12, Paint()..color = const Color(0xFF0A1318)); // arch shadow
-      canvas.drawCircle(c, wheelR, Paint()..color = const Color(0xFF0F1A20));
+      canvas.drawCircle(c, wheelR * 1.16, Paint()..color = dk ? const Color(0xFF071015) : const Color(0xFF2A3A43)); // arch shadow
+      canvas.drawCircle(c, wheelR, Paint()..color = const Color(0xFF151F25)); // tyre
       canvas.drawCircle(
           c,
           wheelR,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = wheelR * 0.28
-            ..color = const Color(0xFF1A2830));
+            ..color = const Color(0xFF222F36));
+      // alloy rim
+      canvas.drawCircle(
+          c,
+          wheelR * 0.66,
+          Paint()
+            ..shader = RadialGradient(colors: off ? const [Color(0xFF5B6E78), Color(0xFF34444D)] : const [Color(0xFFE3ECF1), Color(0xFF8FA4AF)])
+                .createShader(Rect.fromCircle(center: c, radius: wheelR * 0.66)));
       final rim = Paint()
-        ..color = off ? const Color(0xFF3A4E58) : const Color(0xFF9FB4BE)
-        ..strokeWidth = 2.2
+        ..color = off ? const Color(0xFF27343B) : const Color(0xFF4F6571)
+        ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round;
       for (var k = 0; k < 5; k++) {
         final a = ang + k * 2 * math.pi / 5;
@@ -605,11 +675,11 @@ class _GaugePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 9
           ..strokeCap = StrokeCap.round
-          ..color = const Color(0xFF16262F));
+          ..color = C.dark ? const Color(0xFF16262F) : const Color(0xFFDDE7ED));
     // ticks
     final tick = Paint()
       ..strokeWidth = 1.4
-      ..color = const Color(0xFF34505E);
+      ..color = C.dark ? const Color(0xFF34505E) : const Color(0xFFA9BAC4);
     for (var i = 0; i <= 12; i++) {
       final a = _start + _sweep * i / 12;
       final o = Offset(math.cos(a), math.sin(a));
@@ -649,8 +719,8 @@ class _GaugePainter extends CustomPainter {
         Paint()
           ..strokeWidth = 2.6
           ..strokeCap = StrokeCap.round
-          ..color = Colors.white.withValues(alpha: 0.9));
-    canvas.drawCircle(c, 4, Paint()..color = Colors.white.withValues(alpha: 0.9));
+          ..color = C.dark ? Colors.white.withValues(alpha: 0.9) : const Color(0xFF1C3442));
+    canvas.drawCircle(c, 4, Paint()..color = C.dark ? Colors.white.withValues(alpha: 0.9) : const Color(0xFF1C3442));
   }
 
   @override

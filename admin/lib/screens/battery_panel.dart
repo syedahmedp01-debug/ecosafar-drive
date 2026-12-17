@@ -123,7 +123,7 @@ class BatteryPanel extends StatelessWidget {
           ]),
           if (cellIr.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Cell resistance (mΩ)', style: tSmall),
+            Text('Cell resistance (mΩ)', style: tSmall),
             barChart(cellIr, [for (var i = 0; i < cellIr.length; i++) '${i + 1}'],
                 color: C.blue, highlight: weak, left: (v) => v.toStringAsFixed(1)),
             if (weak.isNotEmpty)
@@ -170,9 +170,9 @@ class _Cell extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Row(children: [
-          Text('$n', style: const TextStyle(fontFamily: kFont, color: C.faint, fontSize: 11)),
+          Text('$n', style: TextStyle(fontFamily: kFont, color: C.faint, fontSize: 11)),
           const Spacer(),
-          if (res != null) Text(res!.toStringAsFixed(3), style: const TextStyle(fontFamily: kFont, color: C.faint, fontSize: 9.5)),
+          if (res != null) Text(res!.toStringAsFixed(3), style: TextStyle(fontFamily: kFont, color: C.faint, fontSize: 9.5)),
         ]),
         Text(v.toStringAsFixed(3), style: numStyle(15, color: isMax || isMin ? c : C.text)),
         Meter(frac.isFinite ? frac.clamp(0.05, 1.0).toDouble() : 0.5, color: c, height: 4),
@@ -409,7 +409,7 @@ class _RemotePanelState extends State<RemotePanel> {
                       Expanded(child: Text(p.label, style: tBody)),
                       Text('${values[p.key]!.toStringAsFixed(p.decimals)} ${p.unit}', style: numStyle(16)),
                       const SizedBox(width: 6),
-                      const Icon(Icons.edit_outlined, size: 16, color: C.faint),
+                      Icon(Icons.edit_outlined, size: 16, color: C.faint),
                     ]),
                   ),
                 ),

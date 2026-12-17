@@ -123,7 +123,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                   const SizedBox(height: 10),
                   Opacity(
                     opacity: tag,
-                    child: const Text('Drive Electric. Drive Clean.',
+                    child: Text('Drive Electric. Drive Clean.',
                         style: TextStyle(fontFamily: kFont, color: C.muted, fontSize: 14, letterSpacing: 1.2)),
                   ),
                 ]),

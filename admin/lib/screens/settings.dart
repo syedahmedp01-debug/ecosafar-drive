@@ -18,11 +18,11 @@ class SettingsScreen extends StatelessWidget {
           leading: Icon(i, color: C.green),
           title: Text(title, style: tBody),
           subtitle: Text(sub, style: tSmall),
-          trailing: const Icon(Icons.open_in_new, color: C.faint, size: 18),
+          trailing: Icon(Icons.open_in_new, color: C.faint, size: 18),
           onTap: url.isEmpty ? null : () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
         );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-      const Text('Settings', style: tHeader),
+      Text('Settings', style: tHeader),
       const SizedBox(height: 12),
       const FleetSettingsBox(),
       Box(
@@ -33,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
           link(Icons.folder_outlined, 'EcoSafar Fleet folder', 'Daily GPS and battery files per car', a.folderUrl),
         ]),
       ),
-      const Box(
+      Box(
         title: 'How the data arrives',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
@@ -102,9 +102,9 @@ class _FleetSettingsBoxState extends State<FleetSettingsBox> {
           return Box(
             title: 'For all cars',
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('EcoSafar box in the car', style: tTitle),
+              Text('EcoSafar box in the car', style: tTitle),
               const SizedBox(height: 4),
-              const Text('For later, when the EcoSafar box (ESP32) is fitted. Off: the app sends data straight to '
+              Text('For later, when the EcoSafar box (ESP32) is fitted. Off: the app sends data straight to '
                   'your server, as now. Optional: the app uses the box when the car has one. Required: every car '
                   'must have the box.', style: tSmall),
               const SizedBox(height: 10),
@@ -132,7 +132,7 @@ class _FleetSettingsBoxState extends State<FleetSettingsBox> {
                       },
               ),
               const SizedBox(height: 18),
-              const Text('Prices (for the customers\' savings)', style: tTitle),
+              Text('Prices (for the customers\' savings)', style: tTitle),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: NumField(petrol, 'Petrol Rs/litre')),

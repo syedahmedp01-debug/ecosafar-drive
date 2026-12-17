@@ -27,7 +27,7 @@ class Box extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 child: Text(title!.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: kFont, color: C.muted, fontSize: 11.5, letterSpacing: 1.3, fontWeight: FontWeight.w600)),
               ),
               if (trailing != null) trailing!,
@@ -36,19 +36,24 @@ class Box extends StatelessWidget {
         child,
       ]),
     );
+    // frosted glass: a see-through card with a bright rim and a soft shadow
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: gradient == null ? C.card : null,
+        color: gradient == null ? C.glass : null,
         gradient: gradient,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent?.withValues(alpha: 0.55) ?? C.line),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: accent?.withValues(alpha: 0.55) ?? C.glassRim, width: accent == null ? 1 : 1.3),
+        boxShadow: [
+          ...C.glassShadow,
+          if (accent != null) BoxShadow(color: accent!.withValues(alpha: C.dark ? 0.18 : 0.14), blurRadius: 24, spreadRadius: -8),
+        ],
       ),
       child: onTap == null
           ? body
           : Material(
               color: Colors.transparent,
-              child: InkWell(borderRadius: BorderRadius.circular(20), onTap: onTap, child: body),
+              child: InkWell(borderRadius: BorderRadius.circular(22), onTap: onTap, child: body),
             ),
     );
   }
@@ -101,9 +106,10 @@ class StatGrid extends StatelessWidget {
 
 class Pill extends StatelessWidget {
   final String text;
-  final Color color;
+  final Color? _color;
   final IconData? icon;
-  const Pill(this.text, {super.key, this.color = C.muted, this.icon});
+  const Pill(this.text, {super.key, Color? color, this.icon}) : _color = color;
+  Color get color => _color ?? C.muted;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -125,7 +131,7 @@ class KV extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(label, style: const TextStyle(fontFamily: kFont, color: C.muted, fontSize: 14))),
+          Expanded(child: Text(label, style: TextStyle(fontFamily: kFont, color: C.muted, fontSize: 14))),
           const SizedBox(width: 12),
           Flexible(
             child: Text(value,
@@ -138,9 +144,10 @@ class KV extends StatelessWidget {
 
 class Hint extends StatelessWidget {
   final String text;
-  final Color color;
+  final Color? _color;
   final IconData icon;
-  const Hint(this.text, {super.key, this.color = C.muted, this.icon = Icons.info_outline});
+  const Hint(this.text, {super.key, Color? color, this.icon = Icons.info_outline}) : _color = color;
+  Color get color => _color ?? C.muted;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -173,7 +180,7 @@ class AlertBanner extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: TextStyle(fontFamily: kFont, color: c, fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 2),
-            Text(body, style: const TextStyle(fontFamily: kFont, color: C.text, fontSize: 13)),
+            Text(body, style: TextStyle(fontFamily: kFont, color: C.text, fontSize: 13)),
           ]),
         ),
       ]),
@@ -257,7 +264,7 @@ class _RingPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = w * 2.0
           ..strokeCap = StrokeCap.round
-          ..color = Colors.white.withValues(alpha: 0.16));
+          ..color = C.dark ? Colors.white.withValues(alpha: 0.16) : const Color(0x14002A3A));
     canvas.drawArc(
         rect,
         start,
@@ -315,7 +322,7 @@ class EmptyNote extends StatelessWidget {
         child: Row(children: [
           Icon(icon, color: C.faint, size: 22),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontFamily: kFont, color: C.muted, fontSize: 13.5))),
+          Expanded(child: Text(text, style: TextStyle(fontFamily: kFont, color: C.muted, fontSize: 13.5))),
         ]),
       );
 }

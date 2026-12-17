@@ -20,7 +20,7 @@ class AlertsScreen extends StatelessWidget {
         return RefreshIndicator(
           onRefresh: f.refresh,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-            const Text('Alerts', style: tHeader),
+            Text('Alerts', style: tHeader),
             const SizedBox(height: 12),
             Box(
               title: 'Need attention now',
@@ -36,7 +36,7 @@ class AlertsScreen extends StatelessWidget {
                           subtitle: Text(
                               c.alarms.isNotEmpty ? c.alarms : 'Battery ${c.soc?.toStringAsFixed(0) ?? '—'}% · ${c.customer}',
                               style: tSmall),
-                          trailing: const Icon(Icons.chevron_right, color: C.faint),
+                          trailing: Icon(Icons.chevron_right, color: C.faint),
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VehiclePage(c.id))),
                         ),
                     ]),

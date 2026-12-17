@@ -327,7 +327,7 @@ class _MessagesBoxState extends State<MessagesBox> {
         ]),
         const SizedBox(height: 8),
         if (msgs.isEmpty)
-          const Text('No messages sent to this car yet.', style: tSmall)
+          Text('No messages sent to this car yet.', style: tSmall)
         else
           for (final m in msgs.take(12)) _msgRow(m),
       ]),
@@ -368,7 +368,7 @@ Future<void> messageAll(BuildContext context) async {
     builder: (c) => StatefulBuilder(
       builder: (c, setS) => AlertDialog(
         backgroundColor: C.card,
-        title: const Text('Message all customers', style: tTitle),
+        title: Text('Message all customers', style: tTitle),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
             controller: ctrl,
@@ -614,7 +614,7 @@ class LogPage extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: C.bg2, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.line)),
           child: SelectableText('${log['text'] ?? ''}',
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: C.text, height: 1.35)),
+              style: TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: C.text, height: 1.35)),
         ),
       ]),
     );

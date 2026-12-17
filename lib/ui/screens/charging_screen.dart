@@ -27,12 +27,12 @@ class ChargingScreen extends StatelessWidget {
         final s30 = e.summarize(30);
         final eff = s30.inWh > 1000 ? s30.outWh / s30.inWh * 100 : null;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          const Text('Charging', style: tHeader),
+          Text('Charging', style: tHeader),
           const SizedBox(height: 12),
           if (e.charging && d != null) ...[
             Box(
               accent: C.green,
-              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
               title: 'Charging now',
               trailing: Pill(dur(d.t.difference(e.chgStart!)), color: C.green, icon: Icons.timer_outlined),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -71,7 +71,7 @@ class ChargingScreen extends StatelessWidget {
           ] else
             Box(
               child: Row(children: [
-                const Icon(Icons.power_outlined, color: C.muted, size: 30),
+                Icon(Icons.power_outlined, color: C.muted, size: 30),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -134,7 +134,7 @@ class ChargingScreen extends StatelessWidget {
                             Text(rs(((c['cost'] as num?) ?? 0).toDouble()), style: tSmall),
                           ]),
                           const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right, color: C.faint, size: 20),
+                          Icon(Icons.chevron_right, color: C.faint, size: 20),
                         ]),
                       ),
                       ),

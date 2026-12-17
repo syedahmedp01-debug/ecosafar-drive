@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 
-const _axis = TextStyle(fontFamily: kFont, color: C.faint, fontSize: 10.5);
+TextStyle get _axis => TextStyle(fontFamily: kFont, color: C.faint, fontSize: 10.5);
 
 FlTitlesData _titles({required String Function(double) left, String Function(double)? bottom, double? bottomInterval}) =>
     FlTitlesData(
@@ -35,7 +35,7 @@ FlTitlesData _titles({required String Function(double) left, String Function(dou
 FlGridData get _grid => FlGridData(
       show: true,
       drawVerticalLine: false,
-      getDrawingHorizontalLine: (v) => const FlLine(color: C.line, strokeWidth: 0.6),
+      getDrawingHorizontalLine: (v) => FlLine(color: C.line, strokeWidth: 0.6),
     );
 
 String _auto(double v) => v.abs() >= 100 ? v.toStringAsFixed(0) : (v.abs() >= 10 ? v.toStringAsFixed(0) : v.toStringAsFixed(1));
@@ -59,7 +59,7 @@ Widget barChart(List<double> values, List<String> labels,
           getTooltipColor: (_) => C.card2,
           getTooltipItem: (g, gi, rod, ri) => BarTooltipItem(
               '${labels[g.x]}\n${rod.toY.toStringAsFixed(rod.toY < 10 ? 2 : 0)}',
-              const TextStyle(fontFamily: kFont, color: C.text, fontSize: 12)),
+              TextStyle(fontFamily: kFont, color: C.text, fontSize: 12)),
         ),
       ),
       titlesData: _titles(

@@ -31,30 +31,62 @@ void main() {
     ErrorWidget.builder = (d) => Container(
           padding: const EdgeInsets.all(12),
           color: C.card,
-          child: const Text('This part could not be shown. It has been reported to EcoSafar.',
+          child: Text('This part could not be shown. It has been reported to EcoSafar.',
               style: TextStyle(fontFamily: kFont, color: C.muted, fontSize: 13)),
         );
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: C.bg2,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ));
     // Starts logging even when the app is launched in the background by the system.
     unawaited(AppState.I.init());
     runApp(const EcoSafarApp());
   }, AppErrors.record);
 }
 
-class EcoSafarApp extends StatelessWidget {
+/// The app, in the light or dark look ([ThemeCtl]). Switching rebuilds every screen.
+class EcoSafarApp extends StatefulWidget {
   const EcoSafarApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'EcoSafar Drive',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: const RootGate(),
+  State<EcoSafarApp> createState() => _EcoSafarAppState();
+}
+
+class _EcoSafarAppState extends State<EcoSafarApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // the phone switched between its light and dark mode
+  @override
+  void didChangePlatformBrightness() {
+    if (ThemeCtl.mode.value == 0) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: ThemeCtl.mode,
+        builder: (context, _, __) {
+          final dark = ThemeCtl.resolve(WidgetsBinding.instance.platformDispatcher.platformBrightness);
+          SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+            systemNavigationBarColor: dark ? const Color(0xFF101E29) : const Color(0xFFFFFFFF),
+            systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          ));
+          return MaterialApp(
+            title: 'EcoSafar Drive',
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(),
+            // every screen reads the theme colours when it is built: a new key rebuilds them all
+            builder: (context, child) => PageBackground(child: KeyedSubtree(key: ValueKey(dark), child: child!)),
+            home: const RootGate(),
+          );
+        },
       );
 }
 
@@ -67,7 +99,8 @@ class RootGate extends StatefulWidget {
 }
 
 class _RootGateState extends State<RootGate> {
-  bool splash = true;
+  // no splash again when the screens are rebuilt for a new light/dark look
+  bool splash = !ThemeCtl.takeSwitch();
   int _run = 0;
   DateTime? _hiddenAt;
   late final AppLifecycleListener _life;
@@ -106,7 +139,7 @@ class _RootGateState extends State<RootGate> {
         if (!ready && err != null) {
           main = _StartError(err);
         } else if (!ready) {
-          main = const Scaffold(backgroundColor: C.bg, body: Center(child: CircularProgressIndicator()));
+          main = const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
         } else if (!AppState.I.cfg.setupDone) {
           main = SetupWizard(onDone: () => setState(() {}));
         } else {
@@ -198,7 +231,7 @@ class _StartError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: C.bg,
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -206,7 +239,7 @@ class _StartError extends StatelessWidget {
               const Spacer(),
               const Icon(Icons.error_outline, color: C.warn, size: 40),
               const SizedBox(height: 12),
-              const Text('EcoSafar Drive could not start', style: tHeader),
+              Text('EcoSafar Drive could not start', style: tHeader),
               const SizedBox(height: 8),
               Text(error, style: tSmall, maxLines: 8, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 20),

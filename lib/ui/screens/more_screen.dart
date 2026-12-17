@@ -48,10 +48,10 @@ class MoreScreen extends StatelessWidget {
 
         final phone = cfg.supportPhone.replaceAll(' ', '');
         return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          const Text('More', style: tHeader),
+          Text('More', style: tHeader),
           const SizedBox(height: 12),
           Box(
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -63,6 +63,27 @@ class MoreScreen extends StatelessWidget {
                 ]),
               ),
             ]),
+          ),
+          Box(
+            title: 'Appearance',
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 0, icon: Icon(Icons.brightness_auto_outlined, size: 18), label: Text('Auto')),
+                  ButtonSegment(value: 1, icon: Icon(Icons.light_mode_outlined, size: 18), label: Text('Light')),
+                  ButtonSegment(value: 2, icon: Icon(Icons.dark_mode_outlined, size: 18), label: Text('Dark')),
+                ],
+                selected: {cfg.themeMode},
+                onSelectionChanged: (v) async {
+                  // only the look: not locked by the admin password
+                  cfg.themeMode = v.first;
+                  await cfg.save();
+                  ThemeCtl.set(v.first);
+                },
+              ),
+            ),
           ),
           if (a.inbox.items.isNotEmpty)
             Box(
@@ -163,7 +184,7 @@ class MoreScreen extends StatelessWidget {
             title: 'EcoSafar admin',
             trailing: a.admin.unlocked
                 ? TextButton(onPressed: a.admin.lock, child: const Text('Lock'))
-                : const Icon(Icons.lock_outline, size: 16, color: C.faint),
+                : Icon(Icons.lock_outline, size: 16, color: C.faint),
             child: Column(children: [
               tile(Icons.bluetooth, 'BMS connection', a.bms.status, () => open(const AdminBmsPage())),
               tile(Icons.directions_car_outlined, 'Vehicle & customer', cfg.customerName.isEmpty ? 'Not set' : cfg.customerName,
@@ -181,7 +202,7 @@ class MoreScreen extends StatelessWidget {
           const SizedBox(height: 8),
           const Center(child: BrandWordmark(size: 20)),
           const SizedBox(height: 4),
-          const Center(child: Text('Drive Electric. Drive Clean. · v$kAppVersion', style: tSmall)),
+          Center(child: Text('Drive Electric. Drive Clean. · v$kAppVersion', style: tSmall)),
         ]);
       },
     );
@@ -283,7 +304,7 @@ class AdminBmsPage extends StatelessWidget {
             Box(
               title: 'Demo mode',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Shows a simulated car at 20× speed, for showing customers. Nothing is saved or uploaded.', style: tSmall),
+                Text('Shows a simulated car at 20× speed, for showing customers. Nothing is saved or uploaded.', style: tSmall),
                 const SizedBox(height: 10),
                 b.state == LinkState.demo
                     ? OutlinedButton(onPressed: a.stopDemo, child: const Text('Stop demo'))
@@ -400,7 +421,7 @@ class _AdminCloudPageState extends State<AdminCloudPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Upload to EcoSafar Google Drive', style: tBody),
+                  title: Text('Upload to EcoSafar Google Drive', style: tBody),
                   value: a.cfg.cloudEnabled,
                   onChanged: (v) async {
                     a.cfg.cloudEnabled = v;
@@ -530,16 +551,16 @@ class _AdminTuningPageState extends State<AdminTuningPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Alerts, prices & tuning')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-          const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('PRICES', style: tLabel)),
+          Padding(padding: EdgeInsets.only(bottom: 10), child: Text('PRICES', style: tLabel)),
           NumField(kwh, 'Electricity (Rs per kWh)'),
           NumField(petrol, 'Petrol (Rs per litre)'),
           NumField(kml, 'Petrol car mileage (km per litre)', hint: 'For the savings comparison'),
           NumField(eff, 'Charger efficiency (%)', hint: 'Grid energy = battery energy ÷ efficiency'),
-          const Padding(padding: EdgeInsets.only(bottom: 10, top: 6), child: Text('ALERTS', style: tLabel)),
+          Padding(padding: EdgeInsets.only(bottom: 10, top: 6), child: Text('ALERTS', style: tLabel)),
           NumField(low, 'Low battery alert (%)', decimal: false),
           NumField(hot, 'Battery temperature alert (°C)'),
           NumField(delta, 'Cell imbalance alert (mV)'),
-          const Padding(padding: EdgeInsets.only(bottom: 10, top: 6), child: Text('LOGIC', style: tLabel)),
+          Padding(padding: EdgeInsets.only(bottom: 10, top: 6), child: Text('LOGIC', style: tLabel)),
           NumField(ign, 'Car-on current (A)', hint: 'Discharge above this = car switched on'),
           NumField(reserve, 'Range reserve (%)', hint: 'Range shows 0 km with this much left'),
           NumField(whkm, 'Starting consumption (Wh/km)', hint: 'Used until 10 km of trips are logged'),
@@ -661,14 +682,14 @@ class DiagnosticsPage extends StatelessWidget {
             Box(
               title: 'Connection log',
               trailing: IconButton(
-                icon: const Icon(Icons.copy, size: 18, color: C.muted),
+                icon: Icon(Icons.copy, size: 18, color: C.muted),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: log));
                   toast(context, 'Log copied');
                 },
               ),
               child: SelectableText(log.isEmpty ? 'Empty' : log,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: C.muted, height: 1.35)),
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: C.muted, height: 1.35)),
             ),
             Box(
               title: 'Errors',
@@ -678,12 +699,12 @@ class DiagnosticsPage extends StatelessWidget {
                   SelectableText('Last crash:\n${AppErrors.lastNativeCrash}',
                       style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.warn)),
                 if (AppErrors.recent.isEmpty && AppErrors.lastNativeCrash == null)
-                  const Text('No errors recorded.', style: tSmall)
+                  Text('No errors recorded.', style: tSmall)
                 else
                   for (final e in AppErrors.recent)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: SelectableText(e, style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.muted)),
+                      child: SelectableText(e, style: TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.muted)),
                     ),
               ]),
             ),
@@ -691,13 +712,13 @@ class DiagnosticsPage extends StatelessWidget {
               Box(
                 title: 'Last frame (type 0x${f[4].toRadixString(16)})',
                 trailing: IconButton(
-                  icon: const Icon(Icons.copy, size: 18, color: C.muted),
+                  icon: Icon(Icons.copy, size: 18, color: C.muted),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: hex.toString()));
                     toast(context, 'Frame copied');
                   },
                 ),
-                child: SelectableText(hex.toString(), style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.muted)),
+                child: SelectableText(hex.toString(), style: TextStyle(fontFamily: 'monospace', fontSize: 10.5, color: C.muted)),
               ),
             OutlinedButton(
               onPressed: () async {

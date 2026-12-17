@@ -88,7 +88,7 @@ class _OemGuideState extends State<OemGuide> {
     final fam = OemGuide.family(brand);
     if (brand.isEmpty) return const SizedBox.shrink();
     if (fam == null) {
-      return const Box(
+      return Box(
         padding: EdgeInsets.all(14),
         child: Row(children: [
           Icon(Icons.check_circle, color: C.green),
@@ -110,7 +110,7 @@ class _OemGuideState extends State<OemGuide> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [
-              const Icon(Icons.arrow_right, color: C.muted),
+              Icon(Icons.arrow_right, color: C.muted),
               const SizedBox(width: 6),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -130,7 +130,7 @@ class _OemGuideState extends State<OemGuide> {
             setState(() {});
             widget.onChanged?.call();
           },
-          title: const Text('Done: I have set these', style: tBody),
+          title: Text('Done: I have set these', style: tBody),
         ),
       ]),
     );

@@ -25,13 +25,13 @@ Future<bool> requireAdmin(BuildContext context) async {
       return AlertDialog(
         backgroundColor: C.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
+        title: Row(children: [
           Icon(Icons.lock_outline, color: C.green),
           SizedBox(width: 8),
           Text('EcoSafar admin', style: tTitle),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Settings are locked. Enter the EcoSafar admin password.', style: tSmall),
+          Text('Settings are locked. Enter the EcoSafar admin password.', style: tSmall),
           const SizedBox(height: 14),
           TextField(
             controller: ctrl,
