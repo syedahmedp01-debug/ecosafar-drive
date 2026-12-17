@@ -1,0 +1,13 @@
+fake EcoSafar Fleet server on port 8787
+2026-12-17T20:08:27.375Z admin hello {"ok":true,"version":6,"hasPassword":false}
+2026-12-17T20:08:27.494Z admin setup {"ok":true}
+2026-12-17T20:08:27.499Z admin saveCustomer {"ok":true,"customers":[{"key":"D952-FA95","status":"active","created":1797538107498,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-17T20:10:04.605Z phone request {"ok":true,"state":"pending","code":"1803"}
+2026-12-17T20:10:09.726Z admin customers {"ok":true,"customers":[{"key":"D952-FA95","status":"active","created":1797538107498,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-17T20:10:09.730Z admin activate {"ok":true,"customers":[{"key":"D952-FA95","status":"active","created":1797538107498,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-17T20:10:13.128Z phone status {"ok":true,"version":6,"state":"active","token":"141dcbf0-1b1a-47b6-9947-f5ce3392d42b","vehicle":"ES-01","settings":{"esp":"off","petrol":null,"kwh":null,"suppo
+2026-12-17T20:11:02.475Z upload {"ok":true,"version":6,"now":1797538262475,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gphon
+2026-12-17T20:11:59.476Z upload {"ok":true,"version":6,"now":1797538319476,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gphon
+2026-12-17T20:12:59.475Z upload {"ok":true,"version":6,"now":1797538379475,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gphon
+2026-12-17T20:13:59.471Z upload {"ok":true,"version":6,"now":1797538439471,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gphon
+2026-12-17T20:14:48.713Z upload {"ok":true,"version":6,"now":1797538488713,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gphon
