@@ -277,13 +277,19 @@ class BmsData {
   bool get charging => current > 0.5;
   bool get discharging => current < -0.5;
 
-  /// Highest battery temperature (not the MOSFET), or null if no sensor reads.
+  /// Battery temperature: the highest of the battery sensors T1 and T2 (never the MOSFET, which
+  /// is the BMS's own temperature and runs warmer). Some firmware reports extra internal sensors
+  /// as T3-T5; they are used only when neither T1 nor T2 is plugged in. Null if no sensor reads.
   double? get battTemp {
-    double? m;
-    for (final x in temps) {
-      if (x != null && (m == null || x > m)) m = x;
+    double? hi(Iterable<double?> xs) {
+      double? m;
+      for (final x in xs) {
+        if (x != null && (m == null || x > m)) m = x;
+      }
+      return m;
     }
-    return m;
+
+    return hi(temps.take(2)) ?? hi(temps.skip(2));
   }
 
   bool get noTempSensor => battTemp == null;

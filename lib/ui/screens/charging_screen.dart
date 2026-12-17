@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../app_state.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../logic/engine.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 
@@ -20,12 +21,6 @@ class ChargingScreen extends StatelessWidget {
       builder: (context, _) {
         final e = a.engine, d = e.d, cfg = a.cfg;
         final curve = e.chgCurve;
-        final t0 = curve.isEmpty ? DateTime.now() : curve.first.t;
-        double mins(DateTime t) => t.difference(t0).inSeconds / 60.0;
-        final v = [for (final p in curve) FlSpot(mins(p.t), p.v)];
-        final i = [for (final p in curve) FlSpot(mins(p.t), p.i)];
-        final span = v.isEmpty ? 0.0 : v.last.x;
-        final iv = span <= 0 ? 1.0 : math.max(1.0, (span / 5).ceilToDouble());
         final recent = e.charges.take(30).toList();
         final kwh30 = recent.fold<double>(0, (s, c) => s + ((c['wh'] as num?) ?? 0).toDouble() / 1000);
         final cost30 = recent.fold<double>(0, (s, c) => s + ((c['cost'] as num?) ?? 0).toDouble());
@@ -92,15 +87,7 @@ class ChargingScreen extends StatelessWidget {
             ),
           Box(
             title: e.charging ? 'This session' : 'Last session',
-            child: Column(children: [
-              lineChart([v], colors: const [C.green], bottom: (x) => '${x.round()}m', bottomInterval: iv, left: (y) => f0(y)),
-              const SizedBox(height: 6),
-              const Row(children: [Text('Pack voltage (V)', style: tSmall)]),
-              const SizedBox(height: 16),
-              lineChart([i], colors: const [C.blue], bottom: (x) => '${x.round()}m', bottomInterval: iv, left: (y) => f0(y)),
-              const SizedBox(height: 6),
-              const Row(children: [Text('Charge current (A)', style: tSmall)]),
-            ]),
+            child: ChargeCurveView(curve),
           ),
           Box(
             title: 'Last 30 sessions',
@@ -119,7 +106,10 @@ class ChargingScreen extends StatelessWidget {
                 ? const EmptyNote(Icons.ev_station_outlined, 'No charging sessions yet.')
                 : Column(children: [
                     for (final c in recent)
-                      Padding(
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => showSessionGraph(context, c),
+                        child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(children: [
                           Container(
@@ -143,7 +133,10 @@ class ChargingScreen extends StatelessWidget {
                             Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah', style: numStyle(16)),
                             Text(rs(((c['cost'] as num?) ?? 0).toDouble()), style: tSmall),
                           ]),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, color: C.faint, size: 20),
                         ]),
+                      ),
                       ),
                   ]),
           ),
@@ -176,4 +169,81 @@ class ChargingScreen extends StatelessWidget {
       },
     );
   }
+}
+
+
+/// Graph of one charging session against the clock, like a phone's battery graph:
+/// charge level (%), then pack voltage and charge current.
+class ChargeCurveView extends StatelessWidget {
+  final List<CurvePoint> curve;
+  const ChargeCurveView(this.curve, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (curve.length < 2) {
+      return const EmptyNote(Icons.show_chart, 'The graph appears a minute after charging starts.');
+    }
+    final t0 = curve.first.t;
+    double hrs(DateTime t) => t.difference(t0).inSeconds / 3600.0;
+    final soc = [for (final p in curve) FlSpot(hrs(p.t), p.soc.toDouble())];
+    final v = [for (final p in curve) FlSpot(hrs(p.t), p.v)];
+    final i = [for (final p in curve) FlSpot(hrs(p.t), p.i)];
+    final span = math.max(1 / 60, soc.last.x);
+    final iv = span / 4;
+    String clock(double x) => hm(t0.add(Duration(seconds: (x * 3600).round())));
+    Widget label(String s) => Padding(padding: const EdgeInsets.only(top: 6, bottom: 14), child: Text(s, style: tSmall));
+    final first = curve.first, last = curve.last;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Text('${first.soc}% → ${last.soc}%', style: numStyle(20, color: C.green, weight: FontWeight.w700)),
+        const Spacer(),
+        Text('${hm(first.t)} – ${hm(last.t)} · ${dur(last.t.difference(first.t))}', style: tSmall),
+      ]),
+      const SizedBox(height: 12),
+      lineChart([soc], colors: const [C.green], minY: 0, maxY: 100, height: 200,
+          bottom: clock, bottomInterval: iv, left: (y) => '${y.round()}%'),
+      label('Charge level over time'),
+      lineChart([v], colors: const [C.teal], bottom: clock, bottomInterval: iv, left: (y) => f0(y), height: 150),
+      label('Pack voltage (V)'),
+      lineChart([i], colors: const [C.blue], bottom: clock, bottomInterval: iv, left: (y) => f0(y), height: 150),
+      label('Charge current (A)'),
+    ]);
+  }
+}
+
+/// Opens a past session's graph from the history list.
+void showSessionGraph(BuildContext context, Map<String, Object?> c) {
+  final start = (c['start_t'] as num?)?.toInt() ?? 0, end = (c['end_t'] as num?)?.toInt() ?? 0;
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      maxChildSize: 0.95,
+      builder: (ctx, scroll) => FutureBuilder<List<CurvePoint>>(
+        future: AppState.I.engine.sessionCurve(start, end),
+        builder: (ctx, snap) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(18, 10, 18, 28), children: [
+          Center(
+            child: Container(
+                width: 38, height: 4, decoration: BoxDecoration(color: C.line, borderRadius: BorderRadius.circular(2))),
+          ),
+          const SizedBox(height: 14),
+          Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(start)), style: tTitle),
+          const SizedBox(height: 4),
+          Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah · ${f2(((c['wh'] as num?) ?? 0).toDouble() / 1000)} kWh · '
+              '${rs(((c['cost'] as num?) ?? 0).toDouble())}', style: tSmall),
+          const SizedBox(height: 16),
+          if (!snap.hasData)
+            const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
+          else if (snap.data!.length < 2)
+            const EmptyNote(Icons.show_chart, 'No samples were saved for this session.')
+          else
+            ChargeCurveView(snap.data!),
+        ]),
+      ),
+    ),
+  );
 }

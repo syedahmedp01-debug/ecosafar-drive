@@ -9,6 +9,7 @@ import '../../bms/jk_protocol.dart';
 import '../../core/format.dart';
 import '../../core/mathx.dart';
 import '../../core/theme.dart';
+import '../../logic/engine.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 
@@ -242,7 +243,7 @@ class _Health extends StatelessWidget {
         final e = a.engine, cfg = a.cfg;
         final soh = e.sohPct;
         final sohColor = soh == null ? C.muted : (soh >= 90 ? C.green : (soh >= 80 ? C.warn : C.danger));
-        final cap = e.capPts;
+        final cap = e.validCapPts;
         final t0 = cap.isEmpty ? 0 : cap.first['t'] as int;
         final capSpots = [for (final r in cap) FlSpot(((r['t'] as int) - t0) / 86400000.0, (r['ah'] as num).toDouble())];
         final irD = e.irDaily;
@@ -250,7 +251,7 @@ class _Health extends StatelessWidget {
         final irSpots = [for (final p in irD) FlSpot(p.key.difference(ir0).inDays.toDouble(), p.value)];
         final cellIr = e.cellIrMilli;
         final m = median(cellIr);
-        final weak = <int>{for (var i = 0; i < cellIr.length; i++) if (m > 0 && cellIr[i] > m * 1.3) i};
+        final weak = <int>{for (var i = 0; i < cellIr.length; i++) if (Engine.isWeakCellIr(cellIr[i], m)) i};
         final days = e.daily.take(30).toList().reversed.toList();
         final deltas = [for (final r in days) ((r['max_delta'] as num?) ?? 0).toDouble()];
         final life = e.cyclesLeft;
@@ -318,10 +319,10 @@ class _Health extends StatelessWidget {
               barChart(cellIr, [for (var i = 0; i < cellIr.length; i++) '${i + 1}'],
                   color: C.blue, highlight: weak, left: (v) => v.toStringAsFixed(1)),
               if (weak.isNotEmpty)
-                Hint('Cell ${weak.map((i) => i + 1).join(', ')} is more than 30% above the others. Check its busbar first.',
+                Hint('Cell ${weak.map((i) => i + 1).join(', ')} is above 3 mΩ and more than 30% above the others. Check its busbar first.',
                     color: C.warn, icon: Icons.warning_amber_rounded)
               else if (cellIr.isNotEmpty)
-                const Hint('All cells are within 30% of each other.', color: C.green, icon: Icons.check_circle_outline),
+                const Hint('All cells are fine. Small differences below 3 mΩ are normal (the reading includes busbars and balance wires).', color: C.green, icon: Icons.check_circle_outline),
             ]),
           ),
           Box(

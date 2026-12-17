@@ -96,6 +96,8 @@ class Engine extends ChangeNotifier {
   double chgAh = 0, chgWh = 0, chgMaxA = 0, chgMaxT = 0, chgV0 = 0;
   int chgSoc0 = 0;
   double _chgOn = 0, _chgOff = 0, _pendAh = 0, _pendWh = 0;
+  /// Seconds of this charge with no data that the BMS counter could not fill in.
+  double _chgGapS = 0;
   final List<CurvePoint> chgCurve = [];
 
   // ---- persisted counters ----
@@ -444,14 +446,29 @@ class Engine extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    var dt = t.difference(_lastT!).inMilliseconds / 1000.0;
+    final rawDt = t.difference(_lastT!).inMilliseconds / 1000.0;
     _lastT = t;
-    if (dt <= 0) return;
-    final gap = dt > 20;
-    if (gap) dt = 0;
+    if (rawDt <= 0) return;
+    // Some phones (Xiaomi/Redmi, Oppo...) deliver Bluetooth data in bursts with the screen off,
+    // so frames can be 20-60 s apart. Throwing those gaps away used to stop trips and charging
+    // from ever starting and lost the charged Ah (which then showed a low battery health).
+    // Now: gaps up to 3 min still count as elapsed time (capped at 60 s per step for the
+    // state machines), and the energy across any gap comes from the BMS's own Ah counter.
+    final gap = rawDt > 20;
+    final dt = rawDt <= 180 ? math.min(rawDt, 60.0) : 0.0;
 
     final iAvg = (x.current + p.current) / 2, vAvg = (x.voltage + p.voltage) / 2;
-    final ah = iAvg * dt / 3600, wh = iAvg * vAvg * dt / 3600; // + into the pack, - out
+    var ah = iAvg * rawDt / 3600, wh = iAvg * vAvg * rawDt / 3600; // + into the pack, - out
+    if (gap) {
+      final bridged = _bridgeAh(p, x, rawDt);
+      if (bridged != null) {
+        ah = bridged;
+        wh = bridged * vAvg;
+      } else {
+        if (rawDt > 180) ah = wh = 0.0;
+        if (charging || _chgOn > 0) _chgGapS += rawDt;
+      }
+    }
     if (ah < 0) {
       totalOutAh -= ah;
       totalOutWh -= wh;
@@ -483,6 +500,18 @@ class Engine extends ChangeNotifier {
       _lastUi = now;
       notifyListeners();
     }
+  }
+
+  /// Ah into (+) or out of (-) the pack across a data gap, from the BMS's own coulomb counter
+  /// (remaining Ah before and after). Null if the BMS does not report it or the step is not
+  /// believable for the time that passed.
+  double? _bridgeAh(BmsData p, BmsData x, double seconds) {
+    if (p.remainingAh <= 1 || x.remainingAh <= 1) return null;
+    final dAh = x.remainingAh - p.remainingAh;
+    // no more than 200 A for the whole gap, and never more than the pack holds
+    final limit = math.min(cfg.ratedAh * 1.1, 200 * seconds / 3600 + 0.5);
+    if (dAh.abs() > limit) return null;
+    return dAh;
   }
 
   DateTime _tickLast = DateTime.now();
@@ -891,6 +920,7 @@ class Engine extends ChangeNotifier {
     chgSoc0 = x.soc;
     chgFull = false;
     _chgCapDone = false;
+    _chgGapS = 0;
     chgFromLow = lowAnchorAt != null && x.t.difference(lowAnchorAt!).inMinutes < 120;
     chgCurve.clear();
     _chgOn = _pendAh = _pendWh = 0;
@@ -946,6 +976,17 @@ class Engine extends ChangeNotifier {
 
   double get effCapacity => capacityAh ?? cfg.ratedAh;
 
+  /// Voltage, current and charge level of one past charging session, from the saved samples.
+  Future<List<CurvePoint>> sessionCurve(int startMs, int endMs) async {
+    final pts = await db.query('samples',
+        where: 't >= ? AND t <= ?', whereArgs: [startMs, endMs], orderBy: 't ASC', limit: 5000);
+    return [
+      for (final p in pts)
+        CurvePoint(DateTime.fromMillisecondsSinceEpoch(p['t'] as int), ((p['v'] as num?) ?? 0).toDouble(),
+            ((p['i'] as num?) ?? 0).toDouble(), (p['soc'] as num?)?.toInt() ?? 0)
+    ];
+  }
+
   double get remainingAh {
     final x = d;
     if (x == null) return 0;
@@ -974,7 +1015,8 @@ class Engine extends ChangeNotifier {
     if (full) {
       if (charging) {
         chgFull = true;
-        if (chgFromLow && !_chgCapDone && chgAh > 0.5 * cfg.ratedAh) {
+        // only a charge recorded without holes measures the capacity
+        if (chgFromLow && !_chgCapDone && chgAh > 0.5 * cfg.ratedAh && _chgGapS < 300) {
           _addCapacity(chgAh * 0.995 / 0.93, 'Charge from ~7% to full');
           _chgCapDone = true;
         }
@@ -1004,9 +1046,18 @@ class Engine extends ChangeNotifier {
     await refresh();
   }
 
+  /// Capacity measurements that make sense for this pack. Older app versions lost the Ah
+  /// counted during data gaps on some phones and saved far too low capacities (a healthy
+  /// 305 Ah pack showing about 50 %); a LiFePO4 pack in use does not drop below 60 %.
+  List<Map<String, Object?>> get validCapPts => [
+        for (final r in capPts)
+          if ((r['ah'] as num).toDouble() >= cfg.ratedAh * 0.6 && (r['ah'] as num).toDouble() <= cfg.ratedAh * 1.15) r
+      ];
+
   double? get capacityAh {
-    if (capPts.isEmpty) return null;
-    return median(capPts.reversed.take(3).map((r) => (r['ah'] as num).toDouble()));
+    final v = validCapPts;
+    if (v.isEmpty) return null;
+    return median(v.reversed.take(3).map((r) => (r['ah'] as num).toDouble()));
   }
 
   double? get sohPct => capacityAh == null ? null : clampD(capacityAh! / cfg.ratedAh * 100, 0, 110);
@@ -1040,6 +1091,12 @@ class Engine extends ChangeNotifier {
       });
     }
   }
+
+  /// A cell's resistance is a problem only when it is clearly above the others AND high in
+  /// absolute terms. The JK reading includes the busbar and balance wire, so a few tenths of
+  /// a milliohm between cells is normal; below 3 mΩ nothing is flagged.
+  static const double cellIrAlertMilli = 3.0;
+  static bool isWeakCellIr(double r, double median) => median > 0 && r > median * 1.3 && r >= cellIrAlertMilli;
 
   double? get packIrMilli => ir.isEmpty ? null : median(ir.reversed.take(30).map((e) => e.r25Milli));
 
@@ -1120,9 +1177,10 @@ class Engine extends ChangeNotifier {
 
   ({double cycles, String basis}) get cyclesLeft {
     final used = math.max(efc, (d?.cycles ?? 0).toDouble());
-    if (capPts.length >= 3) {
-      final xs = capPts.map((r) => (r['efc'] as num).toDouble()).toList();
-      final ys = capPts.map((r) => (r['ah'] as num).toDouble() / cfg.ratedAh).toList();
+    final caps = validCapPts;
+    if (caps.length >= 3) {
+      final xs = caps.map((r) => (r['efc'] as num).toDouble()).toList();
+      final ys = caps.map((r) => (r['ah'] as num).toDouble() / cfg.ratedAh).toList();
       if (xs.last - xs.first >= 20) {
         final fit = linearFit(xs, ys);
         if (fit != null && fit.b < 0) {
@@ -1188,7 +1246,7 @@ class Engine extends ChangeNotifier {
     if (cIr.length > 3) {
       final m = median(cIr);
       for (var i = 0; i < cIr.length; i++) {
-        if (m > 0 && cIr[i] > m * 1.35) {
+        if (isWeakCellIr(cIr[i], m)) {
           out.add(Tip(1, 'Cell ${i + 1} resistance is ${f0((cIr[i] / m - 1) * 100)}% above the others. Check its busbar bolts first.'));
         }
       }

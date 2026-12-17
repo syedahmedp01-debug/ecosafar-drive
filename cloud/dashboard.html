@@ -475,10 +475,23 @@ function render(soft) {
 function baseMap(el, opts) {
   if (!window.L) { el.innerHTML = '<div class="empty">Map could not load (no internet to the map server).</div>'; return null; }
   var m = L.map(el, Object.assign({zoomControl: true, attributionControl: true, scrollWheelZoom: true}, opts || {})).setView([33.6844, 73.0479], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // Dark CARTO tiles; if they fail to load (blocked network, CARTO down) switch once to plain OpenStreetMap.
+  var osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  var layer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd', attribution: osm + ' &copy; <a href="https://carto.com/attributions">CARTO</a>'
   }).addTo(m);
+  var fails = 0, ok = 0;
+  layer.on('tileload', function () { ok++; });
+  layer.on('tileerror', function () {
+    if (++fails < 4 || ok > 0 || m._osm) return;
+    m._osm = true; m.removeLayer(layer);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: osm}).addTo(m);
+  });
+  // The map is often created while its box is still being laid out (0 px wide), which leaves it
+  // grey. Re-measure as soon as the box gets its real size, and again shortly after.
+  var fix = function () { if (m.getContainer().isConnected) m.invalidateSize(false); };
+  if (window.ResizeObserver) { var ro = new ResizeObserver(fix); ro.observe(el); m.on('unload', function () { ro.disconnect(); }); }
+  setTimeout(fix, 0); setTimeout(fix, 300); setTimeout(fix, 1200);
   return m;
 }
 function pinIcon(c) {
