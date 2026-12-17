@@ -456,7 +456,7 @@ class _CarPainter extends CustomPainter {
       ..strokeWidth = 1
       ..color = dk ? const Color(0x553C5A6A) : const Color(0x55607986);
     // door line and handle
-    canvas.drawLine(q(0.455, 0.62), q(0.455, 0.14), trim);
+    canvas.drawLine(q(0.455, 0.62), q(0.455, 0.41), trim);
     canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromCenter(center: q(0.52, 0.55), width: carW * 0.04, height: carH * 0.035), const Radius.circular(2)),
         Paint()..color = dk ? const Color(0xFF4E6B7A) : const Color(0xFF9AAEB9));
