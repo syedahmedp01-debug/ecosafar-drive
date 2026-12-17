@@ -6,11 +6,13 @@ import android.app.NotificationManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 
 /**
  * What decides whether this phone lets EcoSafar run in the background, and what happened when it
@@ -50,6 +52,42 @@ object PhoneHealth {
         prefs(ctx).edit().putLong("alive_at", System.currentTimeMillis()).apply()
     }
 
+    /**
+     * Battery saver as the user sees it. Some Xiaomi/Redmi (MIUI, HyperOS) phones report
+     * isPowerSaveMode = true while their own saver is off, even on the charger. So: never while
+     * charging (Android switches the saver off on the charger), and only when the phone's own
+     * saver setting agrees (Android's "low_power", or MIUI's "POWER_SAVE_MODE_OPEN").
+     */
+    fun powerSaveReallyOn(ctx: Context, pm: PowerManager): Boolean {
+        val api = try {
+            pm.isPowerSaveMode
+        } catch (_: Exception) {
+            false
+        }
+        if (!api) return false
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val charging = try {
+            bm?.isCharging == true
+        } catch (_: Exception) {
+            false
+        }
+        if (charging) return false
+        val global = try {
+            Settings.Global.getInt(ctx.contentResolver, "low_power", -1)
+        } catch (_: Exception) {
+            -1
+        }
+        val miui = try {
+            Settings.System.getInt(ctx.contentResolver, "POWER_SAVE_MODE_OPEN", -1)
+        } catch (_: Exception) {
+            -1
+        }
+        // a setting that can be read and says "off" wins over the API
+        if (global == 0 && miui != 1) return false
+        if (miui == 0 && global != 1) return false
+        return true
+    }
+
     fun state(ctx: Context): Map<String, Any?> {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -74,11 +112,7 @@ object PhoneHealth {
             } catch (_: Exception) {
                 false
             }),
-            "powerSave" to try {
-                pm.isPowerSaveMode
-            } catch (_: Exception) {
-                false
-            },
+            "powerSave" to powerSaveReallyOn(ctx, pm),
             "bucket" to bucket,
             "notifications" to (Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled()),
             "location" to (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)),

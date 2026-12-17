@@ -216,7 +216,7 @@ object NativeGps {
             "gpsAgeS" to (if (gpsAt == 0L) -1 else ((now - gpsAt) / 1000).toInt()),
             "netAgeS" to (if (netAt == 0L) -1 else ((now - netAt) / 1000).toInt()),
             "restarts" to restarts,
-            "powerSave" to safe { pm.isPowerSaveMode },
+            "powerSave" to PhoneHealth.powerSaveReallyOn(ctx, pm),
             "unrestricted" to (Build.VERSION.SDK_INT < 23 || safe { pm.isIgnoringBatteryOptimizations(ctx.packageName) }),
             "brand" to Build.MANUFACTURER,
             "error" to lastError
