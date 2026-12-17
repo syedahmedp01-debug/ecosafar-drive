@@ -1,0 +1,116 @@
+20:08:22 [fake-jk] opening transport android-netsim
+20:08:22 [fake-jk] powered on, advertising address F2:21:11:28:18:DD
+20:08:22 [fake-jk] advertising as JK-PB2A16S20P
+20:10:40 [fake-jk] connected 5B:26:66:6E:3F:07 att_mtu 23
+20:10:41 [fake-jk] command reg=0x97 len=0 value=0
+20:10:42 [fake-jk] command reg=0x96 len=0 value=0
+20:10:42 [fake-jk] sent settings frame
+20:10:42 [fake-jk] streaming cell frames: 1
+20:10:53 [fake-jk] streaming cell frames: 11
+20:11:03 [fake-jk] streaming cell frames: 21
+20:11:14 [fake-jk] streaming cell frames: 31
+20:11:25 [fake-jk] streaming cell frames: 41
+20:11:35 [fake-jk] streaming cell frames: 51
+20:11:46 [fake-jk] streaming cell frames: 61
+20:11:57 [fake-jk] streaming cell frames: 71
+20:12:08 [fake-jk] streaming cell frames: 81
+20:12:18 [fake-jk] streaming cell frames: 91
+20:12:29 [fake-jk] streaming cell frames: 101
+20:12:33 [fake-jk] command reg=0x0C len=4 value=150000
+20:12:33 [fake-jk] setting maxchg (register 0x0C) stored: 150000
+20:12:34 [fake-jk] command reg=0x96 len=0 value=0
+20:12:40 [fake-jk] streaming cell frames: 111
+20:12:50 [fake-jk] streaming cell frames: 121
+20:13:01 [fake-jk] streaming cell frames: 131
+20:13:12 [fake-jk] streaming cell frames: 141
+20:13:23 [fake-jk] streaming cell frames: 151
+20:13:33 [fake-jk] streaming cell frames: 161
+20:13:44 [fake-jk] streaming cell frames: 171
+20:13:55 [fake-jk] streaming cell frames: 181
+20:14:24 [fake-jk] opening transport android-netsim
+20:14:24 [fake-jk] powered on, advertising address F2:21:11:28:18:DD
+20:14:24 [fake-jk] advertising as JK-PB2A16S20P
+20:14:24 [fake-jk] connected 5B:26:66:6E:3F:07 att_mtu 23
+20:14:25 [fake-jk] command reg=0x97 len=0 value=0
+20:14:26 [fake-jk] command reg=0x96 len=0 value=0
+20:14:26 [fake-jk] sent settings frame
+20:14:26 [fake-jk] streaming cell frames: 1
+20:14:37 [fake-jk] streaming cell frames: 11
+20:14:47 [fake-jk] streaming cell frames: 21
+20:14:58 [fake-jk] streaming cell frames: 31
+20:15:09 [fake-jk] streaming cell frames: 41
+20:15:13 [fake-jk] command reg=0x1E len=4 value=0
+20:15:13 [fake-jk] setting discharge (register 0x1E) stored: 0
+20:15:14 [fake-jk] command reg=0x96 len=0 value=0
+20:15:20 [fake-jk] streaming cell frames: 51
+20:15:30 [fake-jk] streaming cell frames: 61
+20:15:36 [fake-jk] command reg=0x1E len=4 value=1
+20:15:36 [fake-jk] setting discharge (register 0x1E) stored: 1
+20:15:36 [fake-jk] command reg=0x96 len=0 value=0
+20:15:41 [fake-jk] streaming cell frames: 71
+20:15:47 [fake-jk] opening transport android-netsim
+20:15:47 [fake-jk] powered on, advertising address C8:47:8C:F2:7E:03
+20:15:47 [fake-jk] advertising as JK-B2A24S20P
+20:16:18 [fake-jk] connected 5B:26:66:6E:3F:07 att_mtu 23
+20:16:19 [fake-jk] command reg=0x97 len=0 value=0
+20:16:20 [fake-jk] command reg=0x96 len=0 value=0
+20:16:20 [fake-jk] streaming cell frames: 1
+20:16:30 [fake-jk] command reg=0x96 len=0 value=0
+20:16:31 [fake-jk] streaming cell frames: 11
+20:16:42 [fake-jk] streaming cell frames: 21
+20:16:45 [fake-jk] command reg=0x96 len=0 value=0
+20:16:52 [fake-jk] streaming cell frames: 31
+20:17:00 [fake-jk] command reg=0x96 len=0 value=0
+20:17:03 [fake-jk] streaming cell frames: 41
+20:17:14 [fake-jk] streaming cell frames: 51
+20:17:15 [fake-jk] command reg=0x96 len=0 value=0
+20:17:24 [fake-jk] streaming cell frames: 61
+20:17:30 [fake-jk] command reg=0x96 len=0 value=0
+20:17:35 [fake-jk] streaming cell frames: 71
+20:17:45 [fake-jk] command reg=0x96 len=0 value=0
+20:17:46 [fake-jk] streaming cell frames: 81
+20:17:57 [fake-jk] streaming cell frames: 91
+20:18:00 [fake-jk] command reg=0x96 len=0 value=0
+20:18:07 [fake-jk] streaming cell frames: 101
+20:18:15 [fake-jk] command reg=0x96 len=0 value=0
+20:18:18 [fake-jk] streaming cell frames: 111
+20:18:29 [fake-jk] streaming cell frames: 121
+20:18:30 [fake-jk] command reg=0x96 len=0 value=0
+20:18:39 [fake-jk] streaming cell frames: 131
+20:18:45 [fake-jk] command reg=0x96 len=0 value=0
+20:18:50 [fake-jk] streaming cell frames: 141
+20:19:00 [fake-jk] command reg=0x96 len=0 value=0
+20:19:01 [fake-jk] streaming cell frames: 151
+20:19:12 [fake-jk] streaming cell frames: 161
+20:19:15 [fake-jk] command reg=0x96 len=0 value=0
+20:19:22 [fake-jk] streaming cell frames: 171
+20:19:30 [fake-jk] command reg=0x96 len=0 value=0
+20:19:33 [fake-jk] streaming cell frames: 181
+20:19:44 [fake-jk] streaming cell frames: 191
+20:19:45 [fake-jk] command reg=0x96 len=0 value=0
+20:19:54 [fake-jk] streaming cell frames: 201
+20:20:00 [fake-jk] command reg=0x96 len=0 value=0
+20:20:05 [fake-jk] streaming cell frames: 211
+20:20:12 [fake-jk] disconnected, reason 19
+20:20:13 [fake-jk] connected 5F:B9:F0:20:C8:A2 att_mtu 23
+20:20:14 [fake-jk] command reg=0x97 len=0 value=0
+20:20:14 [fake-jk] command reg=0x96 len=0 value=0
+20:20:15 [fake-jk] streaming cell frames: 1
+20:20:25 [fake-jk] streaming cell frames: 11
+20:20:29 [fake-jk] disconnected, reason 19
+20:20:52 [fake-jk] connected 66:C6:98:43:6C:5D att_mtu 23
+20:20:53 [fake-jk] command reg=0x97 len=0 value=0
+20:20:53 [fake-jk] command reg=0x96 len=0 value=0
+20:20:54 [fake-jk] streaming cell frames: 1
+20:21:03 [fake-jk] command reg=0x96 len=0 value=0
+20:21:04 [fake-jk] streaming cell frames: 11
+20:21:15 [fake-jk] streaming cell frames: 21
+20:21:18 [fake-jk] command reg=0x96 len=0 value=0
+20:21:26 [fake-jk] streaming cell frames: 31
+20:21:33 [fake-jk] command reg=0x96 len=0 value=0
+20:21:36 [fake-jk] streaming cell frames: 41
+20:21:47 [fake-jk] streaming cell frames: 51
+20:21:48 [fake-jk] command reg=0x96 len=0 value=0
+20:21:58 [fake-jk] streaming cell frames: 61
+WARNING:bumble.gatt_client:!!! received indication with no subscriber
+20:22:03 [fake-jk] disconnected, reason 19
