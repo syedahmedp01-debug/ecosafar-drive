@@ -172,4 +172,44 @@ assert.deepStrictEqual([sm.cells[4].low_mv, sm.cells[4].ir, sm.cells[0].low_mv],
 Object.keys(files).filter(k => k.endsWith('/derived.json')).forEach(k => { delete files[k]; });
 assert.strictEqual(own('vehicle', { vehicle: V }).analysis.sessions.length, 3);
 
-console.log('Analysis test: PASS (capacity, false 100 %, charging sessions and gaps, curve, places, GPS jumps, ghost trips, energy, fresh fleet, daily percent, health, cells at every percent, raw logs unchanged)');
+// ---- one car registered twice: the old entry's history is copied, nothing doubled, the old entry unchanged
+own('saveCustomer', { customer: { vehicle: 'ES-07 NEW', name: 'Test', phone: '0', cells: 24, ah: 305 } });
+const N = 'ES-07 NEW', key2 = own('customers').customers.find(x => x.vehicle === N).key;
+const dev2 = { id: 'dev-2-bbbbbbbb', app: '2.8', model: 'Test' };
+const tok2 = srv.doPost({ key: K, dev: dev2, reg: 'register', vehicle: N, code: key2 }).token;
+const T3 = D0 + 3 * 86400000 + 8 * H;
+const up2 = srv.doPost({ key: K, dev: dev2.id, tok: tok2, z: zlib.gzipSync(JSON.stringify({ key: K, v: 1, charges: [], events: [],
+  device: { id: dev2.id, vehicle: N, app: '2.8' }, status, trips: [trip(1, T3, T3 + 600000, 6, 600, 40)], daily: [daily(day(T3), 6, 0.6, 40)],
+  gps: [[T1 + 1000, HOME[0], HOME[1], 0, 5, 9], [T3, HOME[0], HOME[1], 30, 5, 1], [T3 + 2000, HOME[0] + 0.0001, HOME[1], 30, 5, 1]],
+  samples: [[T3, 80, -20, 80, 3.3, 3.31, 25, 30, 30, null, null], [T3 + 5000, 80, -20, 80, 3.3, 3.31, 25, 30, 30, null, null]] })).toString('base64') });
+assert.strictEqual(up2.ok, true, JSON.stringify(up2));
+const { sheets } = srv.state;
+const snapAll = () => JSON.stringify([Object.keys(files).filter(k => k.endsWith('.csv')).sort().map(k => [k, files[k]]), sheets]);
+const old = () => JSON.stringify([Object.keys(files).filter(k => k.includes('/' + V + '/') && k.endsWith('.csv')).map(k => files[k]),
+  ['Trips', 'Charging', 'Events', 'Daily', 'Vehicles', 'Customers'].map(tab => (sheets[tab] || []).filter(x => x[0] === V))]);
+const rawNew = () => JSON.stringify(Object.keys(files).filter(k => k.includes('/' + N + '/') && /\d\.csv$/.test(k)).map(k => files[k]));
+own('vehicle', { vehicle: N });
+sheets.Events.push([V, stamp(T1), 'alert', 'old', '', JSON.stringify({ id: 1, t: T1, type: 'alert', detail: 'old', dev: dev.id })],
+  [N, stamp(T3), 'alert', 'new', '', JSON.stringify({ id: 1, t: T3, type: 'alert', detail: 'new', dev: dev2.id })]);
+const s0 = snapAll(), old0 = old(), raw0 = rawNew();
+const pv = own('copyCar', { from: V, to: N });
+assert.deepStrictEqual([pv.ok, pv.done, pv.copied.trips, pv.copied.daily], [true, false, 2, 1], JSON.stringify(pv));
+assert.strictEqual(snapAll(), s0, 'the preview changes nothing');
+assert.strictEqual(own('copyCar', { from: V, to: V, confirm: true }).ok, false);
+assert.strictEqual(own('copyCar', { from: V, to: 'XX', confirm: true }).ok, false);
+const cp = own('copyCar', { from: V, to: N, confirm: true });
+assert.deepStrictEqual([cp.done, cp.copied], [true, pv.copied]);
+assert.strictEqual(old(), old0, 'the old entry is unchanged');
+assert.strictEqual(rawNew(), raw0, 'the raw logs of the entry in use are unchanged');
+const nw = own('vehicle', { vehicle: N });
+assert.deepStrictEqual(nw.trips.map(x => x.start), [T3, T2, T1], 'newest first, also after the copy');
+assert.ok(Math.abs(nw.trips[2].clean.km - 12) < 0.3 && nw.trips[1].clean.ghost, 'copied trips are corrected too');
+assert.strictEqual(nw.analysis.capacity.real_ah, a.capacity.real_ah, 'the measured capacity comes along');
+assert.strictEqual(nw.analysis.sessions.length, 3);
+assert.deepStrictEqual(nw.events.filter(x => x.type === 'alert').map(x => x.detail), ['new', 'old'], 'old alerts do not look new');
+assert.ok(own('track', { vehicle: N, day: day(T1), trip: 1 }).points.length > 100);
+const s1 = snapAll(), again = own('copyCar', { from: V, to: N, confirm: true });
+assert.ok(Object.keys(again.copied).every(k => again.copied[k] === 0), 'a second run copies nothing: ' + JSON.stringify(again));
+assert.strictEqual(snapAll(), s1);
+
+console.log('Analysis test: PASS (capacity, false 100 %, charging sessions and gaps, curve, places, GPS jumps, ghost trips, energy, fresh fleet, daily percent, health, cells at every percent, copy of a double entry, raw logs unchanged)');
