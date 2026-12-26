@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -35,115 +33,6 @@ Future<bool> confirmDialog(BuildContext context, String title, String body, Stri
 }
 
 const _needV6 = 'Update the EcoSafar server to version 6 (paste the new script and deploy a new version) for this.';
-
-/// The car right now, while this page is open: speed, power and battery every 5 seconds from the
-/// phone that is with the car (server v6). Asking keeps the car's live mode on.
-class LiveCarBox extends StatefulWidget {
-  final String vehicle;
-  final int version;
-  const LiveCarBox({super.key, required this.vehicle, required this.version});
-  @override
-  State<LiveCarBox> createState() => _LiveCarBoxState();
-}
-
-class _LiveCarBoxState extends State<LiveCarBox> with WidgetsBindingObserver {
-  LivePos? p;
-  DateTime? asked;
-  String? err;
-  Timer? _t;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    if (widget.version >= 6) _start();
-  }
-
-  void _start() {
-    _t?.cancel();
-    _t = Timer.periodic(const Duration(seconds: 5), (_) => _tick());
-    _tick();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (widget.version < 6) return;
-    if (s == AppLifecycleState.resumed) {
-      _start();
-    } else if (s == AppLifecycleState.paused) {
-      _t?.cancel();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _t?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _tick() async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final l = await Api.I.live(vehicle: widget.vehicle);
-      final me = l.where((x) => normVid(x.vehicle) == normVid(widget.vehicle)).toList();
-      if (!mounted) return;
-      setState(() {
-        p = me.isEmpty ? null : me.first;
-        asked ??= DateTime.now();
-        err = null;
-      });
-    } catch (e) {
-      if (mounted) setState(() => err = '$e');
-    } finally {
-      _busy = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.version < 6) return const SizedBox();
-    final x = p != null && p!.fresh ? p : null;
-    final waiting = asked != null && DateTime.now().difference(asked!).inSeconds < 70;
-    final col = switch (x?.mode) {
-      'Driving' => C.blue,
-      'Charging' => C.green,
-      null => C.muted,
-      _ => C.teal,
-    };
-    return Box(
-      title: 'Live now',
-      trailing: Pill(x == null ? (waiting ? 'Asking the car…' : 'Not live') : 'LIVE · ${f0(x.age)} s',
-          color: x == null ? C.muted : C.green, icon: x == null ? Icons.sensors_off : Icons.sensors),
-      child: x == null
-          ? Hint(
-              err ??
-                  (waiting
-                      ? 'The car\'s phone answers within about a minute when it is with the car (EcoSafar Drive 2.8).'
-                      : 'The car is off, or no phone with EcoSafar Drive 2.8 is with the car right now.'),
-              icon: Icons.info_outline)
-          : Column(children: [
-              Row(children: [
-                Pill(x.mode.isEmpty ? 'Car on' : x.mode, color: col, icon: Icons.electric_car),
-                const Spacer(),
-                Text(x.hasLocation ? '${x.lat!.toStringAsFixed(5)}, ${x.lon!.toStringAsFixed(5)}' : 'no GPS', style: tSmall),
-              ]),
-              const SizedBox(height: 12),
-              StatGrid([
-                Stat('Speed', f0(x.spd ?? 0), 'km/h', color: C.blue),
-                Stat((x.kw ?? 0) > 0.2 ? 'Into battery' : 'Power', f1((x.kw ?? 0).abs()), 'kW',
-                    color: (x.kw ?? 0) > 0.2 ? C.green : C.warn),
-                Stat('Battery', x.soc == null ? '—' : f0(x.soc!), '%', color: C.green),
-                Stat('Voltage', x.v == null ? '—' : f1(x.v!), 'V'),
-                Stat('Current', x.i == null ? '—' : f1(x.i!), 'A'),
-                Stat('Updated', '${f0(x.age)} s', 'ago'),
-              ]),
-            ]),
-    );
-  }
-}
 
 /// Switch the whole car off (no driving power) or allow it to drive again. The phone with the car
 /// waits until the car has stood still for 20 seconds and tells the driver first.
@@ -194,10 +83,8 @@ class _CarControlBoxState extends State<CarControlBox> {
     final open = widget.commands.where((c) =>
         (c['type'] == 'shutdown' || c['type'] == 'discharge') && (c['status'] == 'pending' || c['status'] == 'waiting'));
     final waiting = open.isEmpty ? null : open.first;
-    return Box(
-      title: 'Car control',
-      trailing: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : null,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (busy) const LinearProgressIndicator(minHeight: 2),
         Row(children: [
           Icon(dsg == false ? Icons.block : Icons.electric_car, color: dsg == false ? C.danger : C.green),
           const SizedBox(width: 10),
@@ -237,8 +124,7 @@ class _CarControlBoxState extends State<CarControlBox> {
               ),
             ),
           ]),
-      ]),
-    );
+      ]);
   }
 }
 
@@ -292,12 +178,10 @@ class _MessagesBoxState extends State<MessagesBox> {
   @override
   Widget build(BuildContext context) {
     if (widget.version < 6) {
-      return const Box(title: 'Messages to the customer', child: Hint(_needV6, color: C.warn, icon: Icons.system_update_alt));
+      return const Hint(_needV6, color: C.warn, icon: Icons.system_update_alt);
     }
     final msgs = (list ?? widget.messages).reversed.toList();
-    return Box(
-      title: 'Messages to the customer',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextField(
           controller: ctrl,
           minLines: 2,
@@ -330,8 +214,7 @@ class _MessagesBoxState extends State<MessagesBox> {
           Text('No messages sent to this car yet.', style: tSmall)
         else
           for (final m in msgs.take(12)) _msgRow(m),
-      ]),
-    );
+      ]);
   }
 
   Widget _msgRow(Map<String, dynamic> m) {

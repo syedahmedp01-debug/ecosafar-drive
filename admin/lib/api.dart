@@ -1,16 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'analysis.dart';
+import 'store.dart';
 
 /// The EcoSafar Fleet server, built into the app from a private GitHub secret.
 const String kBuiltInServer = String.fromEnvironment('ECOSAFAR_CLOUD_URL');
 
 class ApiError implements Exception {
   final String message;
-  final bool needSetup, wrongPassword;
-  ApiError(this.message, {this.needSetup = false, this.wrongPassword = false});
+  final bool needSetup, wrongPassword, needKey, retry;
+  ApiError(this.message, {this.needSetup = false, this.wrongPassword = false, this.needKey = false, this.retry = false});
+
+  /// The script on Google is older than this app.
+  bool get oldServer => message == 'unknown action';
   @override
   String toString() => message;
 }
@@ -23,10 +30,11 @@ String normVid(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '')
 /// A live position from the phone that is with a car (server v6, sent only while the owner watches).
 class LivePos {
   final String vehicle, mode;
+  final double? t; // when the phone measured it
   final double? lat, lon, spd, soc, kw, v, i;
   final double ageS; // seconds old when it was fetched (by the server's clock)
   final DateTime fetched;
-  LivePos(this.vehicle, this.mode, this.lat, this.lon, this.spd, this.soc, this.kw, this.v, this.i, this.ageS, this.fetched);
+  LivePos(this.vehicle, this.mode, this.lat, this.lon, this.spd, this.soc, this.kw, this.v, this.i, this.ageS, this.fetched, {this.t});
 
   factory LivePos.from(Map<String, dynamic> m, double serverNow) => LivePos(
         '${m['vehicle'] ?? ''}',
@@ -40,7 +48,11 @@ class LivePos {
         n(m['i']),
         ((serverNow - (n(m['at']) ?? serverNow)) / 1000).clamp(0, 1e9).toDouble(),
         DateTime.now(),
+        t: n(m['t']),
       );
+
+  /// The same report at another place.
+  LivePos at(double? la, double? lo) => LivePos(vehicle, mode, la, lo, spd, soc, kw, v, i, ageS, fetched, t: t);
 
   double get age => ageS + DateTime.now().difference(fetched).inMilliseconds / 1000;
   bool get fresh => age < 120;
@@ -52,13 +64,21 @@ class Car {
   final String id;
   final Map<String, dynamic> device, status;
   final DateTime? seen;
-  Car(this.id, this.device, this.status, this.seen);
+
+  /// The owner's corrected health values by field; the measured ones stay in [status].
+  final Map<String, Correction> cal;
+  Car(this.id, this.device, this.status, this.seen, {this.cal = const {}});
 
   factory Car.from(Map<String, dynamic> m) => Car(
         '${m['vehicle']}',
         (m['device'] as Map?)?.cast<String, dynamic>() ?? {},
         (m['status'] as Map?)?.cast<String, dynamic>() ?? {},
         n(m['seen']) == null || n(m['seen'])! <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(n(m['seen'])!.toInt()),
+        cal: {
+          for (final e in (m['cal'] is Map ? m['cal'] as Map : const {}).entries)
+            if (e.value is Map && n((e.value as Map)['value']) != null)
+              '${e.key}': Correction.from((e.value as Map).cast<String, dynamic>()),
+        },
       );
 
   String get customer => '${device['customer'] ?? ''}';
@@ -98,6 +118,19 @@ class Car {
   bool get problem => alarms.isNotEmpty || lowBattery;
 }
 
+/// A health value the owner corrected, with what the app had measured and why.
+class Correction {
+  final double value;
+  final double? measured;
+  final String reason;
+  final DateTime? at;
+  Correction(this.value, this.measured, this.reason, this.at);
+  factory Correction.from(Map<String, dynamic> m) =>
+      Correction(n(m['value'])!, n(m['measured']), '${m['reason'] ?? ''}', asTime(m['t']));
+}
+
+Object? _decode(String s) => jsonDecode(s);
+
 class Api {
   static final Api I = Api._();
   Api._();
@@ -128,35 +161,65 @@ class Api {
   Future<void> signOut() async {
     password = '';
     await save();
+    await Store.clear();
   }
 
-  Future<Map<String, dynamic>> call(String action, [Map<String, Object?> args = const {}, String? pw]) async {
+  // one client for the whole app: connections to the server stay open between requests
+  final http.Client _client = http.Client();
+
+  /// Requests that only read can be repeated safely when the connection drops.
+  static const _reads = {'hello', 'fleet', 'vehicle', 'customers', 'track', 'chargeCurve', 'commands', 'logs', 'aiStatus'};
+
+  Future<Map<String, dynamic>> call(String action, [Map<String, Object?> args = const {}, String? pw]) async =>
+      (await _call(action, args, pw)).json;
+
+  /// A read that is also kept on this phone under [cacheKey], for the next time the screen opens.
+  Future<Map<String, dynamic>> cached(String cacheKey, String action, [Map<String, Object?> args = const {}]) async {
+    final r = await _call(action, args);
+    if (configured) unawaited(Store.write(cacheKey, r.body));
+    return r.json;
+  }
+
+  Future<({Map<String, dynamic> json, String body})> _call(String action, [Map<String, Object?> args = const {}, String? pw]) async {
     if (!server.startsWith('http')) throw ApiError('Enter the server link');
     final body = jsonEncode({'action': action, 'password': pw ?? password, ...args});
-    final client = http.Client();
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _send(body, action == 'insights' ? 90 : 45);
+      } on ApiError catch (e) {
+        if (!e.retry || attempt > 0 || !_reads.contains(action)) rethrow;
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+  }
+
+  Future<({Map<String, dynamic> json, String body})> _send(String body, int seconds) async {
     try {
       final req = http.Request('POST', Uri.parse(server))
         ..followRedirects = false
-        ..headers['Content-Type'] = 'application/json'
+        // the web build is only for tests: a plain type keeps the browser from asking first
+        ..headers['Content-Type'] = kIsWeb ? 'text/plain' : 'application/json'
         ..body = body;
-      var res = await http.Response.fromStream(await client.send(req).timeout(const Duration(seconds: 45)));
+      var res = await http.Response.fromStream(await _client.send(req)).timeout(Duration(seconds: seconds));
       var hops = 0;
       // Google answers a web-app POST with a redirect to the result
       while ({301, 302, 303, 307, 308}.contains(res.statusCode) && hops < 4) {
         final loc = res.headers['location'];
         if (loc == null) break;
-        res = await client.get(Uri.parse(loc)).timeout(const Duration(seconds: 45));
+        res = await _client.get(Uri.parse(loc)).timeout(Duration(seconds: seconds));
         hops++;
       }
-      if (res.statusCode != 200) throw ApiError('Server replied HTTP ${res.statusCode}');
-      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      if (res.statusCode != 200) throw ApiError('Server replied HTTP ${res.statusCode}', retry: res.statusCode >= 500);
+      final text = utf8.decode(res.bodyBytes);
+      // big replies are read off the screen's thread, so scrolling does not stop
+      final j = text.length > 50000 && !kIsWeb ? await compute(_decode, text) : jsonDecode(text);
       if (j is! Map) throw ApiError('Unexpected reply from the server');
       final m = j.cast<String, dynamic>();
       if (m['ok'] != true) {
         throw ApiError('${m['error'] ?? 'Server error'}',
-            needSetup: m['needSetup'] == true, wrongPassword: m['error'] == 'wrong password');
+            needSetup: m['needSetup'] == true, wrongPassword: m['error'] == 'wrong password', needKey: m['needKey'] == true);
       }
-      return m;
+      return (json: m, body: text);
     } on FormatException {
       throw ApiError('The reply was not from the EcoSafar server. Check the link (it ends in /exec).');
     } on TimeoutException {
@@ -165,7 +228,7 @@ class Api {
       rethrow;
     } catch (e) {
       final s = e.toString();
-      throw ApiError(s.contains('SocketException') || s.contains('host lookup') ? 'No internet connection' : s);
+      throw ApiError(s.contains('SocketException') || s.contains('host lookup') ? 'No internet connection' : s, retry: true);
     }
   }
 
@@ -185,15 +248,15 @@ class Api {
     await save();
   }
 
-  Future<({List<Car> cars, List<Map<String, dynamic>> alerts})> fleet() async {
-    final m = await call('fleet');
+  Future<FleetReply> fleet() async => parseFleet(await cached('fleet', 'fleet'));
+
+  static FleetReply parseFleet(Map<String, dynamic> m) {
     final cars = [for (final v in (m['vehicles'] as List? ?? [])) Car.from((v as Map).cast<String, dynamic>())];
     cars.sort((a, b) => (b.seen ?? DateTime(2000)).compareTo(a.seen ?? DateTime(2000)));
-    final alerts = [for (final e in (m['alerts'] as List? ?? [])) (e as Map).cast<String, dynamic>()];
-    return (cars: cars, alerts: alerts);
+    return (cars: cars, alerts: asMaps(m['alerts']));
   }
 
-  Future<Map<String, dynamic>> vehicle(String id) => call('vehicle', {'vehicle': id});
+  Future<Map<String, dynamic>> vehicle(String id) => cached('car:$id', 'vehicle', {'vehicle': id});
 
   /// Remote command (server v5+): charge / discharge / balancer on-off, a protection setting;
   /// server v6+: any BMS switch, car shutdown, and refresh / log for one phone ([target]).
@@ -239,19 +302,34 @@ class Api {
   static List<Map<String, dynamic>> _cmds(Map<String, dynamic> m) =>
       [for (final c in (m['commands'] as List? ?? [])) (c as Map).cast<String, dynamic>()];
 
-  /// GPS points [t, lat, lon, km/h] of one trip or one day.
-  Future<List<List<double>>> track(String id, {Map<String, dynamic>? trip, String? day}) async {
-    final m = await call('track', {
-      'vehicle': id,
-      if (trip != null) ...{'trip': trip['id'], 'start': trip['start'], 'end': trip['end']},
-      if (day != null) 'day': day,
-    });
-    return [
-      for (final p in (m['points'] as List? ?? []))
-        [for (final x in (p as List)) n(x) ?? 0]
-    ];
-  }
+  /// The GPS route of one trip or one day.
+  Future<Track> track(String id, {Map<String, dynamic>? trip, String? day}) async => Track.from(await call('track', {
+        'vehicle': id,
+        if (trip != null) ...{'trip': trip['id'], 'start': trip['start'], 'end': trip['end']},
+        if (day != null) 'day': day,
+      }));
+
+  // ---- server v7
+
+  Future<ChargeCurve> chargeCurve(String id, num start, num end) async =>
+      ChargeCurve.from(await call('chargeCurve', {'vehicle': id, 'start': start, 'end': end}));
+
+  /// Corrects a health value ([value] null = remove the correction). The server keeps the measured
+  /// value and the history, and tells the customer.
+  Future<Map<String, dynamic>> calibrate(String id, String field, double? value, String reason) =>
+      call('calibrate', {'vehicle': id, 'field': field, 'value': value, 'reason': reason});
+
+  /// The AI's view of a car. [peek] = only what was made before, [fresh] = ask again now.
+  Future<Map<String, dynamic>> insights(String id, {bool peek = false, bool fresh = false}) =>
+      call('insights', {'vehicle': id, if (peek) 'peek': true, if (fresh) 'fresh': true});
+
+  Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
+
+  /// Stores the Claude API key on the server (empty = remove). It is not kept on this phone.
+  Future<bool> saveAiKey(String key) async => (await call('aiKey', {'key': key}))['set'] == true;
 }
+
+typedef FleetReply = ({List<Car> cars, List<Map<String, dynamic>> alerts});
 
 /// A customer the owner added. The key is what the customer types in EcoSafar Drive.
 class Customer {
@@ -314,7 +392,15 @@ extension CustomerApi on Api {
     return (customers: cs, phones: ps, settings: FleetSettings.from(m['settings']));
   }
 
-  Future<Book> customers() async => _book(await call('customers'));
+  Future<Book> customers() async => _book(await cached('customers', 'customers'));
+  Book parseBook(Map<String, dynamic> m) => _book(m);
+
+  /// Removes a phone's registration (server v7).
+  Future<Book> deletePhone(String device) async => _book(await call('deletePhone', {'device': device}));
+
+  /// Removes a car, its customer and phones (server v7). [confirm] is the car number the owner typed.
+  Future<Book> deleteCar(String vehicle, String confirm, {required bool data}) async =>
+      _book(await call('deleteCar', {'vehicle': vehicle, 'confirm': confirm, 'data': data}));
 
   Future<Book> saveCustomer(Map<String, Object?> c, {bool edit = false}) async =>
       _book(await call('saveCustomer', {'customer': c, 'edit': edit}));
