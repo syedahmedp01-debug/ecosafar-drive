@@ -238,6 +238,39 @@ void main() {
     await p.close();
   });
 
+  test('Bluetooth is lost for five minutes on the road: one trip, nothing missing', () async {
+    final b = Pack(real: 200), p = await Phone.start(Phone.tempPath());
+    addTearDown(() => clockNow = DateTime.now);
+    var t = DateTime.now().subtract(const Duration(hours: 5)), lat = 33.70;
+    clockNow = () => t;
+    void second(double kmh, double amps, {bool heard = true}) {
+      t = t.add(const Duration(seconds: 1));
+      lat += kmh / 3.6 / 111320;
+      if (t.second.isEven) p.gps.feed(_fix(t, lat, 73.05, kmh));
+      final x = b.read(t, amps, 1);
+      if (heard) {
+        p.bms.lastFrameAt = t;
+        p.engine.onBms(x);
+      } else if (t.second.isEven) {
+        p.engine.tickNow();
+      }
+    }
+
+    for (var i = 0; i < 1500; i++) {
+      second(45, -90, heard: i < 600 || i >= 900);
+    }
+    for (var i = 0; i < 700; i++) {
+      second(0, -1);
+    }
+    await settle();
+    final trip = p.engine.trips.single;
+    expect(trip['km'] as double, closeTo(1500 * 45 / 3600, 0.5));
+    expect(trip['ah'] as double, closeTo(90 * 1500 / 3600, 1.5));
+    expect(p.engine.odoNowKm, closeTo(1500 * 45 / 3600, 0.5));
+    expect(((trip['end_t'] as int) - (trip['start_t'] as int)) / 1000, closeTo(1500, 40));
+    await p.close();
+  });
+
   test('kilometres without energy are no trip', () {
     expect(isGhost(12, 40), isTrue);
     expect(isGhost(12, 1200), isFalse);
