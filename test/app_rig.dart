@@ -30,11 +30,11 @@ class BlankTiles extends TileProvider {
 }
 
 /// The app's fonts and icons, so that texts have their true widths.
-Future<void> loadFonts() async {
+Future<void> loadFonts([String dir = 'assets/fonts']) async {
   Future<ByteData> file(String p) async => ByteData.sublistView(File(p).readAsBytesSync());
   final b = FontLoader('Barlow');
   for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    b.addFont(file('assets/fonts/Barlow-$w.ttf'));
+    b.addFont(file('$dir/Barlow-$w.ttf'));
   }
   await b.load();
   await (FontLoader('DMSerif')..addFont(file('assets/fonts/DMSerifDisplay-Regular.ttf'))).load();

@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../core/clock.dart';
 import 'design.dart';
 
 enum CarState { off, on, driving, charging }
@@ -39,7 +40,7 @@ class SkyLook {
     return (C.dark ? _dark : _light)[i];
   }
 
-  static SkyLook now() => at(DateTime.now());
+  static SkyLook now() => at(clockNow());
 
   Color get ink => night ? const Color(0xFFF1F8FB) : const Color(0xFF0F2430);
   Color get inkSoft => night ? const Color(0xFFB9D0DB) : const Color(0xFF3D5563);
