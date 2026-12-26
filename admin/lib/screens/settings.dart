@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../book.dart';
 import '../core/theme.dart';
+import '../notify.dart';
+import '../stats.dart';
 import '../ui/widgets/kit.dart';
 import '../widgets/sections.dart';
 
@@ -23,9 +25,10 @@ class SettingsScreen extends StatelessWidget {
           onTap: url.isEmpty ? null : () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
         );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-      Text('Settings', style: tHeader),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Settings', style: tHeader.copyWith(fontSize: 30))),
       const SizedBox(height: 12),
       const AiBox(),
+      const NotifyBox(),
       const FleetSettingsBox(),
       Box(
         title: 'Your data in Google Drive',
@@ -61,7 +64,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
       ),
-      const Hint('EcoSafar Admin 2.0 · only for the company owner. Keep this phone locked.'),
+      const Hint('EcoSafar Admin 3.0 · only for the company owner. Keep this phone locked.'),
     ]);
   }
 }
@@ -141,6 +144,60 @@ class _AiBoxState extends State<AiBox> {
                 const Hint('The key is kept on your server, not on this phone. On the free tier Google may use what is sent to improve its '
                     'products, and people may read it. So names, phone numbers, car numbers, places and trip times are never sent.'),
               ]),
+      );
+}
+
+/// What this phone tells the owner while the app is closed.
+class NotifyBox extends StatefulWidget {
+  const NotifyBox({super.key});
+  @override
+  State<NotifyBox> createState() => _NotifyBoxState();
+}
+
+class _NotifyBoxState extends State<NotifyBox> {
+  bool busy = false;
+
+  Future<void> _set(bool v) async {
+    setState(() => busy = true);
+    var msg = '';
+    try {
+      if (!await Notifier.I.setOn(v)) msg = 'Android does not allow notifications for this app. Allow them in the phone\'s settings first.';
+    } catch (e) {
+      msg = 'Notifications could not be switched on: $e';
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (msg.isNotEmpty) toast(context, msg);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Notifier.I.on, Notifier.I.kinds]),
+        builder: (context, _) {
+          final on = Notifier.I.on.value;
+          return Box(
+            title: 'Notifications',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: on,
+                onChanged: busy ? null : _set,
+                title: Text('Watch the cars while the app is closed', style: tBody),
+                subtitle: Text('This phone looks about every 15 minutes', style: tSmall),
+              ),
+              if (on)
+                for (final (k, title, sub) in kNoticeKinds)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: Notifier.I.kinds.value.contains(k),
+                    onChanged: (v) => Notifier.I.setKind(k, v == true),
+                    title: Text(title, style: tBody),
+                    subtitle: Text(sub, style: tSmall),
+                  ),
+              if (on) const Hint('Android can look less often to save battery. If nothing arrives, set the battery use of EcoSafar Admin to "Unrestricted".'),
+            ]),
+          );
+        },
       );
 }
 

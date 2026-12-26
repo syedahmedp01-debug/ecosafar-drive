@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
 import '../store.dart';
@@ -16,8 +17,8 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: BorderSide(color: accent?.withValues(alpha: 0.55) ?? C.line),
+      borderRadius: BorderRadius.circular(24),
+      side: accent == null ? BorderSide.none : BorderSide(color: accent!.withValues(alpha: 0.55)),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -48,7 +49,10 @@ class Section {
 
   /// The body brings its own cards (older panels): it is shown below the title, not inside a card.
   final bool bare;
-  const Section(this.id, this.title, this.icon, this.builder, {this.trailing, this.open = true, this.bare = false});
+
+  /// The tab of the page it belongs to (pages without tabs: 0).
+  final int group;
+  const Section(this.id, this.title, this.icon, this.builder, {this.trailing, this.open = true, this.bare = false, this.group = 0});
 }
 
 class SectionCard extends StatelessWidget {
@@ -63,13 +67,14 @@ class SectionCard extends StatelessWidget {
       button: true,
       expanded: open,
       child: InkWell(
-        onTap: () => layout.setOpen(s.id, !open),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          layout.setOpen(s.id, !open);
+        },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+          padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
           child: Row(children: [
-            Icon(s.icon, size: 20, color: open ? C.blue : C.muted),
-            const SizedBox(width: 10),
-            Expanded(child: Text(s.title, style: tTitle.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text(s.title, style: tTitle.copyWith(fontSize: 18, color: open ? C.text : C.muted), maxLines: 1, overflow: TextOverflow.ellipsis)),
             if (s.trailing != null) ...[const SizedBox(width: 8), s.trailing!],
             const SizedBox(width: 4),
             AnimatedRotation(
@@ -88,7 +93,7 @@ class SectionCard extends StatelessWidget {
       child: !open
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: s.bare ? const EdgeInsets.only(top: 12) : const EdgeInsets.fromLTRB(16, 2, 16, 16),
+              padding: s.bare ? const EdgeInsets.only(top: 12) : const EdgeInsets.fromLTRB(18, 2, 18, 18),
               child: SizedBox(width: double.infinity, child: Builder(builder: s.builder)),
             ),
     );
@@ -105,7 +110,24 @@ class SectionList extends StatelessWidget {
   final List<Section> sections;
   final List<Widget> header;
   final Future<void> Function() onRefresh;
-  const SectionList({super.key, required this.layout, required this.sections, required this.onRefresh, this.header = const []});
+
+  /// Only the sections of this tab are shown.
+  final int group;
+
+  /// Stays at the top while the page scrolls (the tabs), [pinnedHeight] high.
+  final Widget? pinned;
+  final double pinnedHeight;
+  final ScrollController? controller;
+  const SectionList(
+      {super.key,
+      required this.layout,
+      required this.sections,
+      required this.onRefresh,
+      this.header = const [],
+      this.group = 0,
+      this.pinned,
+      this.pinnedHeight = 60,
+      this.controller});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -114,30 +136,55 @@ class SectionList extends StatelessWidget {
           final by = {for (final s in sections) s.id: s};
           final show = [
             for (final id in layout.arrange([for (final s in sections) s.id]))
-              if (!layout.hidden.contains(id)) by[id]!
+              if (!layout.hidden.contains(id) && by[id]!.group == group) by[id]!
           ];
-          final hidden = sections.length - show.length;
+          final hidden = sections.where((s) => layout.hidden.contains(s.id)).length;
           return RefreshIndicator(
             onRefresh: onRefresh,
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-              itemCount: header.length + show.length + 1,
-              itemBuilder: (context, i) {
-                if (i < header.length) return header[i];
-                final k = i - header.length;
-                if (k < show.length) return SectionCard(show[k], layout, key: ValueKey(show[k].id));
-                return Center(
-                  child: TextButton.icon(
-                    onPressed: () => customise(context, layout, sections),
-                    icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
-                    label: Text(hidden == 0 ? 'Arrange sections' : 'Arrange sections · $hidden hidden'),
+            child: CustomScrollView(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                  sliver: SliverList(delegate: SliverChildListDelegate(header)),
+                ),
+                if (pinned != null) SliverPersistentHeader(pinned: true, delegate: _Pinned(pinned!, pinnedHeight)),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
+                  sliver: SliverList.builder(
+                    itemCount: show.length + 1,
+                    itemBuilder: (context, k) {
+                      if (k < show.length) return SectionCard(show[k], layout, key: ValueKey(show[k].id));
+                      return Center(
+                        child: TextButton.icon(
+                          onPressed: () => customise(context, layout, sections),
+                          icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+                          label: Text(hidden == 0 ? 'Arrange sections' : 'Arrange sections · $hidden hidden'),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             ),
           );
         },
       );
+}
+
+class _Pinned extends SliverPersistentHeaderDelegate {
+  final Widget child;
+  final double height;
+  _Pinned(this.child, this.height);
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+  @override
+  Widget build(BuildContext context, double shrink, bool over) => ColoredBox(color: over || shrink > 0 ? C.bg : Colors.transparent, child: child);
+  @override
+  bool shouldRebuild(_Pinned old) => old.child != child || old.height != height;
 }
 
 /// Show or hide sections, and drag them into another order.
@@ -246,10 +293,11 @@ class LegendDot extends StatelessWidget {
 /// "Update the server" note for features that need the newer script.
 class NeedServer extends StatelessWidget {
   final String what;
-  const NeedServer(this.what, {super.key});
+  final int version;
+  const NeedServer(this.what, {super.key, this.version = 7});
   @override
   Widget build(BuildContext context) => Hint(
-      '$what needs EcoSafar server version 7. Paste the new script in script.google.com and deploy a new version.',
+      '$what needs EcoSafar server version $version. Paste the new script in script.google.com and deploy a new version.',
       color: C.warn,
       icon: Icons.system_update_alt);
 }

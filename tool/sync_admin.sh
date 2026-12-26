@@ -1,12 +1,11 @@
 #!/bin/bash
-# Copies the shared design (colours, fonts, logo, widgets, charts) from EcoSafar Drive into the
-# Admin app, so both apps always look the same. Run from the repository root.
+# Copies what EcoSafar Drive and the Admin app must have in common: the brand images, the fonts and
+# the BMS protocol. The Admin app has its own look (admin/lib/core, admin/lib/ui), so a redesign of
+# the driver app does not change it. Run from the repository root.
 set -e
-mkdir -p admin/lib/core admin/lib/ui/widgets admin/assets
-cp lib/core/theme.dart lib/core/format.dart admin/lib/core/
-cp lib/ui/widgets/kit.dart lib/ui/widgets/charts.dart admin/lib/ui/widgets/
-mkdir -p admin/lib/bms
+mkdir -p admin/assets admin/lib/bms
 cp lib/bms/jk_protocol.dart admin/lib/bms/   # BMS settings, limits and cell data, same as the car's app
 rm -rf admin/assets/brand admin/assets/fonts
 cp -r assets/brand assets/fonts admin/assets/
+cp admin/brand/assets/*.png admin/assets/brand/   # the Admin app has its own logo (admin/brand/make_logo.js)
 echo "admin app synced"
