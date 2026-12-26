@@ -65,6 +65,8 @@ class Db {
     const columns = {
       'trips': {
         'brake_wh': 'REAL', // energy lost in the brakes (estimate from GPS speed)
+        'air_wh': 'REAL', // energy that went into pushing the air (estimate)
+        'idle_wh': 'REAL', // energy used while the car stood
         'hard': 'INTEGER', // hard brakings
         'dropped': 'INTEGER', // GPS points no car could have reached
         'ghost': 'INTEGER', // 1 = the battery shows that the car did not drive

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../bms/bms_service.dart';
 import '../bms/jk_protocol.dart';
+import '../core/clock.dart';
 import '../core/format.dart';
 import '../core/mathx.dart';
 import '../data/config.dart';
@@ -114,7 +115,7 @@ class Engine extends ChangeNotifier {
   DateTime _lastUi = DateTime.fromMillisecondsSinceEpoch(0);
 
   void _uiTick([bool force = false]) {
-    final now = DateTime.now();
+    final now = clockNow();
     if (!force && now.difference(_lastUi).inMilliseconds < 450) return;
     _lastUi = now;
     live.tick();
@@ -135,8 +136,12 @@ class Engine extends ChangeNotifier {
   // ---- trip ----
   bool tripActive = false;
   int? tripId;
+  Future<int>? _opening; // the trip's row is being written
   DateTime? tripStart;
   double tripAh = 0, tripWh = 0, tripRegenAh = 0, tripRegenWh = 0, tripMaxA = 0, tripMaxKw = 0, tripMaxSpd = 0;
+  /// Energy that went out while the car stood (lights, fan, air conditioner …).
+  double tripIdleWh = 0;
+  int _jumps0 = 0;
   double tripMoveS = 0, tripMaxTemp = 0, _tripOdo0 = 0;
   int tripSoc0 = 0, tripHarsh = 0;
   double? tripLat0, tripLon0;
@@ -175,6 +180,8 @@ class Engine extends ChangeNotifier {
   // ---- daily accumulators (flushed every minute) ----
   double _dOut = 0, _dIn = 0, _dRegen = 0, _dDrive = 0, _dCharge = 0, _dOn = 0, _dMaxSpd = 0, _dMaxDelta = 0;
   int _dTrips = 0;
+  final _rest = RestSpread();
+  double? _restMv;
   double _lastOdo = 0;
   DateTime? _lastFlush, _lastSample, _lastNotif, _lastLowCell;
   String _lastNotifText = '';
@@ -182,6 +189,9 @@ class Engine extends ChangeNotifier {
   // ---- speed bins (window based) ----
   double _wKm0 = -1, _wWh = 0, _wS = 0;
   final Map<int, List<double>> speedBins = {}; // bin -> [km, wh]
+
+  /// The running trip's share of [speedBins]: counted when the trip proves to be a real one.
+  final Map<int, List<double>> _tripBins = {};
 
   // ---- caches for the screens ----
   List<Map<String, Object?>> trips = [], charges = [], daily = [], recentEvents = [];
@@ -250,7 +260,7 @@ class Engine extends ChangeNotifier {
     if (_demoTrips.isNotEmpty) trips = [..._demoTrips, ...trips];
     if (_demoCharges.isNotEmpty) charges = [..._demoCharges, ...charges];
     if (_demoDay.isNotEmpty) {
-      final key = dayKey(DateTime.now());
+      final key = dayKey(clockNow());
       final i = daily.indexWhere((r) => r['day'] == key);
       final row = i >= 0 ? Map<String, Object?>.of(daily[i]) : <String, Object?>{'day': key};
       for (final e in _demoDay.entries) {
@@ -313,7 +323,7 @@ class Engine extends ChangeNotifier {
   Future<void> event(String type, [String detail = '']) async {
     final f = gps.hasFix ? gps.last : null;
     final row = <String, Object?>{
-      't': DateTime.now().millisecondsSinceEpoch,
+      't': clockNow().millisecondsSinceEpoch,
       'type': type,
       'detail': detail,
       'lat': f?.lat,
@@ -362,6 +372,7 @@ class Engine extends ChangeNotifier {
     // 60 s per step for the state machines), and the energy across any gap comes from the BMS's
     // own Ah counter.
     final gap = rawDt > 20;
+    if (rawDt > 600 && persist) _wasAsleep(p, x);
     final dt = rawDt <= 180 ? math.min(rawDt, 60.0) : 0.0;
 
     final iAvg = (x.current + p.current) / 2, vAvg = (x.voltage + p.voltage) / 2;
@@ -390,7 +401,8 @@ class Engine extends ChangeNotifier {
     _charging(x, dt, ah, wh);
     _tripEnergy(p, x, dt, ah, wh);
     _speedWindow(dt, wh);
-    if (x.current.abs() < 5 && x.soc > 15 && x.soc < 92) _dMaxDelta = math.max(_dMaxDelta, x.deltaMv);
+    _restMv = _rest.add(t.millisecondsSinceEpoch, x.current, x.soc, x.deltaMv);
+    _dMaxDelta = math.max(_dMaxDelta, _restMv ?? 0);
     _lowCell(x, t);
     _sample(x, t, jumped: (x.soc - p.soc).abs() >= 2);
     if (_lastFlush == null || t.difference(_lastFlush!).inSeconds >= 60) {
@@ -401,12 +413,21 @@ class Engine extends ChangeNotifier {
     _uiTick();
   }
 
+  /// Android froze the app or the phone was away for more than 10 minutes: the trip ended where its
+  /// readings stopped, and so did a charge when the charger is no longer connected.
+  void _wasAsleep(BmsData last, BmsData x) {
+    if (tripActive) unawaited(endTrip(at: last.t, atKm: _kmAtFrame));
+    if (ignition) _setIgnition(false, last.t);
+    drive.reset();
+    if (charging && x.current < 0.3) unawaited(_endCharge(last));
+  }
+
   void _afterFrame(BmsData x) {
     _alerts(x);
     book.cellReading(x, cellIrMilli);
     if (tripActive) _kmAtFrame = tripKm;
     if (persist && (tripActive || charging)) {
-      final now = DateTime.now();
+      final now = clockNow();
       if (_lastSaved == null || now.difference(_lastSaved!).inSeconds >= 15) unawaited(_saveRunning());
     }
   }
@@ -478,10 +499,10 @@ class Engine extends ChangeNotifier {
   @visibleForTesting
   void tickNow() => _tick();
 
-  DateTime _tickLast = DateTime.now();
+  DateTime _tickLast = clockNow();
   DateTime? _lastWake, _lastFigures;
   void _tick() {
-    final now = DateTime.now();
+    final now = clockNow();
     if (_lastWake == null || now.difference(_lastWake!).inMinutes >= 5) {
       _lastWake = now;
       _wakeLock();
@@ -501,9 +522,9 @@ class Engine extends ChangeNotifier {
     }
     // GPS fast while the car is on (or it is not known), slow while it is off or charging
     unawaited(gps.setActive(tripActive || ignition || (bms.streaming && !charging)));
-    if (_lastFigures == null || now.difference(_lastFigures!).inMinutes >= (charging ? 3 : 15)) {
+    if (_lastFigures == null || now.difference(_lastFigures!).inSeconds >= (!persist ? 15 : charging ? 180 : 900)) {
       _lastFigures = now;
-      if (bms.streaming) unawaited(book.run());
+      if (bms.streaming || !persist) unawaited(book.run());
     }
     if (_lastNotif == null || now.difference(_lastNotif!).inSeconds >= 20) {
       _lastNotif = now;
@@ -628,7 +649,7 @@ class Engine extends ChangeNotifier {
   // ---- car on/off and trips (rules in drive_detector.dart) ----
   void _stateStep(double dt, double? current, DateTime t) {
     // without a recent GPS fix the last speed is old news: treat it as unknown (0)
-    var spd = gps.hasFix ? gps.speedKmh : 0.0;
+    var spd = gps.nowKmh;
     // GPS alone (no BMS data) may keep a running trip going, but it may not switch the car on or
     // start a trip unless this phone was with the car (BMS) in the last 10 minutes. So the other
     // phones of a family, or a phone riding in another vehicle, never record trips for this car.
@@ -680,10 +701,13 @@ class Engine extends ChangeNotifier {
   Future<void> startTrip() async {
     if (tripActive) return;
     tripActive = true;
-    tripStart = d?.t ?? DateTime.now();
-    if (bms.state != LinkState.demo && d != null && DateTime.now().difference(d!.t).inSeconds > 30) {
-      tripStart = DateTime.now();
+    tripStart = d?.t ?? clockNow();
+    if (bms.state != LinkState.demo && d != null && clockNow().difference(d!.t).inSeconds > 30) {
+      tripStart = clockNow();
     }
+    tripIdleWh = 0;
+    _tripBins.clear();
+    _jumps0 = gps.jumps;
     tripAh = tripWh = tripRegenAh = tripRegenWh = tripMaxA = tripMaxKw = tripMaxSpd = 0;
     tripMoveS = 0;
     tripMaxTemp = d?.battTemp ?? 0;
@@ -699,15 +723,19 @@ class Engine extends ChangeNotifier {
     tripResumed = false;
     _kmAtFrame = 0;
     if (persist) {
-      tripId = await db.insert('trips', {
+      final mine = _opening = db.insert('trips', {
         'start_t': tripStart!.millisecondsSinceEpoch,
         'soc_start': tripSoc0,
         'start_lat': tripLat0,
         'start_lon': tripLon0,
         'up': 0,
       });
+      final id = await mine;
+      if (!identical(_opening, mine)) return; // it ended already
+      _opening = null;
+      tripId = id;
     }
-    if (f != null && DateTime.now().difference(f.t).inSeconds < 60) onFix(f);
+    if (f != null && clockNow().difference(f.t).inSeconds < 60) onFix(f);
     event('trip_start', 'SOC $tripSoc0%');
     _wakeLock();
     if (persist) unawaited(_saveRunning());
@@ -718,13 +746,13 @@ class Engine extends ChangeNotifier {
   double get tripNetWh => tripWh - tripRegenWh;
   double? get tripWhKm => tripKm > 0.2 ? tripNetWh / tripKm : null;
   double? get tripKmAh => (tripAh - tripRegenAh) > 0.05 && tripKm > 0.2 ? tripKm / (tripAh - tripRegenAh) : null;
-  Duration get tripDuration => tripStart == null ? Duration.zero : (d?.t ?? DateTime.now()).difference(tripStart!);
+  Duration get tripDuration => tripStart == null ? Duration.zero : (d?.t ?? clockNow()).difference(tripStart!);
 
   /// Ends the trip. [at] = when the car stopped (the trip keeps running for a while at a stop,
   /// so the waiting time is not added to the trip). [atKm] = the distance at that moment.
   Future<void> endTrip({DateTime? at, double? atKm}) async {
     if (!tripActive) return;
-    var end = bms.state == LinkState.demo ? (d?.t ?? DateTime.now()) : DateTime.now();
+    var end = bms.state == LinkState.demo ? (d?.t ?? clockNow()) : clockNow();
     if (at != null && tripStart != null && at.isBefore(end) && at.isAfter(tripStart!)) {
       final waitS = end.difference(at).inMilliseconds / 1000;
       _dDrive = math.max(0, _dDrive - waitS);
@@ -733,11 +761,14 @@ class Engine extends ChangeNotifier {
     final km = atKm != null && atKm > 0 ? math.min(atKm, tripKm) : tripKm;
     tripActive = false;
     drive.tripSaved();
-    final id = tripId;
+    final open = tripId, opening = _opening;
     tripId = null;
+    _opening = null;
+    Future<int?> row0() async => open ?? await opening;
     if (persist) unawaited(_saveRunning());
     final f = gps.last;
     if (km < 0.3 && tripAh < 0.5) {
+      final id = await row0();
       if (id != null) {
         await db.delete('trips', 'id = ?', [id]);
         await db.delete('gps', 'trip = ? AND up = 0', [id]);
@@ -750,6 +781,15 @@ class Engine extends ChangeNotifier {
       final clean = CleanTrack(track, Set.of(liveBreaks), 0);
       final st = trackStats(clean);
       _dTrips++;
+      if (!isGhost(km, tripNetWh)) {
+        for (final x in _tripBins.entries) {
+          final b = speedBins.putIfAbsent(x.key, () => [0, 0]);
+          b[0] += x.value[0];
+          b[1] += x.value[1];
+          if (persist) unawaited(db.addSpeedBin(x.key, x.value[0], x.value[1]));
+        }
+      }
+      _tripBins.clear();
       final row = <String, Object?>{
         'end_t': end.millisecondsSinceEpoch,
         'km': km,
@@ -768,12 +808,15 @@ class Engine extends ChangeNotifier {
         'harsh': tripHarsh,
         'score': _score(whKm, km),
         'brake_wh': st.brakeWh,
+        'air_wh': st.airWh,
+        'idle_wh': tripIdleWh,
         'hard': st.hardBrakes.round(),
-        'dropped': 0,
+        'dropped': math.max(0, gps.jumps - _jumps0),
         'ghost': isGhost(km, tripNetWh) ? 1 : 0,
         'clean': kTripCheck,
         'resumed': tripResumed ? 1 : 0,
       };
+      final id = await row0();
       if (id != null) await db.update('trips', {...row, 'up': 0}, 'id = ?', [id]);
       if (!persist) {
         final did = -(++_demoIds);
@@ -810,6 +853,7 @@ class Engine extends ChangeNotifier {
     if (ah < 0) {
       tripAh -= ah;
       tripWh -= wh;
+      if (dt < 60 && gps.nowKmh < 3) tripIdleWh -= wh;
     } else {
       tripRegenAh += ah;
       tripRegenWh += wh;
@@ -856,10 +900,9 @@ class Engine extends ChangeNotifier {
       if (km > 0.03 && _wWh > -50) {
         final spd = km / (_wS / 3600);
         final bin = math.min(4, spd ~/ 20);
-        final b = speedBins.putIfAbsent(bin, () => [0, 0]);
+        final b = _tripBins.putIfAbsent(bin, () => [0, 0]);
         b[0] += km;
         b[1] += _wWh;
-        if (persist) db.addSpeedBin(bin, km, _wWh);
       }
       _wKm0 = gps.odoKm;
       _wWh = 0;
@@ -870,7 +913,7 @@ class Engine extends ChangeNotifier {
   // ---- charging sessions ----
   void _charging(BmsData x, double dt, double ah, double wh) {
     if (!charging) {
-      if (x.current > 1.0 && gps.speedKmh < 3) {
+      if (x.current > 1.0 && gps.nowKmh < 3) {
         _chgOn += dt;
         _pendAh += math.max(0, ah);
         _pendWh += math.max(0, wh);
@@ -978,7 +1021,7 @@ class Engine extends ChangeNotifier {
     active.sort((p, q) => q.level.compareTo(p.level)); // most serious first
     _alertsChanged = true;
     final last = _cooldown[a.key];
-    final now = DateTime.now();
+    final now = clockNow();
     if (last != null && now.difference(last) < cool) return;
     _cooldown[a.key] = now;
     if (!persist) return;
@@ -1028,10 +1071,11 @@ class Engine extends ChangeNotifier {
     } else if (x.mosTemp < 70) {
       _clear('moshot');
     }
-    if (x.deltaMv >= cfg.deltaAlertMv && x.current.abs() < 5 && x.soc > 15 && x.soc < 92) {
-      _raise(AlertItem('delta', 1, 'Cell imbalance', 'Cells differ by ${f0(x.deltaMv)} mV (cell ${x.minIdx + 1} lowest).'),
+    final rest = _restMv;
+    if (rest != null && rest >= cfg.deltaAlertMv) {
+      _raise(AlertItem('delta', 1, 'Cell imbalance', 'At rest the cells differ by ${f0(rest)} mV (cell ${x.minIdx + 1} lowest).'),
           cool: const Duration(hours: 6));
-    } else if (x.deltaMv < cfg.deltaAlertMv * 0.7) {
+    } else if (rest != null && rest < cfg.deltaAlertMv * 0.7) {
       _clear('delta');
     }
     final faults = x.alarms & ~(1 << 3);
@@ -1064,7 +1108,7 @@ class Engine extends ChangeNotifier {
     final f = gps.hasFix ? gps.last : null;
     if (charging) chgCurve.add(CurvePoint(t, x.voltage, x.current, x.soc));
     final s = Smp(t.millisecondsSinceEpoch, x.voltage, x.current, x.soc, x.minCell, x.maxCell,
-        temp: x.battTemp, spd: gps.speedKmh, lat: f?.lat, lon: f?.lon);
+        temp: x.battTemp, spd: gps.nowKmh, lat: f?.lat, lon: f?.lon);
     book.add(s);
     if (!persist) {
       demoSamples.add(s);
@@ -1080,7 +1124,7 @@ class Engine extends ChangeNotifier {
       'cmax': x.maxCell,
       'temp': x.battTemp,
       'mos': x.mosTemp,
-      'spd': gps.speedKmh,
+      'spd': gps.nowKmh,
       'lat': f?.lat,
       'lon': f?.lon,
     });

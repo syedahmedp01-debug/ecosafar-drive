@@ -196,7 +196,7 @@ class Uploader extends ChangeNotifier {
           't': DateTime.now().millisecondsSinceEpoch,
           if (f != null) 'lat': _n(f.lat, 6),
           if (f != null) 'lon': _n(f.lon, 6),
-          'spd': _n(engine.gps.speedKmh, 1),
+          'spd': _n(engine.gps.nowKmh, 1),
           'soc': x?.soc,
           'kw': _n(x?.powerKw, 2),
           'v': _n(x?.voltage, 2),

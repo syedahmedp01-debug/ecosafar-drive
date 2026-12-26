@@ -1,7 +1,7 @@
 part of 'engine.dart';
 
 /// Raise when the check of finished trips changes: old trips are then checked again.
-const int kTripCheck = 1;
+const int kTripCheck = 2;
 
 /// Kilometres without energy: the battery shows that the car hardly moved (the GPS was wrong).
 bool isGhost(double km, double wh) => km >= 1 && wh / km < 25;
@@ -42,11 +42,20 @@ extension EngineHealth on Engine {
 
   double? get etaMin => etaTo(100);
 
+  /// The time at the car: the clock, or the simulated car's own time.
+  DateTime get carTime => persist ? clockNow() : d?.t ?? clockNow();
+
+  Future<List<IrAtSoc>> irByPercent() async =>
+      persist ? await book.irByPercent() : IrAtSoc.group([for (final x in ir) if (x.soc != null) (x.soc!, x.r25Milli, x.cellsMilli)]);
+
+  /// The counted percentage for one the BMS showed at time [t] (ms).
+  int realSocAt(num shown, int t) => (book.now?.soc.real(shown, t) ?? shown.toDouble()).round();
+
   /// While the phone is away from the charging car: about how full it is by now (an estimate).
   double? get awaySoc {
     final a = away;
     if (a == null || a.amps < 1) return null;
-    final h = DateTime.now().difference(a.since).inSeconds / 3600;
+    final h = clockNow().difference(a.since).inSeconds / 3600;
     return math.min(100, a.soc + a.amps * 0.95 * h / effCapacity * 100);
   }
 
@@ -140,8 +149,9 @@ extension EngineHealth on Engine {
 
   double? binWhKm(int bin) {
     final b = speedBins[bin];
-    if (b == null || b[0] < 3) return null;
-    return clampD(b[1] / b[0], 30, 500);
+    // less than 40 Wh/km on average is no driving: such figures come from GPS errors
+    if (b == null || b[0] < 3 || b[1] / b[0] < 40) return null;
+    return math.min(500, b[1] / b[0]);
   }
 
   double? rangeAtBin(int bin) {
@@ -211,7 +221,7 @@ extension EngineHealth on Engine {
   /// Totals of the last [days] days (0 = everything), without kilometres that the GPS made up.
   Summary summarize(int days, {int skip = 0}) {
     final s = Summary(cfg);
-    final now = DateTime.now();
+    final now = clockNow();
     final cut = days <= 0 ? '' : dayKey(DateTime(now.year, now.month, now.day - skip - days + 1));
     final last = dayKey(DateTime(now.year, now.month, now.day - skip));
     for (final r in daily) {
@@ -241,6 +251,54 @@ extension EngineHealth on Engine {
       s.inWh += _dIn;
     }
     return s;
+  }
+
+  /// Where the energy of the last [days] days went, from every trip's distance, speed and braking.
+  /// Tyres, air and brakes are worked out (see track.dart for the car's weight and drag), the rest
+  /// is what the battery gave beyond that: motor, controller, gearbox and hills.
+  EnergySplit energySplit(int days) {
+    final from = clockNow().subtract(Duration(days: days)).millisecondsSinceEpoch;
+    var tyres = 0.0, air = 0.0, brakes = 0.0, standing = 0.0, all = 0.0, regen = 0.0, km = 0.0;
+    for (final t in trips) {
+      if ((t['start_t'] as int) < from || t['brake_wh'] == null) continue;
+      final k = Engine.kmOf(t), wh = ((t['wh'] as num?) ?? 0).toDouble();
+      if (k < 0.5 || wh <= 0) continue;
+      // speed changes on the way: the mean of the squares is about a fifth above the squared mean
+      final v = clampD(((t['avg_spd'] as num?) ?? 0).toDouble(), 5, 110) / 3.6;
+      tyres += kCarKg * 9.81 * kCarCrr * k * 1000 / 3600;
+      air += (t['air_wh'] as num?)?.toDouble() ?? 0.6 * kCarCda * v * v * 1.2 * k * 1000 / 3600;
+      standing += ((t['idle_wh'] as num?) ?? 0).toDouble();
+      brakes += (t['brake_wh'] as num).toDouble();
+      regen += ((t['regen_wh'] as num?) ?? 0).toDouble();
+      all += wh;
+      km += k;
+    }
+    return EnergySplit(tyres, air, brakes, standing, math.max(0, all - tyres - air - brakes - standing), regen, all, km);
+  }
+
+  /// Totals per calendar month, newest last.
+  List<(DateTime, Summary)> months(int n) {
+    final now = clockNow();
+    final by = <String, Summary>{};
+    for (final r in daily) {
+      final s = by.putIfAbsent((r['day'] as String).substring(0, 7), () => Summary(cfg));
+      s.km += (r['km'] as num).toDouble();
+      s.outWh += (r['out_wh'] as num).toDouble();
+      s.regenWh += (r['regen_wh'] as num).toDouble();
+      s.days++;
+    }
+    for (final t in trips) {
+      if (t['ghost'] != 1) continue;
+      final s = by[dayKey(DateTime.fromMillisecondsSinceEpoch(t['start_t'] as int)).substring(0, 7)];
+      if (s != null) s.km = math.max(0, s.km - ((t['km'] as num?) ?? 0).toDouble());
+    }
+    return [
+      for (var i = n - 1; i >= 0; i--)
+        () {
+          final m = DateTime(now.year, now.month - i);
+          return (m, by[dayKey(m).substring(0, 7)] ?? Summary(cfg));
+        }()
+    ];
   }
 
   double? get paybackMonths {
@@ -291,3 +349,11 @@ extension EngineHealth on Engine {
 }
 
 CleanTrack _cleanJob((List<TrackPoint>, List<List<int>>) x) => cleanTrack(x.$1, x.$2);
+
+/// Wh per use, see [EngineHealth.energySplit].
+class EnergySplit {
+  /// Wh. [standing] is measured; [tyres], [air] and [brakes] are worked out from the speed; [rest] is
+  /// what the battery gave beyond that (motor, controller, gearbox, hills).
+  final double tyres, air, brakes, standing, rest, regen, all, km;
+  const EnergySplit(this.tyres, this.air, this.brakes, this.standing, this.rest, this.regen, this.all, this.km);
+}

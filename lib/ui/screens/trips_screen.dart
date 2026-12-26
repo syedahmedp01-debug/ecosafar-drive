@@ -1,18 +1,19 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../app_state.dart';
 import '../../cloud/cloud_car.dart';
 import '../../core/format.dart';
-import '../../core/theme.dart';
 import '../../logic/engine.dart';
-import '../widgets/charts.dart';
-import '../widgets/common.dart';
+import '../drive/design.dart';
+import '../drive/plots.dart';
+import '../drive/route.dart';
+import '../pages/energy_page.dart';
+import '../pages/impact_page.dart';
+import '../pages/trip_page.dart';
 
+/// Trips tab: totals, kilometres per day, and every trip with a small drawing of its route.
 class TripsScreen extends StatefulWidget {
   const TripsScreen({super.key});
   @override
@@ -23,353 +24,255 @@ class _TripsScreenState extends State<TripsScreen> {
   int days = 30;
 
   @override
-  Widget build(BuildContext context) {
-    final a = AppState.I;
-    return ListenableBuilder(
-      listenable: Listenable.merge([a.engine, a.cloud]),
-      builder: (context, _) {
-        final e = a.engine;
-        final s = e.summarize(days);
-        // trips the car's other phones recorded (not on this phone), newest first with the own ones
+  Widget build(BuildContext context) => HistoryBuilder(builder: (context) {
+        final a = AppState.I, e = a.engine;
+        // trips the car's other phones recorded (not on this phone), together with the own ones
         final own = {for (final t in e.trips) ((t['start_t'] as num?) ?? 0).toInt() ~/ 60000};
         final others = [
           for (final t in a.cloud.otherTrips)
             if (!own.contains(((t['start'] as num?) ?? 0).toInt() ~/ 60000)) CloudCar.asLocalTrip(t)
         ];
-        final all = [...e.trips, ...others]
-          ..sort((x, y) => ((y['start_t'] as num?) ?? 0).compareTo((x['start_t'] as num?) ?? 0));
-        final otherKm = others.fold<double>(0, (k, t) => k + ((t['km'] as num?) ?? 0).toDouble());
-        final today = DateTime.now();
-        final last14 = List.generate(14, (i) => DateTime(today.year, today.month, today.day).subtract(Duration(days: 13 - i)));
-        final byDay = {for (final r in e.daily) r['day'] as String: r};
-        final km14 = [for (final d in last14) ((byDay[dayKey(d)]?['km'] as num?) ?? 0).toDouble()];
-        final binVals = [for (var b = 0; b < 5; b++) e.binWhKm(b) ?? 0.0];
-        final pay = e.paybackMonths;
-        return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          Row(children: [
-            Text('Trips & usage', style: tHeader),
-            const Spacer(),
-            for (final d in const [7, 30, 365])
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: ChoiceChip(
-                  label: Text(d == 365 ? '1 yr' : '$d d'),
-                  selected: days == d,
-                  onSelected: (_) => setState(() => days = d),
-                  selectedColor: C.green.withValues(alpha: 0.2),
-                  side: BorderSide(color: C.line),
-                  labelStyle: TextStyle(fontFamily: kFont, color: days == d ? C.green : C.muted, fontWeight: FontWeight.w600),
-                  showCheckmark: false,
-                ),
-              ),
+        final all = [...e.trips, ...others]..sort((x, y) => ((y['start_t'] as num?) ?? 0).compareTo((x['start_t'] as num?) ?? 0));
+        // one row per day head and per trip, built only when scrolled to
+        final rows = <Object>[];
+        String? day;
+        for (final t in all) {
+          final k = dayKey(DateTime.fromMillisecondsSinceEpoch((t['start_t'] as num).toInt()));
+          if (k != day) rows.add(k);
+          day = k;
+          rows.add(t);
+        }
+        final otherKm = others.fold<double>(0, (k, t) => k + Engine.kmOf(t));
+        final head = [
+          TabHead('Trips',
+              right: Choice<int>(items: const {7: '7 d', 30: '30 d', 365: '1 yr'}, value: days, onChanged: (v) => setState(() => days = v))),
+          _Totals(e, days),
+          _Distance(e, days),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _Door(Icons.bolt_outlined, 'Energy', 'Speeds, brakes, hours', () => go(context, const EnergyPage()))),
+            const SizedBox(width: 12),
+            Expanded(child: _Door(Icons.eco_outlined, 'Money and air', 'Savings, CO₂, payback', () => go(context, const ImpactPage()))),
           ]),
-          const SizedBox(height: 12),
-          Box(
-            title: days == 365 ? 'Last 12 months' : 'Last $days days',
-            child: StatGrid([
-              Stat('Driven', thousands(s.km), 'km', color: C.blue),
-              Stat('Energy', f1(s.kwh), 'kWh'),
-              Stat('Average', s.km > 0.5 ? f0(s.whPerKm) : '—', 'Wh/km'),
-              Stat('Electricity', rs(s.cost), ''),
-              Stat('Saved', s.km >= 0.5 ? rs(s.saved) : '—', '', color: C.green),
-              Stat('CO₂ avoided', s.km >= 0.5 ? f0(s.co2SavedKg) : '—', 'kg', color: C.teal),
-              Stat('Trips', '${s.trips}', ''),
-              Stat('Driving', f1(s.driveS / 3600), 'h'),
-              Stat('Cost', s.km > 0.5 ? f2(s.rsPerKm) : '—', 'Rs/km'),
-            ]),
-          ),
-          Box(title: 'Daily distance · 14 days (km)', child: barChart(km14, [for (final d in last14) dowLabel(d).substring(0, 2)], color: C.blue)),
-          Box(
-            title: 'Consumption by speed (Wh/km)',
-            child: Column(children: [
-              barChart(binVals, Engine.binLabels, color: C.green),
-              const Hint('Each bar is your real average at that speed. Lower is better.'),
-            ]),
-          ),
-          if (pay != null)
-            Box(
-              title: 'Conversion payback',
-              accent: C.green,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('≈ ${f1(pay)} months', style: numStyle(30, color: C.green, weight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text('Conversion ${rs(a.cfg.conversionCost)} paid back by fuel savings at your current driving.', style: tSmall),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+            child: Row(children: [
+              Expanded(child: Text('All trips', style: dTitle.copyWith(fontSize: 19))),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < 4; i++) ...[
+                  Container(width: 11, height: 4, decoration: BoxDecoration(color: kSpeedColors[i], borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(width: 3),
+                  Text(kSpeedNames[i], style: dTiny.copyWith(fontSize: 10.5)),
+                  if (i < 3) const SizedBox(width: 7),
+                ],
               ]),
-            ),
-          Box(
-            title: 'All trips',
-            child: all.isEmpty
-                ? const EmptyNote(Icons.route_outlined, 'No trips yet. They are recorded automatically.')
-                : Column(children: [
-                    if (others.isNotEmpty)
-                      Hint('${others.length} trip${others.length == 1 ? '' : 's'} (${f1(otherKm)} km) were recorded by '
-                          'the car\'s other phone${others.length == 1 ? '' : 's'}. The totals above count this phone only.',
-                          icon: Icons.cloud_outlined),
-                    for (final t in all.take(80)) _TripRow(t),
-                  ]),
+            ]),
           ),
-        ]);
-      },
+          if (others.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Note('${others.length} ${others.length == 1 ? 'trip' : 'trips'} (${f1(otherKm)} km) recorded by the car\'s other phones are in the list. '
+                  'The totals above count this phone.', icon: Icons.cloud_outlined),
+            ),
+          if (all.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Panel(child: Blank(Icons.route_outlined, 'No trips yet. They are recorded by themselves as soon as the car drives.')),
+            ),
+        ];
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+          itemCount: head.length + rows.length,
+          itemBuilder: (context, i) {
+            if (i < head.length) return head[i];
+            final r = rows[i - head.length];
+            if (r is String) return _DayHead(r, e);
+            final t = r as Map<String, Object?>;
+            return _TripRow(t, key: ValueKey('${t['id']}/${t['start_t']}'));
+          },
+        );
+      });
+}
+
+class _Totals extends StatelessWidget {
+  final Engine e;
+  final int days;
+  const _Totals(this.e, this.days);
+  @override
+  Widget build(BuildContext context) {
+    final s = e.summarize(days);
+    final ok = s.km >= 0.5;
+    final p = days >= 365 ? null : e.summarize(days, skip: days);
+    final diff = p == null || p.km < 5 ? null : (s.km / p.km - 1) * 100;
+    return Panel(
+      title: days == 365 ? 'Last 12 months' : 'Last $days days',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(thousands(s.km), style: dNum(42)),
+          Padding(padding: const EdgeInsets.only(left: 5, bottom: 4), child: Text('km', style: dNum(17, color: C.muted))),
+          const Spacer(),
+          if (diff != null)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text('${diff >= 0 ? '+' : '−'}${f0(diff.abs())}% against the $days days before', style: dTiny)),
+        ]),
+        const SizedBox(height: 18),
+        Figs([
+          Fig('Energy', f1(s.kwh), unit: 'kWh'),
+          Fig('Average use', ok ? f0(s.whPerKm) : '—', unit: 'Wh/km'),
+          Fig('Per km', ok ? 'Rs ${f1(s.rsPerKm)}' : '—'),
+          Fig('Electricity', rs(s.cost), size: 18),
+          Fig('Saved', ok ? rs(math.max(0, s.saved)) : '—', size: 18),
+          Fig('Won back', f1(s.regenWh / 1000), unit: 'kWh', size: 18),
+          Fig('Trips', '${s.trips}', size: 18),
+          Fig('Car on', f0(s.driveS / 3600), unit: 'h', size: 18),
+          Fig('Lost in brakes', s.brakePct == null ? '—' : f0(s.brakePct!), unit: '%', size: 18),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _Distance extends StatelessWidget {
+  final Engine e;
+  final int days;
+  const _Distance(this.e, this.days);
+  @override
+  Widget build(BuildContext context) {
+    if (days >= 365) {
+      final m = e.months(12);
+      return Panel(
+        title: 'Kilometres per month',
+        child: Bars(
+          key: const ValueKey('km-m'),
+          up: [for (final x in m) x.$2.km],
+          labels: [for (final x in m) monthLabel(x.$1).substring(0, 3)],
+          names: [for (final x in m) monthLabel(x.$1)],
+          color: Hue.mBlue,
+          read: (i) => '${monthLabel(m[i].$1)}: ${thousands(m[i].$2.km)} km${m[i].$2.km > 1 ? ', ${f0(m[i].$2.whPerKm)} Wh/km' : ''}',
+        ),
+      );
+    }
+    final t = DateTime.now(), n = days == 7 ? 7 : 30;
+    final list = [for (var i = n - 1; i >= 0; i--) DateTime(t.year, t.month, t.day - i)];
+    final by = {for (final r in e.daily) r['day'] as String: r};
+    // kilometres the GPS made up are not shown
+    final ghost = <String, double>{};
+    for (final x in e.trips) {
+      if (x['ghost'] != 1) continue;
+      final k = dayKey(DateTime.fromMillisecondsSinceEpoch((x['start_t'] as num).toInt()));
+      ghost[k] = (ghost[k] ?? 0) + ((x['km'] as num?) ?? 0).toDouble();
+    }
+    final km = [for (final d in list) math.max(0.0, ((by[dayKey(d)]?['km'] as num?) ?? 0).toDouble() - (ghost[dayKey(d)] ?? 0))];
+    return Panel(
+      title: 'Kilometres per day',
+      child: Bars(
+        key: ValueKey('km-$n'),
+        up: km,
+        labels: [for (final d in list) n == 7 ? dowLabel(d) : '${d.day}'],
+        color: Hue.mBlue,
+        read: (i) {
+          final wh = ((by[dayKey(list[i])]?['out_wh'] as num?) ?? 0).toDouble();
+          return '${dowLabel(list[i])} ${dayLabel(list[i])}: ${f1(km[i])} km${km[i] > 1 && wh > 0 ? ', ${f1(wh / 1000)} kWh' : ''}';
+        },
+      ),
+    );
+  }
+}
+
+class _Door extends StatelessWidget {
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback onTap;
+  const _Door(this.icon, this.title, this.sub, this.onTap);
+  @override
+  Widget build(BuildContext context) => Panel(
+        onTap: onTap,
+        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+        child: Row(children: [
+          Icon(icon, size: 23, color: C.text),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: dBody.copyWith(fontWeight: FontWeight.w600)),
+              Text(sub, style: dTiny, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+        ]),
+      );
+}
+
+class _DayHead extends StatelessWidget {
+  final String day;
+  final Engine e;
+  const _DayHead(this.day, this.e);
+  @override
+  Widget build(BuildContext context) {
+    final d = dayFromKey(day), t = DateTime.now();
+    final ago = DateTime(t.year, t.month, t.day).difference(DateTime(d.year, d.month, d.day)).inHours;
+    final name = ago < 12 ? 'Today' : (ago < 36 ? 'Yesterday' : '${dowLabel(d)} ${dayLabel(d)}');
+    var km = 0.0;
+    for (final x in e.trips) {
+      if (dayKey(DateTime.fromMillisecondsSinceEpoch((x['start_t'] as num).toInt())) == day) km += Engine.kmOf(x);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 7),
+      child: Row(children: [
+        Expanded(child: Text(name, style: dSub.copyWith(fontWeight: FontWeight.w600, color: C.text))),
+        if (km > 0) Text('${f1(km)} km', style: dSub),
+      ]),
     );
   }
 }
 
 class _TripRow extends StatelessWidget {
   final Map<String, Object?> t;
-  const _TripRow(this.t);
+  const _TripRow(this.t, {super.key});
 
   @override
   Widget build(BuildContext context) {
-    final start = DateTime.fromMillisecondsSinceEpoch(t['start_t'] as int);
-    final end = DateTime.fromMillisecondsSinceEpoch(t['end_t'] as int);
-    final km = (t['km'] as num).toDouble(), wh = (t['wh'] as num).toDouble();
-    final score = t['score'] as int?;
-    return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TripDetailPage(trip: t))),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: C.blue.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-            child: const Icon(Icons.route, color: C.blue, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(dateTimeLabel(start), style: tBody.copyWith(fontWeight: FontWeight.w600)),
-              Text('${dur(end.difference(start))} · SOC ${t['soc_start'] ?? '—'}→${t['soc_end'] ?? '—'}%', style: tSmall),
-              if (t['remote'] == true)
-                Text('by ${'${t['via']}'.isEmpty ? 'another phone' : t['via']}', style: tSmall.copyWith(color: C.blue)),
+    final start = DateTime.fromMillisecondsSinceEpoch((t['start_t'] as num).toInt());
+    final end = DateTime.fromMillisecondsSinceEpoch((t['end_t'] as num).toInt());
+    final km = Engine.kmOf(t), wh = ((t['wh'] as num?) ?? 0).toDouble(), ghost = t['ghost'] == 1;
+    final e = AppState.I.engine, a0 = t['soc_start'], a1 = t['soc_end'];
+    final soc = a0 is num && a1 is num
+        ? ', battery ${e.realSocAt(a0, start.millisecondsSinceEpoch)} to ${e.realSocAt(a1, end.millisecondsSinceEpoch)}%'
+        : '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Hue.panel,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Hue.rim)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => go(context, TripPage(t)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+            child: Row(children: [
+              RouteThumb(t),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${hm(start)}–${hm(end)}', style: dBody.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                      ghost
+                          ? 'GPS error, not counted'
+                          : '${dur(end.difference(start))}$soc',
+                      style: dTiny.copyWith(fontSize: 12.5)),
+                  if (t['remote'] == true)
+                    Text('by ${'${t['via']}'.isEmpty ? 'another phone' : t['via']}', style: dTiny, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(ghost ? '0 km' : '${f1(km)} km', style: dNum(17, color: ghost ? C.faint : null)),
+                const SizedBox(height: 5),
+                Text(km > 0.2 && wh > 0 && !ghost ? '${f0(wh / km)} Wh/km' : '', style: dTiny.copyWith(fontSize: 12.5)),
+              ]),
             ]),
           ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${f1(km)} km', style: numStyle(16)),
-            Text(km > 0.2 ? '${f0(wh / km)} Wh/km' : '—', style: tSmall),
-          ]),
-          if (score != null) ...[
-            const SizedBox(width: 10),
-            Container(
-              width: 34,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              decoration: BoxDecoration(
-                  color: (score >= 80 ? C.green : (score >= 60 ? C.warn : C.danger)).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8)),
-              child: Text('$score',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontFamily: kFont,
-                      fontWeight: FontWeight.w700,
-                      color: score >= 80 ? C.green : (score >= 60 ? C.warn : C.danger))),
-            ),
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-/// One trip on a map with its numbers and charts. `live` shows the current trip.
-class TripDetailPage extends StatefulWidget {
-  final Map<String, Object?>? trip;
-  final bool live;
-  const TripDetailPage({super.key, this.trip, this.live = false});
-
-  @override
-  State<TripDetailPage> createState() => _TripDetailPageState();
-}
-
-class _TripDetailPageState extends State<TripDetailPage> {
-  List<LatLng> pts = [];
-  List<FlSpot> speed = [], power = [];
-  bool loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.live) _load();
-  }
-
-  Future<void> _load() async {
-    final t = widget.trip!;
-    if (t['remote'] == true) {
-      // recorded by the car's other phone: the route comes from the EcoSafar cloud
-      final t0 = (t['start_t'] as num).toInt();
-      try {
-        final p = await AppState.I.uploader.cloudTrack(t0, (t['end_t'] as num).toInt());
-        if (!mounted) return;
-        setState(() {
-          pts = [for (final x in p) LatLng(x[1], x[2])];
-          speed = [for (final x in p) FlSpot((x[0] - t0) / 60000, x[3])];
-          loaded = true;
-        });
-      } catch (_) {
-        if (mounted) setState(() => loaded = true);
-      }
-      return;
-    }
-    final id = (t['id'] as num?)?.toInt() ?? 0;
-    if (id < 0) {
-      // a demo trip: its route is kept in memory only
-      final track = AppState.I.engine.demoTracks[id] ?? const [];
-      setState(() {
-        pts = [for (final p in track) LatLng(p[0], p[1])];
-        loaded = true;
-      });
-      return;
-    }
-    final db = AppState.I.db;
-    final g = await db.query('gps', where: 'trip = ?', whereArgs: [t['id']], orderBy: 't', limit: 20000);
-    final s = await db.query('samples',
-        where: 't >= ? AND t <= ?', whereArgs: [t['start_t'], t['end_t']], orderBy: 't', limit: 5000);
-    final t0 = t['start_t'] as int;
-    setState(() {
-      pts = [for (final r in g) LatLng((r['lat'] as num).toDouble(), (r['lon'] as num).toDouble())];
-      speed = [for (final r in g) FlSpot(((r['t'] as int) - t0) / 60000, ((r['spd'] as num?) ?? 0).toDouble())];
-      power = [
-        for (final r in s)
-          FlSpot(((r['t'] as int) - t0) / 60000, -((r['v'] as num).toDouble() * (r['i'] as num).toDouble()) / 1000)
-      ];
-      loaded = true;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final e = AppState.I.engine;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.live ? 'Trip in progress' : 'Trip')),
-      body: ListenableBuilder(
-        listenable: e,
-        builder: (context, _) {
-          final points = widget.live ? [for (final p in e.liveTrack) LatLng(p[0], p[1])] : pts;
-          return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                height: 300,
-                child: points.length < 2
-                    ? Container(
-                        color: C.card,
-                        child: Center(
-                          child: Text(!widget.live && !loaded ? 'Loading…' : 'No GPS route recorded for this trip',
-                              style: tSmall),
-                        ),
-                      )
-                    : _RouteMap(points: points),
-              ),
-            ),
-            const SizedBox(height: 12),
-            widget.live ? _liveStats(e) : _stats(widget.trip!),
-            if (!widget.live && speed.length > 1)
-              Box(
-                title: 'Speed (km/h)',
-                child: lineChart([speed], colors: const [C.blue], bottom: (v) => '${v.round()}m', bottomInterval: _interval(speed)),
-              ),
-            if (!widget.live && power.length > 1)
-              Box(
-                title: 'Power from battery (kW)',
-                child: lineChart([power], colors: const [C.green], bottom: (v) => '${v.round()}m', bottomInterval: _interval(power)),
-              ),
-          ]);
-        },
-      ),
-    );
-  }
-
-  double _interval(List<FlSpot> s) => math.max(1, (s.last.x / 5).ceilToDouble());
-
-  Widget _liveStats(Engine e) {
-    final w = e.tripWhKm, k = e.tripKmAh;
-    return Box(
-      child: StatGrid([
-        Stat('Distance', f1(e.tripKm), 'km', color: C.blue),
-        Stat('Time', dur(e.tripDuration), ''),
-        Stat('Top speed', f0(e.tripMaxSpd), 'km/h'),
-        Stat('Used', f2(e.tripNetWh / 1000), 'kWh'),
-        Stat('Wh/km', w == null ? '—' : f0(w), ''),
-        Stat('km per Ah', k == null ? '—' : f2(k), ''),
-        Stat('Regen', f2(e.tripRegenWh / 1000), 'kWh', color: C.green),
-        Stat('Peak power', f1(e.tripMaxKw), 'kW'),
-        Stat('Peak current', f0(e.tripMaxA), 'A'),
-      ]),
-    );
-  }
-
-  Widget _stats(Map<String, Object?> t) {
-    double n(String k) => ((t[k] as num?) ?? 0).toDouble();
-    final km = n('km'), wh = n('wh'), ah = n('ah');
-    final start = DateTime.fromMillisecondsSinceEpoch(t['start_t'] as int);
-    final end = DateTime.fromMillisecondsSinceEpoch(t['end_t'] as int);
-    final score = t['score'] as int?;
-    final cfg = AppState.I.cfg;
-    final cost = wh / 1000 / cfg.chargerEff * cfg.kwhPrice;
-    final petrol = cfg.petrolKmL > 0 ? km / cfg.petrolKmL * cfg.petrolPrice : 0;
-    return Column(children: [
-      Box(
-        title: '${dateTimeLabel(start)} – ${hm(end)}',
-        trailing: score == null ? null : Pill('Efficiency $score/100', color: score >= 80 ? C.green : C.warn),
-        child: StatGrid([
-          Stat('Distance', f1(km), 'km', color: C.blue),
-          Stat('Time', dur(end.difference(start)), ''),
-          Stat('Moving', dur(Duration(seconds: n('move_s').round())), ''),
-          Stat('Average', f0(n('avg_spd')), 'km/h'),
-          Stat('Top speed', f0(n('max_spd')), 'km/h'),
-          Stat('Energy', f2(wh / 1000), 'kWh'),
-          Stat('Wh/km', km > 0.2 ? f0(wh / km) : '—', ''),
-          Stat('km per Ah', ah > 0.05 ? f2(km / ah) : '—', ''),
-          Stat('Regen', f2(n('regen_wh') / 1000), 'kWh', color: C.green),
-          Stat('Peak power', f1(n('max_kw')), 'kW'),
-          Stat('Peak current', f0(n('max_a')), 'A'),
-          Stat('Max battery', n('max_temp') > 0 ? f0(n('max_temp')) : '—', '°C'),
-          Stat('SOC', '${t['soc_start']}→${t['soc_end']}', '%'),
-          Stat('Hard starts', '${t['harsh'] ?? 0}', ''),
-          Stat('Cost', rs(cost), ''),
-        ]),
-      ),
-      Box(
-        child: KV('Petrol Mehran would have cost', '${rs(petrol)} (saved ${rs(petrol - cost)})', color: C.green),
-      ),
-    ]);
-  }
-}
-
-class _RouteMap extends StatelessWidget {
-  final List<LatLng> points;
-  const _RouteMap({required this.points});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget dot(Color c) => Container(
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5)),
-        );
-    return FlutterMap(
-      options: MapOptions(
-        backgroundColor: C.bg2,
-        initialCameraFit: CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.all(36),
-          maxZoom: 16,
         ),
-        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
       ),
-      children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'pk.ecosafar.ecosafar_drive',
-          tileBuilder: darkModeTileBuilder,
-        ),
-        PolylineLayer(polylines: [
-          Polyline(points: points, strokeWidth: 8, color: C.blue.withValues(alpha: 0.25)),
-          Polyline(points: points, strokeWidth: 4, color: C.blue),
-        ]),
-        MarkerLayer(markers: [
-          Marker(point: points.first, width: 18, height: 18, child: dot(C.green)),
-          Marker(point: points.last, width: 18, height: 18, child: dot(C.danger)),
-        ]),
-        const SimpleAttributionWidget(source: Text('OpenStreetMap contributors')),
-      ],
     );
   }
 }

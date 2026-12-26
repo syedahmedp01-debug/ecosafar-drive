@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/clock.dart';
 import '../core/mathx.dart';
 import '../logic/track.dart';
 import 'speed_filter.dart';
@@ -44,7 +45,7 @@ class GpsService extends ChangeNotifier {
 
   /// Jumps thrown away since the app started, and whether the GPS is jumping right now.
   int get jumps => _track.jumps;
-  bool get jumping => _track.jumping && last != null && DateTime.now().difference(last!.t).inSeconds > 6;
+  bool get jumping => _track.jumping && last != null && clockNow().difference(last!.t).inSeconds > 6;
 
   /// Set by the engine: the battery gives no current for a while, so the car stands. GPS
   /// wandering then is no distance.
@@ -106,7 +107,10 @@ class GpsService extends ChangeNotifier {
   /// Where the last fix came from: 'gps' or 'network' (approximate).
   String source = '';
 
-  bool get hasFix => last != null && DateTime.now().difference(last!.t).inSeconds < 20;
+  bool get hasFix => last != null && clockNow().difference(last!.t).inSeconds < 20;
+
+  /// The speed now: without a recent position the last speed is old news (0).
+  double get nowKmh => hasFix ? speedKmh : 0;
 
   Future<Map<String, dynamic>> diagnose() async {
     try {
@@ -181,7 +185,7 @@ class GpsService extends ChangeNotifier {
     double d(Object? v) => v is num ? v.toDouble() : 0;
     final spd = e['spd'] is num ? (e['spd'] as num).toDouble() : -1.0; // m/s, -1 = not given
     source = '${e['prov'] ?? 'gps'}';
-    final t = DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch);
+    final t = DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? clockNow().millisecondsSinceEpoch);
     final acc = e['acc'] is num ? d(e['acc']) : 999.0;
     rawSpeedKmh = spd > 0 ? spd * 3.6 : 0;
     // tower / Wi-Fi positions never count as movement
@@ -238,7 +242,7 @@ class GpsService extends ChangeNotifier {
       _prevGood = f;
     }
     onFix?.call(f);
-    final now = DateTime.now();
+    final now = clockNow();
     if (now.difference(_lastNotify).inMilliseconds > 800) {
       _lastNotify = now;
       notifyListeners();
@@ -258,11 +262,11 @@ class GpsService extends ChangeNotifier {
       return;
     }
     final m = kmh / 3.6 * dtSec;
-    _dHdg += (kmh > 1 ? 4 : 0) * (DateTime.now().millisecond % 3 - 1);
+    _dHdg += (kmh > 1 ? 4 : 0) * (clockNow().millisecond % 3 - 1);
     final rad = _dHdg * math.pi / 180;
     _dLat += m * math.cos(rad) / 111320;
     _dLon += m * math.sin(rad) / (111320 * math.cos(_dLat * math.pi / 180));
-    final base = last?.t ?? DateTime.now();
+    final base = last?.t ?? clockNow();
     _accept(Fix(base.add(Duration(milliseconds: (dtSec * 1000).round())), _dLat, _dLon, kmh, 5, _dHdg));
   }
 

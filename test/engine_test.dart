@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:ecosafar_drive/core/clock.dart';
 import 'package:ecosafar_drive/logic/engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -143,6 +144,53 @@ void main() {
       p.gps.feed(_fix(t, 33.73 + r.nextDouble() * 0.001, 73.05 + r.nextDouble() * 0.001, 8, 25));
     }
     expect(p.gps.odoKm - before, lessThan(0.4));
+    await p.close();
+  });
+
+  test('Android froze the app for a night: the trip ended in the evening, the charge is its own', () async {
+    final b = Pack(real: 150), p = await Phone.start(Phone.tempPath());
+    addTearDown(() => clockNow = DateTime.now);
+    final evening = DateTime.now().subtract(const Duration(hours: 12));
+    clockNow = () => p.engine.d?.t ?? evening;
+    var t = drive(p, b, evening, 300, 40);
+    await settle();
+    final wh = p.engine.tripWh, stopped = t;
+    // no reading and no timer for 9 hours; the charger gave 100 Ah meanwhile
+    t = t.add(const Duration(hours: 9));
+    p.bms.lastFrameAt = t;
+    p.engine.onBms(b.read(t, 40, 2.5 * 3600));
+    expect(p.engine.tripActive, isFalse);
+    await settle();
+    final trip = p.engine.trips.single;
+    expect((trip['end_t'] as int) - stopped.millisecondsSinceEpoch, inInclusiveRange(-10000, 10000));
+    expect(trip['wh'] as double, closeTo(wh, 1), reason: 'the charge was taken off the trip');
+    expect(p.engine.charging, isTrue);
+    expect(p.engine.chgAh, closeTo(100, 2));
+    await p.close();
+  });
+
+  test('a charge starts although the GPS was lost while the car was still moving', () async {
+    final b = Pack(real: 150), p = await Phone.start(Phone.tempPath());
+    addTearDown(() => clockNow = DateTime.now);
+    var t = DateTime.now().subtract(const Duration(hours: 5));
+    clockNow = () => t;
+    void step(double amps) {
+      t = t.add(const Duration(seconds: 1));
+      p.bms.lastFrameAt = t;
+      p.engine.onBms(b.read(t, amps, 1));
+    }
+
+    for (var i = 0; i < 200; i++) {
+      p.gps.feed(_fix(t, 33.70 + i * 1e-4, 73.05, 40));
+      step(-80);
+    }
+    expect(p.engine.tripActive, isTrue);
+    // down into the basement garage, straight to the charger
+    for (var i = 0; i < 400; i++) {
+      step(i < 40 ? -20 : 41);
+    }
+    expect(p.engine.charging, isTrue);
+    expect(p.engine.tripActive, isFalse);
     await p.close();
   });
 

@@ -43,12 +43,12 @@ extension EngineStatus on Engine {
     final f = gps.last;
     final today = summarize(1);
     return {
-      't': DateTime.now().millisecondsSinceEpoch,
+      't': clockNow().millisecondsSinceEpoch,
       'mode': modeLabel,
       'bms': bms.streaming ? 'live' : (bms.state == LinkState.connected ? 'connected' : 'offline'),
       'soc': x?.soc, // as the BMS shows it; the server corrects it by itself
       'soc_real': _r(soc, 0),
-      'speed': _r(gps.speedKmh, 0),
+      'speed': _r(gps.nowKmh, 0),
       'range_km': x == null ? null : _r(rangeKm),
       'voltage': _r(x?.voltage, 2),
       'current': _r(x?.current, 1),

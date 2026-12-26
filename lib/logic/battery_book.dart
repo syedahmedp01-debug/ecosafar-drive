@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
 import '../bms/jk_protocol.dart';
+import '../core/clock.dart';
 import '../core/format.dart';
 import '../core/mathx.dart';
 import '../data/config.dart';
@@ -36,6 +38,22 @@ class IrAtSoc {
   final double pack; // mΩ at 25 °C
   final List<double> cells;
   const IrAtSoc(this.soc, this.n, this.pack, this.cells);
+
+  /// The middle value of all measurements at each percent.
+  static List<IrAtSoc> group(Iterable<(int soc, double r25, List<double> cells)> all) {
+    final by = <int, List<(int, double, List<double>)>>{};
+    for (final x in all) {
+      (by[x.$1] ??= []).add(x);
+    }
+    final out = <IrAtSoc>[];
+    for (final e in by.entries) {
+      final cells = [for (final x in e.value) if (x.$3.isNotEmpty) x.$3];
+      final n = cells.isEmpty ? 0 : cells.first.length;
+      out.add(IrAtSoc(e.key, e.value.length, median(e.value.map((x) => x.$2)),
+          [for (var k = 0; k < n; k++) median(cells.where((c) => c.length == n).map((c) => c[k]))]));
+    }
+    return out..sort((a, b) => a.soc.compareTo(b.soc));
+  }
 }
 
 /// The battery's memory: keeps one small summary per day of readings, works out the true figures
@@ -54,6 +72,15 @@ class BatteryBook extends ChangeNotifier {
 
   /// The latest figures, or null until the first run is done.
   BatteryAnalysis? now;
+
+  /// Times this phone was not recording, and why (newest first).
+  List<Gap> stops = const [];
+
+  /// The phone's own reason for each of [stops].
+  List<String> stopWhy = const [];
+
+  /// How long the last run took.
+  Duration took = Duration.zero;
 
   /// Days of old readings still to be summarised (after an update of the app).
   int daysLeft = 0;
@@ -98,7 +125,7 @@ class BatteryBook extends ChangeNotifier {
       if (r['v'] == DayDerived.version && r['data'] is String) _days['${r['day']}'] = r['data'] as String;
     }
     // today's readings so far
-    final t = DateTime.now();
+    final t = clockNow();
     _dayKey = dayKey(t);
     final from = DateTime(t.year, t.month, t.day).millisecondsSinceEpoch;
     _days.remove(_dayKey);
@@ -134,7 +161,7 @@ class BatteryBook extends ChangeNotifier {
       await run();
       return;
     }
-    final today = DateTime.now();
+    final today = clockNow();
     final todo = <String>[];
     final a = DateTime.fromMillisecondsSinceEpoch(first);
     for (var d = DateTime(today.year, today.month, today.day - 1);
@@ -150,6 +177,7 @@ class BatteryBook extends ChangeNotifier {
       final from = d.millisecondsSinceEpoch, to = DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch;
       final dv = await _derive(from, to, gentle: true);
       await _store(day, dv.snapshot());
+      if (!memoryOnly && dv.count > 0) await db.db.rawUpdate('UPDATE daily SET max_delta = ? WHERE day = ?', [dv.spread, day]);
       daysLeft--;
       // show the newest days first, the rest as they come
       if (++n == 14 || n % 30 == 0) await run();
@@ -187,6 +215,20 @@ class BatteryBook extends ChangeNotifier {
           if (k == _dayKey) ..._today.snapshot().still else if (_days[k] != null) ...?DayDerived.decode(_days[k]!)?.still
       ];
 
+  /// Times with readings on one day (pauses up to 10 minutes are joined).
+  List<(int, int)> recorded(String day) {
+    final d = day == _dayKey ? _today.snapshot() : (_days[day] == null ? null : DayDerived.decode(_days[day]!));
+    final out = <(int, int)>[];
+    for (final r in d?.rows ?? const <BatRow>[]) {
+      if (out.isNotEmpty && r.t - out.last.$2 <= 600000) {
+        out[out.length - 1] = (out.last.$1, r.t);
+      } else {
+        out.add((r.t, r.t));
+      }
+    }
+    return out;
+  }
+
   AnalysisInput _input(List<Gap> stops) => AnalysisInput(
         days: {..._days, if (_today.count > 0) _dayKey: _today.snapshot().encode()},
         nominalAh: nominalAh() > 10 ? nominalAh() : cfg.ratedAh,
@@ -195,7 +237,7 @@ class BatteryBook extends ChangeNotifier {
         cycles: cycles(),
         ratedCycles: cfg.ratedCycles,
         conversionMs: parseDate(cfg.conversionDate)?.millisecondsSinceEpoch,
-        now: DateTime.now().millisecondsSinceEpoch,
+        now: math.max(clockNow().millisecondsSinceEpoch, memoryOnly ? _today.last?.t ?? 0 : 0), // the simulated car's clock runs faster
         shownSoc: shownSoc(),
         charging: charging(),
         stops: stops,
@@ -226,10 +268,14 @@ class BatteryBook extends ChangeNotifier {
         final ev = memoryOnly
             ? const <Map<String, Object?>>[]
             : await db.query('events', where: "type = 'app_stopped'", orderBy: 't DESC', limit: 500);
-        final x = _input(stopsFromEvents(ev));
+        stops = stopsFromEvents(ev);
+        stopWhy = [for (final e in ev) RegExp(r'\)?: (.*?)(\. Back by|$)').firstMatch('${e['detail'] ?? ''}')?[1] ?? ''];
+        final x = _input(stops);
+        final sw = Stopwatch()..start();
         final r = await compute2(analyse, x);
+        took = sw.elapsed;
         now = r;
-        doneAt = DateTime.now();
+        doneAt = clockNow();
         _offset = r.soc.now;
         _realAh = r.capacity.realAh;
         _minAh = r.capacity.minAh;
@@ -246,7 +292,7 @@ class BatteryBook extends ChangeNotifier {
 
   /// Runs again when the last figures are older than [age].
   void refreshIfOlder(Duration age) {
-    if (doneAt == null || DateTime.now().difference(doneAt!) > age) unawaited(run());
+    if (doneAt == null || clockNow().difference(doneAt!) > age) unawaited(run());
   }
 
   // ---------------------------------------------------------------- every cell at every percent
@@ -304,22 +350,11 @@ class BatteryBook extends ChangeNotifier {
 
   /// Resistance at each percent, from load steps of the last 120 days.
   Future<List<IrAtSoc>> irByPercent() async {
-    final from = DateTime.now().subtract(const Duration(days: 120)).millisecondsSinceEpoch;
-    final by = <int, List<Map<String, Object?>>>{};
-    for (final r in await db.query('ir', where: 't > ? AND soc IS NOT NULL', whereArgs: [from], orderBy: 't DESC', limit: 4000)) {
-      (by[(r['soc'] as num).toInt()] ??= []).add(r);
-    }
-    final out = <IrAtSoc>[];
-    for (final e in by.entries) {
-      final cells = [for (final r in e.value) CellRow._list(r['cells'])].where((c) => c.isNotEmpty).toList();
-      final n = cells.isEmpty ? 0 : cells.first.length;
-      out.add(IrAtSoc(
-          e.key,
-          e.value.length,
-          median(e.value.map((r) => ((r['r25'] ?? r['r']) as num).toDouble())),
-          [for (var k = 0; k < n; k++) median(cells.where((c) => c.length == n).map((c) => c[k]))]));
-    }
-    return out..sort((a, b) => a.soc.compareTo(b.soc));
+    final from = clockNow().subtract(const Duration(days: 120)).millisecondsSinceEpoch;
+    return IrAtSoc.group([
+      for (final r in await db.query('ir', where: 't > ? AND soc IS NOT NULL', whereArgs: [from], orderBy: 't DESC', limit: 4000))
+        ((r['soc'] as num).toInt(), ((r['r25'] ?? r['r']) as num).toDouble(), CellRow._list(r['cells']))
+    ]);
   }
 
   /// Forgets everything (demo mode starts or stops, or the data was wiped).

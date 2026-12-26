@@ -42,7 +42,10 @@ class CleanTrack {
   /// Indexes where a new piece starts: do not join the line (or count distance) there.
   final Set<int> breaks;
   final int dropped;
-  const CleanTrack(this.points, this.breaks, this.dropped);
+
+  /// Points no car could have reached ([dropped] also counts points left out while the car stood).
+  final int jumps;
+  const CleanTrack(this.points, this.breaks, this.dropped, [this.jumps = 0]);
 }
 
 /// Keeps the longest chain of points in which each one can be reached from the one before; points
@@ -77,6 +80,7 @@ CleanTrack cleanTrack(List<TrackPoint> pts, [List<List<int>> still = const []]) 
   for (var i = end; i >= 0; i = from[i]) {
     keep.add((p[i], brk[i]));
   }
+  final jumps = n - keep.length;
   var line = keep.reversed.toList();
   // the car stands and is still there afterwards: one point is enough
   for (final z in still) {
@@ -97,16 +101,19 @@ CleanTrack cleanTrack(List<TrackPoint> pts, [List<List<int>> still = const []]) 
     if (i > 0 && (line[i].$2 || q.t - line[i - 1].$1.t > 5 * 60000)) breaks.add(i);
     points.add(q.spd > kMaxCarMs * 3.6 ? TrackPoint(q.t, q.lat, q.lon, 0, q.acc) : q);
   }
-  return CleanTrack(points, breaks, total - points.length);
+  return CleanTrack(points, breaks, total - points.length, jumps);
 }
 
 class TrackStats {
   final double km, maxSpd, brakeWh, hardBrakes;
 
+  /// Energy that pushing the air away took (estimate).
+  final double airWh;
+
   /// Kilometres driven per speed band: 0-30, 30-60, 60-90, 90+ km/h.
   final List<double> bands;
   final int dropped;
-  const TrackStats(this.km, this.maxSpd, this.brakeWh, this.hardBrakes, this.bands, this.dropped);
+  const TrackStats(this.km, this.maxSpd, this.brakeWh, this.hardBrakes, this.bands, this.dropped, [this.airWh = 0]);
 }
 
 /// Speed band of a route colour (0-30, 30-60, 60-90, 90+), the same everywhere in EcoSafar.
@@ -114,7 +121,7 @@ int speedBand(double kmh) => kmh < 30 ? 0 : (kmh < 60 ? 1 : (kmh < 90 ? 2 : 3));
 
 /// Distance, top speed and energy lost in the brakes along a cleaned track.
 TrackStats trackStats(CleanTrack c) {
-  var m = 0.0, top = 0.0, brake = 0.0, hard = 0.0;
+  var m = 0.0, top = 0.0, brake = 0.0, hard = 0.0, air = 0.0;
   final bands = List<double>.filled(4, 0);
   for (var i = 1; i < c.points.length; i++) {
     final a = c.points[i - 1], b = c.points[i];
@@ -125,6 +132,7 @@ TrackStats trackStats(CleanTrack c) {
     m += d;
     bands[speedBand((a.spd + b.spd) / 2)] += d / 1000;
     final v1 = a.spd / 3.6, v2 = b.spd / 3.6;
+    air += 0.6 * kCarCda * (v1 * v1 + v2 * v2) / 2 * d / 3600;
     if (v2 < v1 && b.t - a.t <= 60000) {
       final vm = (v1 + v2) / 2;
       final coast = (kCarKg * 9.81 * kCarCrr + 0.6 * kCarCda * vm * vm) * d; // slows the car without brakes
@@ -133,7 +141,7 @@ TrackStats trackStats(CleanTrack c) {
       if (dt > 0 && dt <= 12 && (v1 - v2) / dt > 2.8) hard++;
     }
   }
-  return TrackStats(m / 1000, top, brake, hard, bands, c.dropped);
+  return TrackStats(m / 1000, top, brake, hard, bands, c.dropped, air);
 }
 
 enum FixVerdict {

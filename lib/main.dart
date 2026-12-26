@@ -90,8 +90,7 @@ class _EcoSafarAppState extends State<EcoSafarApp> with WidgetsBindingObserver {
       );
 }
 
-/// Splash → first-time setup → main app. The splash replays when the app is
-/// opened again after a while in the background.
+/// Splash → first-time setup → main app.
 class RootGate extends StatefulWidget {
   const RootGate({super.key});
   @override
@@ -99,34 +98,8 @@ class RootGate extends StatefulWidget {
 }
 
 class _RootGateState extends State<RootGate> {
-  // no splash again when the screens are rebuilt for a new light/dark look
+  // once per start of the app; not again when the screens are rebuilt for a new light/dark look
   bool splash = !ThemeCtl.takeSwitch();
-  int _run = 0;
-  DateTime? _hiddenAt;
-  late final AppLifecycleListener _life;
-
-  @override
-  void initState() {
-    super.initState();
-    _life = AppLifecycleListener(
-      onHide: () => _hiddenAt = DateTime.now(),
-      onShow: () {
-        final h = _hiddenAt;
-        if (h != null && DateTime.now().difference(h).inMinutes >= 5 && mounted) {
-          setState(() {
-            splash = true;
-            _run++;
-          });
-        }
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _life.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +123,6 @@ class _RootGateState extends State<RootGate> {
           if (splash)
             Positioned.fill(
               child: Splash(
-                key: ValueKey(_run),
                 onDone: () {
                   if (mounted) setState(() => splash = false);
                 },
@@ -164,13 +136,19 @@ class _RootGateState extends State<RootGate> {
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
+
+  /// Opens another tab from anywhere (0 home, 1 battery, 2 trips, 3 charging, 4 more).
+  static final ValueNotifier<int> tab = ValueNotifier(0);
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  int tab = 0;
   Timer? _sync;
+
+  /// A tab is built when it is opened for the first time, then kept.
+  final Set<int> _built = {0};
 
   @override
   void initState() {
@@ -199,30 +177,46 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
-    const pages = [HomeScreen(), BatteryScreen(), TripsScreen(), ChargingScreen(), MoreScreen()];
-    return Scaffold(
-      // only the visible tab animates (the car on Home stops while another tab is open)
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: tab, children: [
-          for (var i = 0; i < pages.length; i++) TickerMode(enabled: i == tab, child: pages[i]),
-        ]),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Home'),
-          NavigationDestination(
-              icon: Icon(Icons.battery_std_outlined), selectedIcon: Icon(Icons.battery_charging_full), label: 'Battery'),
-          NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route), label: 'Trips'),
-          NavigationDestination(icon: Icon(Icons.ev_station_outlined), selectedIcon: Icon(Icons.ev_station), label: 'Charging'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: HomeShell.tab,
+        builder: (context, tab, _) {
+          _built.add(tab);
+          // Home draws its sky behind the status bar, the others stay below it
+          const pages = <Widget>[
+            HomeScreen(),
+            SafeArea(bottom: false, child: BatteryScreen()),
+            SafeArea(bottom: false, child: TripsScreen()),
+            SafeArea(bottom: false, child: ChargingScreen()),
+            SafeArea(bottom: false, child: MoreScreen()),
+          ];
+          return PopScope(
+            // "back" goes to Home first, then leaves the app
+            canPop: tab == 0,
+            onPopInvokedWithResult: (did, _) {
+              if (!did) HomeShell.tab.value = 0;
+            },
+            child: Scaffold(
+              // only the visible tab animates and listens to live values
+              body: IndexedStack(index: tab, children: [
+                for (var i = 0; i < pages.length; i++)
+                  _built.contains(i) ? TickerMode(enabled: i == tab, child: pages[i]) : const SizedBox(),
+              ]),
+              bottomNavigationBar: NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: (i) => HomeShell.tab.value = i,
+                destinations: const [
+                  NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Home'),
+                  NavigationDestination(
+                      icon: Icon(Icons.battery_std_outlined), selectedIcon: Icon(Icons.battery_charging_full), label: 'Battery'),
+                  NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route), label: 'Trips'),
+                  NavigationDestination(icon: Icon(Icons.ev_station_outlined), selectedIcon: Icon(Icons.ev_station), label: 'Charging'),
+                  NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class _StartError extends StatelessWidget {

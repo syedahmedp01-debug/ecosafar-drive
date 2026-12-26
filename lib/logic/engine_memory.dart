@@ -66,12 +66,12 @@ extension EngineMemory on Engine {
 
   /// Written every 15 s while something runs: if the phone closes the app, nothing is lost.
   Future<void> _saveRunning() async {
-    _lastSaved = DateTime.now();
+    _lastSaved = clockNow();
     final x = d;
     await db.set(
         'running',
         jsonEncode({
-          't': DateTime.now().millisecondsSinceEpoch,
+          't': clockNow().millisecondsSinceEpoch,
           if (x != null)
             'bms': {
               't': x.t.millisecondsSinceEpoch,
@@ -89,6 +89,7 @@ extension EngineMemory on Engine {
               'wh': tripWh,
               'rah': tripRegenAh,
               'rwh': tripRegenWh,
+              'iwh': tripIdleWh,
               'maxA': tripMaxA,
               'maxKw': tripMaxKw,
               'maxSpd': tripMaxSpd,
@@ -122,7 +123,7 @@ extension EngineMemory on Engine {
       if (s != null) run = jsonDecode(s) as Map<String, dynamic>;
     } catch (_) {}
     _left = run;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = clockNow().millisecondsSinceEpoch;
     final at = (run?['t'] as num?)?.toInt() ?? 0;
     final ageS = (now - at) / 1000;
     final trip = run?['trip'] as Map?;
@@ -138,6 +139,7 @@ extension EngineMemory on Engine {
         tripWh = g(trip, 'wh');
         tripRegenAh = g(trip, 'rah');
         tripRegenWh = g(trip, 'rwh');
+        tripIdleWh = g(trip, 'iwh');
         tripMaxA = g(trip, 'maxA');
         tripMaxKw = g(trip, 'maxKw');
         tripMaxSpd = g(trip, 'maxSpd');
@@ -230,8 +232,10 @@ extension EngineMemory on Engine {
           'max_temp': g('maxT'),
           'harsh': g('harsh').round(),
           'brake_wh': st.brakeWh,
+          'air_wh': st.airWh,
+          if (run != null) 'idle_wh': g('iwh'),
           'hard': st.hardBrakes.round(),
-          'dropped': st.dropped,
+          'dropped': c.jumps,
           'ghost': run != null && isGhost(km, wh) ? 1 : 0,
           'clean': kTripCheck,
           'up': 0,
@@ -269,6 +273,37 @@ extension EngineMemory on Engine {
 
   // ---------------------------------------------------------------- old trips
 
+  /// Energy used while the car stood during a trip, from the stored readings. Adds the kilometres and
+  /// energy at each speed to [bins] (minutes of driving, like the live version).
+  Future<double?> _standingWh(int from, int to, Map<int, List<double>>? bins) async {
+    final rows = await db.query('samples', columns: ['t', 'v', 'i', 'spd'], where: 't >= ? AND t <= ?', whereArgs: [from, to], orderBy: 't', limit: 6000);
+    if (rows.length < 5) return null;
+    var wh = 0.0, wS = 0.0, wKm = 0.0, wWh = 0.0;
+    for (var k = 1; k < rows.length; k++) {
+      final a = rows[k - 1], b = rows[k];
+      final dt = ((b['t'] as num) - (a['t'] as num)) / 1000;
+      if (dt <= 0 || dt > 60) {
+        wS = wKm = wWh = 0;
+        continue;
+      }
+      final v0 = ((a['spd'] as num?) ?? 0).toDouble(), v1 = ((b['spd'] as num?) ?? 0).toDouble();
+      final e = ((a['v'] as num) * (a['i'] as num) + (b['v'] as num) * (b['i'] as num)) / 2 * dt / 3600;
+      if (v0 < 3 && v1 < 3 && e < 0) wh -= e;
+      wS += dt;
+      wKm += (v0 + v1) / 2 * dt / 3600;
+      wWh -= e;
+      if (wS >= 60) {
+        if (bins != null && wKm > 0.03 && wWh > -50) {
+          final x = bins.putIfAbsent(math.min(4, wKm / (wS / 3600) ~/ 20), () => [0, 0]);
+          x[0] += wKm;
+          x[1] += wWh;
+        }
+        wS = wKm = wWh = 0;
+      }
+    }
+    return wh;
+  }
+
   /// Trips recorded by older versions: GPS jumps and false kilometres are found and marked. The
   /// recorded points stay as they are.
   Future<void> checkOldTrips() async {
@@ -276,6 +311,8 @@ extension EngineMemory on Engine {
     final rows = await db.query('trips',
         where: 'end_t IS NOT NULL AND (clean IS NULL OR clean < ?)', whereArgs: [kTripCheck], orderBy: 'start_t DESC', limit: 600);
     var n = 0;
+    // use by speed is worked out again once: older versions also counted what a lost GPS made up
+    final bins = await db.get('bins') == '3' ? null : <int, List<double>>{};
     for (final t in rows) {
       if (!persist) return;
       final km = ((t['km'] as num?) ?? 0).toDouble(), wh = ((t['wh'] as num?) ?? 0).toDouble();
@@ -283,16 +320,32 @@ extension EngineMemory on Engine {
       final values = <String, Object?>{'clean': kTripCheck, 'ghost': wh > 0 && isGhost(km, wh) ? 1 : 0};
       if (pts.length >= 2) {
         final c = await cleanTrackOf(t), st = trackStats(c);
-        values.addAll({'brake_wh': st.brakeWh, 'hard': st.hardBrakes.round(), 'dropped': st.dropped});
+        values.addAll({'brake_wh': st.brakeWh, 'air_wh': st.airWh, 'hard': st.hardBrakes.round(), 'dropped': c.jumps});
         // clearly too long because of jumps: the cleaned distance counts
         final seen = (pts.last.t - pts.first.t) / math.max(1, (t['end_t'] as int) - (t['start_t'] as int));
         if (st.dropped > 0 && seen > 0.8 && km - st.km > math.max(1, km * 0.1)) values['km'] = st.km;
         final top = ((t['max_spd'] as num?) ?? 0).toDouble();
         if (st.maxSpd > 0 && top > st.maxSpd * 1.4) values['max_spd'] = st.maxSpd;
       }
+      if (t['idle_wh'] == null || bins != null) {
+        final x = await _standingWh(t['start_t'] as int, t['end_t'] as int, values['ghost'] == 1 ? null : bins);
+        if (x != null) values['idle_wh'] = x;
+      }
       await db.update('trips', values, 'id = ?', [t['id']]);
       n++;
       await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    if (bins != null) {
+      if (bins.values.fold<double>(0, (a, b) => a + b[0]) >= 20) {
+        await db.db.delete('speedbins');
+        speedBins
+          ..clear()
+          ..addAll(bins);
+        for (final x in bins.entries) {
+          await db.addSpeedBin(x.key, x.value[0], x.value[1]);
+        }
+      }
+      await db.set('bins', '3');
     }
     if (n > 0) {
       debugPrint('ENGINE: $n old trips checked');
@@ -325,7 +378,7 @@ extension EngineMemory on Engine {
     final d = await Native.downtime();
     final from = (d['aliveAt'] as num?)?.toInt() ?? 0;
     if (from <= 0) return;
-    final now = (d['now'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch;
+    final now = (d['now'] as num?)?.toInt() ?? clockNow().millisecondsSinceEpoch;
     final bootAt = (d['bootAt'] as num?)?.toInt() ?? 0;
     final gapMin = (now - from) / 60000;
     if (gapMin < 5) return;

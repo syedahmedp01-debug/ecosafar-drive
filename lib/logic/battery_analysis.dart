@@ -117,6 +117,27 @@ class DayDerived {
   }
 }
 
+/// How far the cells are apart when the battery has really settled: after a minute without current,
+/// and in three readings in a row. (While driving, the current and the cell voltages in one
+/// reading are not from the same instant, which looks like a large difference.)
+class RestSpread {
+  int? _since, _t;
+  final List<double> _v = [];
+  double? add(int t, double amps, int soc, double mv) {
+    if (amps.abs() >= 3 || (_t != null && t - _t! > 600000)) {
+      _since = null;
+      _v.clear();
+    }
+    _t = t;
+    if (amps.abs() >= 3) return null;
+    _since ??= t;
+    if (t - _since! < 60000 || soc <= 15 || soc >= 92) return null;
+    _v.add(mv);
+    if (_v.length > 3) _v.removeAt(0);
+    return _v.length < 3 ? null : _v.reduce(math.min);
+  }
+}
+
 /// Makes a [DayDerived] from readings fed in time order, one at a time (so it also runs live).
 class DayDeriver {
   final List<BatRow> _rows = [];
@@ -128,6 +149,10 @@ class DayDeriver {
   double? _lat, _lon;
   Smp? _p;
   int count = 0;
+
+  /// The largest difference between the cells at rest, mV (see [RestSpread]).
+  double spread = 0;
+  final _rest = RestSpread();
 
   Smp? get last => _p;
 
@@ -218,6 +243,7 @@ class DayDeriver {
       _endStill();
     }
     if (p == null || dt > kGapS || r.soc != p.soc || r.t - _rows.last.t >= 1800000) _push(r);
+    if (r.lo > 1) spread = math.max(spread, _rest.add(r.t, r.a, r.soc, (r.hi - r.lo) * 1000) ?? 0);
     _p = r;
     count++;
   }
