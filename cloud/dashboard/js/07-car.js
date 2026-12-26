@@ -51,14 +51,14 @@ function stageHtml(c) {
 
 function nowTab(c, r) {
   const s = st(c), d = c.device || {}, fs = findings(c), h = health(c, 'soh'), cap = health(c, 'capacity_ah');
-  return [
+  return twinDefs(c).concat([
     {id: 'find', title: 'Needs a look', w: 6, flush: true, html: () => (fs.length ? findingRows(fs) : r ? emptyBox('bolt', 'Nothing stands out in this car\'s data.') : loading())},
     aiDef(c),
     {id: 'days', title: 'Last 14 days, hour by hour', meta: () => stripKey(), html: () => wait(r, () => carStrip(r))},
     {id: 'where', title: 'Where it is', w: 6, flush: true, meta: () => (hasLoc(c) ? ago(s.gps_t || c.seen) : ''), right: hasLoc(c) ? out(mapUrl(s.lat, s.lon), 'Google Maps') + '&nbsp;&nbsp;' : '', html: () => '<div class="map" id="wm" style="height:330px"></div>', after: () => drawCars(baseMap($('#wm'), 'wm'), [carBy(S.car)], true), update: () => drawCars(S.maps.wm, [carBy(S.car)])},
     {id: 'facts', title: 'Figures', w: 6, html: () => '<div class="stats">' + stat('Odometer', f(s.odo_km), 'km') + stat('Energy use', f(s.wh_km), 'Wh/km') + stat('Per Ah', f(s.km_ah, 2), 'km') + stat('Energy used', f(s.energy_kwh, 1), 'kWh') + stat('Health', f(h.value) + adjTag(h), '%') + stat('Capacity', f(cap.value) + adjTag(cap), 'Ah') + stat('Pack resistance', f(s.ir_mohm, 1), 'mΩ') + stat('Charge cycles', f(s.cycles)) + '</div>' +
       '<div style="margin-top:14px">' + kv('Customer', esc(cust(c) || '—')) + kv('Phone', d.phone ? '<a href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '—') + kv('Battery', esc(d.battery || '—')) + kv('BMS', esc(s.bms || '—') + (d.bms ? ', ' + esc(d.bms) : '')) + kv('App', esc(d.app || '—') + (d.phone_model ? ', ' + esc(d.phone_model) : '')) + '</div>'}
-  ];
+  ]);
 }
 
 // ------------------------------------------------------------------ driving
