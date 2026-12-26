@@ -71,6 +71,8 @@ Version 4 added the web dashboard: the page is built into the script by `tool/bu
 Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
 charging sessions, GPS without jumps, charging places, energy, braking and CO2. They are kept in one `derived.json`
 per car in Drive. The raw log files are never changed, and `derived.json` can be deleted at any time: it is made again.
+It also saves every cell's voltage and resistance at each percent of charge (`cells_<day>.csv`, from the day this version
+is deployed) and the percent used and charged each day (`battery_daily.json`: keep this one, it covers all days).
 Days already recorded are worked through the first few times a car is opened.)
 
 ## Notes

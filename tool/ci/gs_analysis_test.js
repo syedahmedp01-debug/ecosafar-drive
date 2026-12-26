@@ -68,7 +68,7 @@ const trip = (id, start, end, km, wh, max) => ({ id, start, end, km, wh, ah: wh 
   max_kw: 7, max_spd: max, avg_spd: 30, max_temp: 30, harsh: 0, score: null });
 const daily = (d, km, kwh, max) => ({ day: d, km, kwh_out: kwh, kwh_in: 0, kwh_regen: 0.02, drive_h: 1, charge_h: 0, on_h: 1, max_spd: max });
 const status = { t: Date.now(), mode: 'Parked', bms: 'live', soc: 88, capacity_ah: 185.5, lat: HOME[0], lon: HOME[1], voltage: 80,
-  battery: { nominal_ah: 275, health: { rated_ah: 305 }, settings: { soc100: 3.45 } } };
+  battery: { soh: 91, cycles: 450, nominal_ah: 275, health: { rated_ah: 305 }, settings: { soc100: 3.45 } } };
 const up = extra => {
   const r = send({ key: K, v: 1, gps: [], samples: [], trips: [], charges: [], events: [], daily: [], device: { id: dev.id, vehicle: V, app: '2.8' }, status, ...extra });
   assert.strictEqual(r.ok, true, JSON.stringify(r));
@@ -130,6 +130,16 @@ assert.ok(a.energy.co2_kg > 0 && /Estimate/.test(a.energy.note));
 const f = own('fleet').vehicles.find(x => /ES-?07/.test(x.vehicle));
 assert.deepStrictEqual([f.fresh, f.summary.app_wrong, f.summary.real_ah], ['live', true, a.capacity.real_ah]);
 
+// percent used and charged each day, health next to the BMS's figure
+const sd = a.soc_daily.find(x => x.day === day(D0));
+assert.ok(Math.abs(sd.used - 96) <= 2 && Math.abs(sd.charged - 94) <= 4, 'the false part of 100 % is not counted as charge: ' + JSON.stringify(sd));
+assert.strictEqual(sd.min, 4);
+assert.deepStrictEqual([a.health.bms, a.health.measured, a.health.cycles], [91, a.capacity.soh, 450]);
+assert.strictEqual(a.health.expected, 98, '450 of 4500 cycles are 2 points');
+assert.ok(/4500/.test(a.health.basis) && /age is not known/.test(a.health.basis));
+let sm = own('socMap', { vehicle: V });
+assert.ok(sm.ok && sm.rows.length > 60 && sm.rows.every(x => x.cells === null && x.v_lo > 3), 'old logs: lowest and highest cell only');
+
 // raw logs untouched; a day that gets more data is worked out again
 assert.strictEqual(raw(), before, 'raw logs never change');
 assert.ok(Object.keys(files).some(k => k.endsWith('/derived.json')));
@@ -139,8 +149,27 @@ up({ samples: more });
 const a2 = own('vehicle', { vehicle: V }).analysis;
 assert.strictEqual(a2.sessions.length, 3, 'late data is included');
 assert.strictEqual(a2.sessions[0].start, c2);
+// every cell once for each percent, from the snapshot in each upload
+const cellFiles = () => Object.keys(files).filter(k => /cells_\d/.test(k)).map(k => files[k]).join('').trim().split('\n').filter(l => /^2/.test(l));
+const c3 = Math.min(c2 + 2 * H, Date.now());
+const snap = (k, soc, i, low) => {
+  const cells = Array.from({ length: 24 }, (x, j) => (j === 4 ? low : 3.3));
+  up({ status: { ...status, battery: { ...status.battery, t: c3 + k * 1000, soc, i, temps: [26], cells,
+    health: { rated_ah: 305, cell_ir: cells.map((x, j) => (j === 4 ? 0.9 : 0.4)) } } } });
+};
+snap(1, 15, -80, 3.1);
+snap(2, 15, -80, 3.1); // same percent again: not stored twice
+snap(3, 15, -5, 3.2); // now at low current
+snap(4, 14, -90, 3.05);
+snap(4, 13, -90, 3.05); // the same reading sent again
+assert.strictEqual(cellFiles().length, 3);
+sm = own('socMap', { vehicle: V });
+const at15 = sm.rows.find(x => x.shown === 15), at14 = sm.rows.find(x => x.shown === 14);
+assert.deepStrictEqual([at15.cells.length, at15.cells[4], at15.ir[4], at15.i, at15.v_lo], [24, 3.2, 0.9, -5, 3.2], 'the reading at low current is shown');
+assert.strictEqual(at14.cells[4], 3.05);
+assert.deepStrictEqual([sm.cells[4].low_mv, sm.cells[4].ir, sm.cells[0].low_mv], [-100, 0.9, 0], 'cell 5 stands out');
 // derived.json can be deleted: it is made again
 Object.keys(files).filter(k => k.endsWith('/derived.json')).forEach(k => { delete files[k]; });
 assert.strictEqual(own('vehicle', { vehicle: V }).analysis.sessions.length, 3);
 
-console.log('Analysis test: PASS (capacity, false 100 %, charging sessions and gaps, curve, places, GPS jumps, ghost trips, energy, fresh fleet, raw logs unchanged)');
+console.log('Analysis test: PASS (capacity, false 100 %, charging sessions and gaps, curve, places, GPS jumps, ghost trips, energy, fresh fleet, daily percent, health, cells at every percent, raw logs unchanged)');
