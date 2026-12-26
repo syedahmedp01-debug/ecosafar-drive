@@ -1,0 +1,107 @@
+// Tests the owner tools of cloud/EcoSafarFleet.gs: corrected health values, AI insights,
+// deleting a phone and a car. Run by gs_mock_test.js, or alone: node tool/ci/gs_owner_test.js
+const zlib = require('zlib');
+const assert = require('assert');
+const { load } = require('./gs_fake');
+
+const K = 'test-key-123', OW = 'Owner-Pass-1';
+const srv = load(K);
+const { files, sheets, props, web } = srv.state;
+const post = srv.doPost;
+const own = (action, args = {}) => post({ action, password: OW, ...args });
+own('setup');
+
+const phone = (vehicle, dev) => {
+  if (!(own('customers').customers || []).some(c => c.vehicle === vehicle)) {
+    own('saveCustomer', { customer: { vehicle, name: 'Ahmed Khan', phone: '03001234567' } });
+  }
+  const key = own('customers').customers.filter(c => c.vehicle === vehicle)[0].key;
+  return post({ key: K, reg: 'register', vehicle, code: key, dev: { id: dev, app: '2.8.0', model: 'Pixel' } }).token;
+};
+const t0 = Date.UTC(2026, 11, 10, 9);
+const up = (dev, tok, extra) => post({ key: K, dev, tok, z: zlib.gzipSync(JSON.stringify({
+  device: { id: dev, app: '2.8.0' }, status: { t: t0, bms: 'live', soc: 60, soh: 61, capacity_ah: 185, lat: 33.6, lon: 73 },
+  gps: [[t0, 33.6, 73, 30, 5, 1]], trips: [{ id: 1, start: t0, end: t0 + 6e5, km: 5, wh: 800 }],
+  events: [{ id: 1, t: t0, type: 'alert', detail: 'x' }], ...extra })).toString('base64') });
+const t1 = phone('ES-01', 'dev-1-aaaaaaaa'), t1b = phone('ES-01', 'dev-1-bbbbbbbb'), t2 = phone('ES-02', 'dev-2-cccccccc');
+[['dev-1-aaaaaaaa', t1], ['dev-2-cccccccc', t2]].forEach(([d, t]) => assert.strictEqual(up(d, t).ok, true));
+const car = id => own('fleet').vehicles.filter(v => v.vehicle === id)[0];
+
+// ---- corrected values: measured value kept, reason needed, customer told
+['calibrate', 'deletePhone', 'deleteCar', 'aiKey', 'aiStatus', 'insights'].forEach(action =>
+  assert.strictEqual(post({ action, password: 'nope', vehicle: 'ES-01' }).error, 'wrong password'));
+own('fleet'); // the right password clears the wrong tries
+assert.ok(/reason/.test(own('calibrate', { vehicle: 'ES-01', field: 'soh', value: 90 }).error));
+assert.strictEqual(own('calibrate', { vehicle: 'ES-01', field: 'soc', value: 90, reason: 'test bench' }).ok, false);
+assert.strictEqual(own('calibrate', { vehicle: 'ES-01', field: 'soh', value: 140, reason: 'test bench' }).ok, false);
+let r = own('calibrate', { vehicle: 'ES-01', field: 'soh', value: 90, reason: 'Capacity test at the workshop' });
+assert.strictEqual(r.ok, true, JSON.stringify(r));
+assert.deepStrictEqual([r.cal.soh.value, r.cal.soh.measured, r.told], [90, 61, true]);
+assert.strictEqual(car('ES-01').status.soh, 61, 'the measured value is not changed');
+assert.strictEqual(car('ES-01').cal.soh.value, 90);
+assert.strictEqual(car('ES-02').cal, undefined, 'only this car');
+let sync = post({ key: K, dev: 'dev-1-aaaaaaaa', tok: t1, sync: {} });
+assert.strictEqual(sync.vehicle.cal.soh.measured, 61, 'the customer\'s app gets both values');
+assert.ok(/corrected it to 90 % \(measured by the app: 61 %\).*workshop/.test(sync.messages[0].text), sync.messages[0].text);
+r = own('calibrate', { vehicle: 'ES-01', field: 'soh', value: null, reason: 'Entered by mistake' });
+assert.strictEqual(r.cal, null);
+assert.strictEqual(r.history.length, 2, 'the history keeps both steps');
+assert.strictEqual(car('ES-01').cal, undefined);
+own('calibrate', { vehicle: 'ES-01', field: 'capacity_ah', value: 270, reason: '=1+1 capacity test' });
+assert.ok(sheets.Calibration[3][5].startsWith("'="), 'a reason is never a formula');
+
+// ---- AI insights
+assert.strictEqual(own('insights', { vehicle: 'ES-01' }).needKey, true);
+assert.strictEqual(own('aiKey', { key: 'hello' }).ok, false);
+const secret = 'sk-ant-api03-' + 'x'.repeat(40);
+r = own('aiKey', { key: secret });
+assert.deepStrictEqual([r.ok, r.set], [true, true]);
+const answer = { summary: 'Fine.', findings: [{ title: 'A', detail: 'B', action: 'C', level: 'watch' }] };
+const reply = (over) => ({ code: 200, body: JSON.stringify({ model: 'claude-opus-5-6', stop_reason: 'end_turn',
+  content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(answer) }], ...over }) });
+web.reply = () => reply({ stop_reason: 'refusal', content: [] });
+assert.strictEqual(own('insights', { vehicle: 'ES-01' }).ok, false);
+web.reply = () => ({ code: 401, body: '{}' });
+assert.strictEqual(own('insights', { vehicle: 'ES-01' }).needKey, true);
+web.reply = () => reply();
+r = own('insights', { vehicle: 'ES-01' });
+assert.deepStrictEqual([r.ok, r.summary, r.findings.length], [true, 'Fine.', 1], JSON.stringify(r));
+const sent = web.calls[web.calls.length - 1];
+assert.strictEqual(sent.headers['x-api-key'], secret);
+['Ahmed', '03001234567', 'ES-01', '33.6', 'dev-1'].forEach(x => assert.ok(!sent.payload.includes(x), 'not sent to the AI: ' + x));
+const calls = web.calls.length;
+own('insights', { vehicle: 'ES-01' });
+assert.strictEqual(web.calls.length, calls, 'reused for 6 hours');
+own('insights', { vehicle: 'ES-01', fresh: true });
+assert.strictEqual(web.calls.length, calls + 1);
+assert.strictEqual(own('insights', { vehicle: 'ES-02', peek: true }).none, true);
+assert.strictEqual(web.calls.length, calls + 1, 'a peek never calls the AI');
+assert.ok(!JSON.stringify([own('customers'), own('fleet'), own('aiStatus'), sheets]).includes(secret), 'the key never leaves the server');
+
+// ---- delete a phone: refused until it registers again
+assert.strictEqual(own('deletePhone', { device: 'nope' }).ok, false);
+r = own('deletePhone', { device: 'dev-1-bbbbbbbb' });
+assert.deepStrictEqual(r.phones.map(p => p.id).sort(), ['dev-1-aaaaaaaa', 'dev-2-cccccccc']);
+assert.strictEqual(up('dev-1-bbbbbbbb', t1b).reg, true);
+assert.strictEqual(post({ key: K, dev: 'dev-1-bbbbbbbb', tok: t1b, poll: 1 }).ok, false);
+
+// ---- delete a car: the number must be typed; the other car stays untouched
+const gps = 'root/EcoSafar Fleet/ES-01/gps_2026-12-10.csv';
+assert.strictEqual(own('deleteCar', { vehicle: 'ES-01', confirm: 'ES-02' }).ok, false);
+assert.strictEqual(own('deleteCar', { vehicle: 'ES-01' }).ok, false);
+assert.ok(car('ES-01'));
+r = own('deleteCar', { vehicle: 'ES-01', confirm: 'es 01' });
+assert.deepStrictEqual([r.ok, r.customers.length, r.phones.length], [true, 1, 1], JSON.stringify(r));
+assert.strictEqual(car('ES-01'), undefined);
+assert.ok(files[gps] && sheets.Trips.length === 3, 'recorded data kept');
+assert.strictEqual(up('dev-1-aaaaaaaa', t1).reg, true);
+assert.ok(!Object.keys(props).some(k => /^(CAL|MSG|CMDS|AI):ES01/.test(k)));
+up('dev-1-aaaaaaaa', phone('ES-01', 'dev-1-aaaaaaaa'));
+r = own('deleteCar', { vehicle: 'ES-01', confirm: 'ES-01', data: true });
+assert.strictEqual(r.ok, true, JSON.stringify(r));
+assert.strictEqual(files[gps], undefined, 'files moved to the trash');
+assert.deepStrictEqual(sheets.Trips.slice(1).map(x => x[0]), ['ES-02']);
+assert.ok(files['root/EcoSafar Fleet/ES-02/gps_2026-12-10.csv'] && car('ES-02'), 'the other car is untouched');
+assert.strictEqual(sheets.Deleted.length, 4, 'every deletion is written down');
+
+console.log('Owner tools test: PASS (corrected values with history and customer message, AI key kept on the server, no personal data sent to the AI, delete phone, delete car)');

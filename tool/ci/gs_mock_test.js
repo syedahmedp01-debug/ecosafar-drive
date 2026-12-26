@@ -344,4 +344,5 @@ assert.ok(page.includes('<title>EcoSafar Fleet</title>') && page.includes('dashb
 assert.ok(!page.includes('%%LOGO%%'), 'logo built in');
 assert.strictEqual(srv.dashboardCall({ action: 'hello' }).hasPassword, true);
 
+require('./gs_owner_test');
 console.log('Cloud server test: PASS (web dashboard, owner password, customers and keys, registration by key and by owner, uploads only from registered phones, no duplicates, settings, block, key reset, fleet, vehicle, GPS track, several phones per car, sync of own car only, admin password shared, remote commands, every switch, car shutdown, phone commands and logs, messages, live map, block, lock-outs)');
