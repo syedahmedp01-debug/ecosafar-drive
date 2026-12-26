@@ -122,6 +122,20 @@ void main() {
     expect(d['2026-12-01'], (used: 25.0, charged: 50.0, estimate: true));
   });
 
+  test('false kilometres are taken out of the day', () {
+    final at = DateTime(2026, 12, 2, 9).millisecondsSinceEpoch;
+    final d = withoutFalseKm([
+      {'day': '2026-12-02', 'km': 55, 'kwh_out': 1.3},
+      {'day': '2026-12-01', 'km': 5},
+    ], [
+      {'start': at, 'km': 45, 'clean': {'km': 12, 'dropped': 3}},
+      {'start': at, 'km': 10, 'clean': {'km': 9, 'ghost': true}},
+      {'start': at, 'km': 3},
+    ]);
+    expect(d.map((x) => x['km']), [12, 5]);
+    expect(d.first['kwh_out'], 1.3);
+  });
+
   test('replies of an older server do not break anything', () {
     expect(Track.from({}).points, isEmpty);
     expect(ChargeCurve.from({}).points, isEmpty);

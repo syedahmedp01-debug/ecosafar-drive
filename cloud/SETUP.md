@@ -54,6 +54,15 @@ When it is green, both apps on the release page have the link built in.
 - **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
   (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
+## AI insights and corrections (server version 7)
+
+- **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste your Claude API key. It is stored only in this
+  script's properties. The script now asks the internet for the AI's answer, so Google asks you to **authorize again**
+  when you deploy version 7. No names, phone numbers, car numbers or places are sent to the AI.
+- **Correct a value:** a car's page › **Battery health › Correct a value**. The measured value, your reason and the
+  history stay in the *Calibration* tab, and the customer gets a message with both values.
+- **Delete:** Customers › the car › **Delete**. Deleted cars and phones are listed in the *Deleted* tab.
+
 ## Web dashboard (laptop or any browser)
 
 Open the **Web app URL** itself in a browser. It is the full EcoSafar Fleet control page: live map,

@@ -89,14 +89,14 @@ class _FleetScreenState extends State<FleetScreen> {
   Widget _today(List<Car> cars) {
     int count(bool Function(Car) t) => cars.where(t).length;
     final km = cars.fold<double>(0, (a, c) => a + (_seenToday(c) ? (c.todayKm ?? 0) : 0));
-    final problems = count((c) => c.problem);
+    final problems = count((c) => checks(c, fleet: cars).any((f) => f.level != Level.good));
     return StatGrid([
       Stat('Online', '${count((c) => c.online)}', 'of ${cars.length}', icon: Icons.wifi_tethering),
       Stat('Driving', '${count((c) => c.driving)}', '', icon: Icons.directions_car),
       Stat('Charging', '${count((c) => c.charging)}', '', icon: Icons.ev_station),
       Stat('Driven', f1(km), 'km', icon: Icons.route),
       Stat('Battery avg.', _avg(cars), '%', icon: Icons.battery_5_bar),
-      Stat('Attention', '$problems', '', color: problems > 0 ? C.danger : null, icon: Icons.warning_amber_rounded),
+      Stat('Attention', '$problems', '', color: problems > 0 ? C.warn : null, icon: Icons.warning_amber_rounded),
     ]);
   }
 

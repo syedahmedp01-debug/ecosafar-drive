@@ -95,7 +95,8 @@ class Track {
     return m / 1000;
   }
 
-  double get top => points.fold(0, (a, p) => math.max(a, p[3]));
+  /// Highest speed; more than this car can drive is a GPS error (older servers do not remove them).
+  double get top => points.fold(0, (a, p) => p[3] > 150 ? a : math.max(a, p[3]));
 
   /// Points where the car slowed harder than 2.5 m/s² (about 9 km/h every second).
   List<int> hardBraking() {
@@ -360,6 +361,21 @@ class SocMap {
     }
     return out;
   }
+}
+
+/// The days without the false kilometres of GPS jumps, which the server found trip by trip.
+List<Map<String, dynamic>> withoutFalseKm(List<Map<String, dynamic>> daily, List<Map<String, dynamic>> trips) {
+  final less = <String, double>{};
+  for (final t in trips) {
+    final c = asMap(t['clean']), km = n(t['km']), at = asTime(t['start']);
+    if (c == null || km == null || at == null) continue;
+    final wrong = c['ghost'] == true ? km : ((n(c['dropped']) ?? 0) > 0 ? km - (n(c['km']) ?? km) : 0.0);
+    if (wrong > 0) less[dayKey(at)] = (less[dayKey(at)] ?? 0) + wrong;
+  }
+  return [
+    for (final d in daily)
+      less['${d['day']}'] == null ? d : {...d, 'km': math.max(0.0, (n(d['km']) ?? 0) - less['${d['day']}']!)}
+  ];
 }
 
 /// Percent of the battery used and charged per day. From the server's counted charge, or for days

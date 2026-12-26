@@ -210,7 +210,7 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
           trailing: c.cal.isEmpty ? null : const Pill('adjusted', color: C.blue)),
       Section('soc', 'Cells by battery %', Icons.stacked_line_chart, (_) => SocMapPanel(vehicle: widget.id, version: _version), open: false),
       Section('energy', 'Energy, brakes and CO₂', Icons.eco_outlined, (_) => _Energy(c, asMap(a?['energy']), _list('daily'))),
-      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(_list('daily'), dailyPercent(asMaps(a?['soc_daily']), _list('daily'), _packKwh(c)))),
+      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(withoutFalseKm(_list('daily'), trips), dailyPercent(asMaps(a?['soc_daily']), _list('daily'), _packKwh(c)))),
       Section('trips', 'Trips', Icons.directions_car_outlined, (_) => _trips(trips), trailing: Text('${trips.length}', style: tSmall)),
       Section('places', 'Charging places', Icons.place_outlined, (_) => PlacesPanel(asMaps(a?['places']), _version), open: false),
       Section('report', 'Last report', Icons.speed_outlined, (_) => _report(c), open: false),
@@ -584,7 +584,7 @@ class _DailyState extends State<_Daily> {
         ]),
       ),
       const SizedBox(height: 12),
-      barChart(values, [for (final d in list) days == 14 ? dowLabel(d) : dayLabel(d)], color: C.blue),
+      barChart(values, [for (final d in list) days == 14 ? dowLabel(d) : dayLabel(d)], color: C.blue, left: (v) => v == 0 ? '0' : f0(v)),
       const SizedBox(height: 10),
       StatGrid([
         Stat('Distance', f0(km), 'km'),
