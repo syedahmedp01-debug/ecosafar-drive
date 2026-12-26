@@ -24,6 +24,9 @@ function load(uploadKey = 'test-key-123') {
     createFile: (n, text) => { files[p + '/' + n] = text; return file(p + '/' + n); },
     getUrl: () => 'https://drive/' + p,
     setTrashed: () => { Object.keys(files).filter(k => k.startsWith(p + '/')).forEach(k => { delete files[k]; }); },
+    getName: () => p.split('/').pop(),
+    getFiles: () => iter(Object.keys(files).filter((k) => k.slice(0, k.lastIndexOf('/')) === p)
+      .map((k) => Object.assign(file(k), { getName: () => k.slice(k.lastIndexOf('/') + 1) }))),
   });
   const range = (tab, row, col, nr, nc) => ({
     setValues(v) {

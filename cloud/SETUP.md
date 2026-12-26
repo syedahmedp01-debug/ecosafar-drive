@@ -67,7 +67,11 @@ Add `?json=1` to the link for the plain server check.
 Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
 (Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
-Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard.html`.)
+Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard.html`.
+Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
+charging sessions, GPS without jumps, charging places, energy, braking and CO2. They are kept in one `derived.json`
+per car in Drive. The raw log files are never changed, and `derived.json` can be deleted at any time: it is made again.
+Days already recorded are worked through the first few times a car is opened.)
 
 ## Notes
 
