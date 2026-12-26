@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import '../fleet.dart';
 import '../ui/widgets/kit.dart';
+import 'copy_panel.dart';
 
 const kDriveApk = 'https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk';
 
@@ -405,6 +406,7 @@ class _DeleteCarDialogState extends State<_DeleteCarDialog> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('The customer, the key and the phones are removed for good. The customer\'s app stops sending.', style: tSmall),
+            NotCopiedWarning(widget.vehicle, Fleet.I.cars),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,

@@ -19,6 +19,7 @@ import '../widgets/sections.dart';
 import 'battery_panel.dart';
 import 'charging_panel.dart';
 import 'control_panel.dart';
+import 'copy_panel.dart';
 import 'health_panel.dart';
 import 'insights_panel.dart';
 import 'route.dart';
@@ -195,7 +196,11 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
     final commands = cmds ?? _list('commands');
     final trips = _list('trips'), events = _list('events');
     void onCmds(List<Map<String, dynamic>> l) => setState(() => cmds = l);
+    final pair = copyPair(c, Fleet.I.cars);
     return [
+      if (pair != null)
+        Section('copy', 'Same battery in two entries', Icons.merge_type,
+            (_) => CopyPanel(key: ValueKey('${pair.from.id}>${pair.to.id}'), from: pair.from, to: pair.to, onDone: _load)),
       Section('insights', 'Insights', Icons.auto_awesome_outlined,
           (_) => InsightsPanel(vehicle: widget.id, version: _version, findings: found),
           trailing: todo == 0 ? const Pill('OK', color: C.green) : Pill('$todo', color: found.first.level == Level.act ? C.danger : C.warn)),

@@ -195,7 +195,7 @@ class Api {
     final body = jsonEncode({'action': action, 'password': pw ?? password, ...args});
     for (var attempt = 0;; attempt++) {
       try {
-        return await _send(body, action == 'insights' ? 90 : 45);
+        return await _send(body, switch (action) { 'insights' => 90, 'copyCar' => 240, _ => 45 });
       } on ApiError catch (e) {
         if (!e.retry || attempt > 0 || !_reads.contains(action)) rethrow;
         await Future<void>.delayed(const Duration(seconds: 2));
@@ -412,6 +412,10 @@ extension CustomerApi on Api {
   Future<Book> deletePhone(String device) async => _book(await call('deletePhone', {'device': device}));
 
   /// Removes a car, its customer and phones (server v7). [confirm] is the car number the owner typed.
+  /// Copies the history of one entry into another. Without [confirm] it only counts.
+  Future<CopyCount> copyCar(String from, String to, {bool confirm = false}) async =>
+      CopyCount.from(await call('copyCar', {'from': from, 'to': to, if (confirm) 'confirm': true}));
+
   Future<Book> deleteCar(String vehicle, String confirm, {required bool data}) async =>
       _book(await call('deleteCar', {'vehicle': vehicle, 'confirm': confirm, 'data': data}));
 

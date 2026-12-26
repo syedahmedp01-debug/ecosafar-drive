@@ -136,6 +136,22 @@ void main() {
     expect(d.first['kwh_out'], 1.3);
   });
 
+  test('history is copied into the entry that still gets data', () {
+    Car at(String id, int? hoursAgo) => Car.from({
+          'vehicle': id, 'device': {'bms_id': 'X1'}, 'status': <String, dynamic>{},
+          'seen': hoursAgo == null ? null : DateTime.now().subtract(Duration(hours: hoursAgo)).millisecondsSinceEpoch,
+        });
+    final old = at('A', 90), now = at('B', 1), never = at('C', null);
+    for (final c in [old, now]) {
+      final p = copyPair(c, [old, now])!;
+      expect((p.from.id, p.to.id), ('A', 'B'));
+    }
+    expect(copyPair(never, [never, old])!.to.id, 'A');
+    expect(copyPair(old, [old]), isNull);
+    final c = CopyCount.from({'done': false, 'copied': {'trips': 1, 'daily': 2, 'files': 3}, 'already': {'trips': 4, 'files': 9}});
+    expect((c.total, c.text, c.already, c.done), (6, '1 trip, 2 day totals, 3 log files', 4, false));
+  });
+
   test('replies of an older server do not break anything', () {
     expect(Track.from({}).points, isEmpty);
     expect(ChargeCurve.from({}).points, isEmpty);

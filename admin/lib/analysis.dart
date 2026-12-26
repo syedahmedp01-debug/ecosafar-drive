@@ -229,7 +229,7 @@ List<Finding> checks(Car c, {Map<String, dynamic>? analysis, List<Car> fleet = c
   final twins = sameBattery(c, fleet);
   if (twins.isNotEmpty) {
     add(Level.watch, 'Same battery as ${twins.join(', ')}', 'Both entries report the same BMS, so they are probably one car.',
-        'Keep the right one and delete the other in Customers.');
+        'Open the car to copy the old history over, then delete the old entry in Customers.');
   }
   if (c.phoneIssues.isNotEmpty && c.phoneIssues != 'All phone settings OK') {
     add(Level.watch, 'Customer\'s phone needs a fix', c.phoneIssues, 'Without it, recording can stop in the background.');
@@ -249,6 +249,35 @@ List<String> sameBattery(Car c, List<Car> fleet) {
   final id = '${c.device['bms_id'] ?? ''}'.trim();
   if (id.isEmpty) return const [];
   return [for (final x in fleet) if (x.id != c.id && '${x.device['bms_id'] ?? ''}'.trim() == id) x.id];
+}
+
+/// Two entries of one battery: the one with the newest data is kept, the other one is copied from.
+({Car from, Car to})? copyPair(Car c, List<Car> fleet) {
+  final id = sameBattery(c, fleet).firstOrNull;
+  final other = fleet.where((x) => x.id == id).firstOrNull;
+  if (other == null) return null;
+  final never = DateTime(2000);
+  return (c.seen ?? never).isBefore(other.seen ?? never) ? (from: c, to: other) : (from: other, to: c);
+}
+
+/// What copying one entry's history into another does, or did ([done]).
+class CopyCount {
+  final bool done;
+  final Map<String, dynamic> copied;
+  final int already; // records, not files
+  CopyCount(this.done, this.copied, this.already);
+
+  static const _names = {'trips': 'trip', 'charging': 'charge', 'events': 'event', 'daily': 'day total', 'files': 'log file'};
+
+  factory CopyCount.from(Map<String, dynamic> m) {
+    final there = asMap(m['already']) ?? const {};
+    return CopyCount(m['done'] == true, asMap(m['copied']) ?? const {},
+        [for (final k in _names.keys) if (k != 'files') n(there[k])?.toInt() ?? 0].fold(0, (a, b) => a + b));
+  }
+
+  int _n(String k) => n(copied[k])?.toInt() ?? 0;
+  int get total => _names.keys.fold(0, (a, k) => a + _n(k));
+  String get text => [for (final e in _names.entries) if (_n(e.key) > 0) '${_n(e.key)} ${e.value}${_n(e.key) == 1 ? '' : 's'}'].join(', ');
 }
 
 // ---------------------------------------------------------------- charging curve
