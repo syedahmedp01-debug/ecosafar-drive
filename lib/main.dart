@@ -72,12 +72,7 @@ class _EcoSafarAppState extends State<EcoSafarApp> with WidgetsBindingObserver {
         valueListenable: ThemeCtl.mode,
         builder: (context, _, __) {
           final dark = ThemeCtl.resolve(WidgetsBinding.instance.platformDispatcher.platformBrightness);
-          SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-            systemNavigationBarColor: dark ? const Color(0xFF101E29) : const Color(0xFFFFFFFF),
-            systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          ));
+          SystemChrome.setSystemUIOverlayStyle(barStyle(dark));
           return MaterialApp(
             title: 'EcoSafar Drive',
             debugShowCheckedModeBanner: false,
@@ -195,23 +190,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onPopInvokedWithResult: (did, _) {
               if (!did) HomeShell.tab.value = 0;
             },
-            child: Scaffold(
-              // only the visible tab animates and listens to live values
-              body: IndexedStack(index: tab, children: [
-                for (var i = 0; i < pages.length; i++)
-                  _built.contains(i) ? TickerMode(enabled: i == tab, child: pages[i]) : const SizedBox(),
-              ]),
-              bottomNavigationBar: NavigationBar(
-                selectedIndex: tab,
-                onDestinationSelected: (i) => HomeShell.tab.value = i,
-                destinations: const [
-                  NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Home'),
-                  NavigationDestination(
-                      icon: Icon(Icons.battery_std_outlined), selectedIcon: Icon(Icons.battery_charging_full), label: 'Battery'),
-                  NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route), label: 'Trips'),
-                  NavigationDestination(icon: Icon(Icons.ev_station_outlined), selectedIcon: Icon(Icons.ev_station), label: 'Charging'),
-                  NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
-                ],
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: barStyle(C.dark),
+              child: Scaffold(
+                // only the visible tab animates and listens to live values
+                body: IndexedStack(index: tab, children: [
+                  for (var i = 0; i < pages.length; i++)
+                    _built.contains(i) ? TickerMode(enabled: i == tab, child: pages[i]) : const SizedBox(),
+                ]),
+                bottomNavigationBar: NavigationBar(
+                  selectedIndex: tab,
+                  onDestinationSelected: (i) => HomeShell.tab.value = i,
+                  destinations: const [
+                    NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed), label: 'Home'),
+                    NavigationDestination(
+                        icon: Icon(Icons.battery_std_outlined), selectedIcon: Icon(Icons.battery_charging_full), label: 'Battery'),
+                    NavigationDestination(icon: Icon(Icons.route_outlined), selectedIcon: Icon(Icons.route), label: 'Trips'),
+                    NavigationDestination(icon: Icon(Icons.ev_station_outlined), selectedIcon: Icon(Icons.ev_station), label: 'Charging'),
+                    NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
+                  ],
+                ),
               ),
             ),
           );

@@ -836,6 +836,9 @@ def screens(tag):
     shot(f'{tag}_battery_live')
     swipe_up()
     shot(f'{tag}_battery_cells')
+    tab('Every percent')
+    time.sleep(2)
+    shot(f'{tag}_battery_every_percent')
     tab('Health')
     time.sleep(2)
     shot(f'{tag}_battery_health')
@@ -852,10 +855,29 @@ def screens(tag):
     nav('Charging')
     time.sleep(2)
     shot(f'{tag}_charging')
+    swipe_up()
+    shot(f'{tag}_charging2')
     nav('More')
     time.sleep(1.5)
     shot(f'{tag}_more')
     check(f'{tag} screens')
+
+
+def pages(tag):
+    """The pages behind Home: opened by their buttons, closed with the back key."""
+    nav('Home')
+    time.sleep(1)
+    adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.9)), '300')
+    time.sleep(1)
+    for name in ['Can I reach', 'Energy', 'Insights', 'Drive view']:
+        if not tap(name, timeout=12, required=False):
+            continue
+        time.sleep(3)
+        shot(f"{tag}_{name.lower().replace(' ', '_')}")
+        if not check(name):
+            return
+        back()
+        time.sleep(1)
 
 
 def main():
@@ -1046,6 +1068,7 @@ def main():
         swipe_up()
         shot('13_home_demo_scrolled')
         screens('20')
+        pages('28')
         nav('Home')
         time.sleep(40)  # let the demo finish a trip
         shot('30_home_demo_later')

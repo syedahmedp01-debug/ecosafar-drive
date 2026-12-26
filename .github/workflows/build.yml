@@ -126,7 +126,8 @@ jobs:
   emulator:
     needs: [build, admin]
     # wip too, so a change can be seen on the emulators' screenshots before it is published
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip'
+    # started by hand (Actions, Run workflow) on any branch: a test build, the screenshots come as an artifact
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -175,8 +176,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot ${{ matrix.extra }}
           script: bash tool/ci/smoke.sh ${{ matrix.api }} apk/app-release.apk
+      - name: Screenshots and logs of a test build
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.api }}
+          path: shots
+          retention-days: 7
       - name: Save screenshots to branch ci-shots-${{ matrix.api }}
-        if: always()
+        if: always() && github.event_name != 'workflow_dispatch'
         env:
           TOKEN: ${{ github.token }}
         run: |

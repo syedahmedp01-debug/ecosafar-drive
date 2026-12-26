@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_state.dart';
@@ -29,7 +30,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = AppState.I;
-    return ListView(padding: EdgeInsets.zero, children: [
+    return _UnderBar(ListView(padding: EdgeInsets.zero, children: [
       const _Hero(),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
@@ -51,11 +52,45 @@ class HomeScreen extends StatelessWidget {
           const _Footer(),
         ]),
       ),
-    ]);
+    ]));
+  }
+}
+
+/// The sky goes behind Android's status bar, with icons in a colour that shows on it. Once the sky
+/// is scrolled away, the bar gets the page's own colour.
+class _UnderBar extends StatefulWidget {
+  final Widget child;
+  const _UnderBar(this.child);
+  @override
+  State<_UnderBar> createState() => _UnderBarState();
+}
+
+class _UnderBarState extends State<_UnderBar> {
+  bool _past = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: barStyle(_past ? C.dark : SkyLook.now().night),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          final past = n.metrics.axis == Axis.vertical && n.metrics.pixels > _skyHeight - 8;
+          if (n.depth == 0 && past != _past) setState(() => _past = past);
+          return false;
+        },
+        child: Stack(children: [
+          widget.child,
+          if (_past) Positioned(left: 0, right: 0, top: 0, height: top, child: ColoredBox(color: C.bg)),
+        ]),
+      ),
+    );
   }
 }
 
 // ---------------------------------------------------------------- the scene with the main figures
+
+const double _skyHeight = 408;
 
 class _Hero extends StatelessWidget {
   const _Hero();
@@ -70,7 +105,7 @@ class _Hero extends StatelessWidget {
         final n = CarNow.read(), look = SkyLook.now();
         final driving = n.state == CarState.driving;
         return SizedBox(
-          height: 408 + top,
+          height: _skyHeight + top,
           child: Stack(children: [
             Positioned.fill(
               child: CarScene(
