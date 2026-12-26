@@ -53,25 +53,39 @@ assert.ok(sheets.Calibration[3][5].startsWith("'="), 'a reason is never a formul
 // ---- AI insights
 assert.strictEqual(own('insights', { vehicle: 'ES-01' }).needKey, true);
 assert.strictEqual(own('aiKey', { key: 'hello' }).ok, false);
-const secret = 'sk-ant-api03-' + 'x'.repeat(40);
+assert.ok(/Google AI Studio/.test(own('aiKey', { key: 'sk-ant-api03-' + 'x'.repeat(40) }).error), 'a Claude key is not taken');
+props.AI_KEY = 'sk-ant-api03-old';
+assert.strictEqual(own('aiStatus').set, false, 'a Claude key of an earlier version does not count');
+const secret = 'AQ.Ab8' + 'x'.repeat(40);
 r = own('aiKey', { key: secret });
 assert.deepStrictEqual([r.ok, r.set], [true, true]);
 const answer = { summary: 'Fine.', findings: [{ title: 'A', detail: 'B', action: 'C', level: 'watch' }] };
-const reply = (over) => ({ code: 200, body: JSON.stringify({ model: 'claude-opus-5-6', stop_reason: 'end_turn',
-  content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(answer) }], ...over }) });
-web.reply = () => reply({ stop_reason: 'refusal', content: [] });
+const reply = (over) => ({ code: 200, body: JSON.stringify({ modelVersion: 'gemini-test',
+  candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'hm', thought: true }, { text: JSON.stringify(answer) }] }, ...over }] }) });
+web.reply = () => reply({ finishReason: 'SAFETY', content: {} });
 assert.strictEqual(own('insights', { vehicle: 'ES-01' }).ok, false);
-web.reply = () => ({ code: 401, body: '{}' });
+web.reply = () => ({ code: 400, body: JSON.stringify({ error: { message: 'API key not valid.', details: [{ reason: 'API_KEY_INVALID' }] } }) });
 assert.strictEqual(own('insights', { vehicle: 'ES-01' }).needKey, true);
-web.reply = () => reply();
+// no free requests left on any model: each is tried once
+let n0 = web.calls.length;
+web.reply = () => ({ code: 429, body: '{}' });
+r = own('insights', { vehicle: 'ES-01' });
+assert.ok(!r.ok && /used up/.test(r.error) && !r.needKey);
+assert.strictEqual(new Set(web.calls.slice(n0).map(x => x.url)).size, 3);
+web.reply = () => { throw new Error('timeout'); };
+assert.ok(/in time/.test(own('insights', { vehicle: 'ES-01' }).error));
+// the first model is busy: the second one answers
+web.reply = (url) => (url.includes('3.8') ? { code: 503, body: '' } : reply());
 r = own('insights', { vehicle: 'ES-01' });
 assert.deepStrictEqual([r.ok, r.summary, r.findings.length], [true, 'Fine.', 1], JSON.stringify(r));
 const sent = web.calls[web.calls.length - 1];
-assert.strictEqual(sent.headers['x-api-key'], secret);
-['Ahmed', '03001234567', 'ES-01', '33.6', 'dev-1'].forEach(x => assert.ok(!sent.payload.includes(x), 'not sent to the AI: ' + x));
+assert.strictEqual(sent.headers['x-goog-api-key'], secret);
+['Ahmed', '03001234567', 'ES-01', '33.6', 'dev-1', 'capacity test', secret].forEach(x => assert.ok(!sent.payload.includes(x), 'not sent to the AI: ' + x));
+assert.ok(!/"(start|end|t|from|to|lat|lon|reason)":/.test(JSON.parse(sent.payload).contents[0].parts[0].text), 'no exact times or places sent');
 const calls = web.calls.length;
 own('insights', { vehicle: 'ES-01' });
 assert.strictEqual(web.calls.length, calls, 'reused for 6 hours');
+web.reply = () => reply();
 own('insights', { vehicle: 'ES-01', fresh: true });
 assert.strictEqual(web.calls.length, calls + 1);
 assert.strictEqual(own('insights', { vehicle: 'ES-02', peek: true }).none, true);

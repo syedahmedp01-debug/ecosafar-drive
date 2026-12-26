@@ -56,9 +56,11 @@ When it is green, both apps on the release page have the link built in.
 
 ## AI insights and corrections (server version 7)
 
-- **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste your Claude API key. It is stored only in this
+- **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste a key from Google AI Studio
+  (aistudio.google.com/apikey, the free tier is enough). It is stored only in this
   script's properties. The script now asks the internet for the AI's answer, so Google asks you to **authorize again**
-  when you deploy version 7. No names, phone numbers, car numbers or places are sent to the AI.
+  when you deploy version 7. On the free tier Google may use what is sent to
+  improve its products and people may read it, so no names, phone numbers, car numbers, places or trip times are sent.
 - **Correct a value:** a car's page › **Battery health › Correct a value**. The measured value, your reason and the
   history stay in the *Calibration* tab, and the customer gets a message with both values.
 - **Delete:** Customers › the car › **Delete**. Deleted cars and phones are listed in the *Deleted* tab.
@@ -76,7 +78,7 @@ Any section can be folded (arrow) or hidden (**Sections**, top right); the brows
 car, customer or page. The page updates by itself. Sections that need a newer script say so.
 The map uses OpenStreetMap, which needs no key.
 
-For the AI analysis paste a Claude API key under **Settings › AI analysis**. It is kept in the script's own
+For the AI analysis paste the same Google AI Studio key under **Settings › AI analysis**. It is kept in the script's own
 properties on your server and never in the page or the browser.
 
 Add `?json=1` to the link for the plain server check.

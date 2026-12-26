@@ -316,9 +316,9 @@ function aiDef(c) {
   return {id: 'ai', title: 'AI analysis', w: 6, meta: () => (a && a.t ? ago(a.t) : ''), html: () => {
     const go1 = '<div class="toolbar" style="margin:14px 0 0">' + btn('ai', busy ? '<span class="spin"></span> Reading the data' : ic('spark') + (a && a.t ? ' Analyse again' : ' Analyse this car'), 'primary', busy ? 'disabled' : '') + '</div>';
     if (a && a.err) return '<p class="muted">' + esc(a.err) + '</p>' + (a.needKey ? '<div class="toolbar" style="margin:14px 0 0">' + btn('go', 'Add the key in Settings', 'primary', arg('settings')) + '</div>' : go1);
-    if (!a) return '<p class="muted">Claude reads this car\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number or location.</p>' + go1;
+    if (!a) return '<p class="muted">Google\'s Gemini reads this car\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number, location or trip time.</p>' + go1;
     const col = {good: 'var(--green)', watch: 'var(--warn)', act: 'var(--danger)'}, word = {good: 'Good', watch: 'Watch', act: 'Act'};
-    return '<p style="font-size:16.5px">' + esc(a.summary) + '</p>' + (a.findings || []).map(x => '<div class="msg"><div class="t"><span class="pill" style="--c:' + (col[x.level] || col.watch) + '">' + (word[x.level] || 'Watch') + '</span> ' + esc(x.title) + '</div><div class="muted">' + esc(x.detail) + '</div>' + (x.action ? '<div style="margin-top:4px">' + esc(x.action) + '</div>' : '') + '</div>').join('') + go1 + '<p class="note">Written by AI (' + esc(a.model || 'Claude') + ') from this car\'s data. Check it before you act on it.</p>';
+    return '<p style="font-size:16.5px">' + esc(a.summary) + '</p>' + (a.findings || []).map(x => '<div class="msg"><div class="t"><span class="pill" style="--c:' + (col[x.level] || col.watch) + '">' + (word[x.level] || 'Watch') + '</span> ' + esc(x.title) + '</div><div class="muted">' + esc(x.detail) + '</div>' + (x.action ? '<div style="margin-top:4px">' + esc(x.action) + '</div>' : '') + '</div>').join('') + go1 + '<p class="note">Written by AI (' + esc(a.model || 'Gemini') + ') from this car\'s data. Check it before you act on it.</p>';
   }};
 }
 ACT.ai = () => {

@@ -109,7 +109,7 @@ class _InsightsPanelState extends State<InsightsPanel> {
         for (final f in asMaps(ai!['findings'])) FindingTile(Finding.from(f)),
         const Hint('Written by AI from this car\'s numbers. Check it before you act on it.'),
       ] else if (widget.version >= 7 && err == null)
-        Text('Claude reads this car\'s battery, trips and charging and tells you what stands out. No names, numbers or places are sent.',
+        Text('Google\'s Gemini reads this car\'s battery, trips and charging and tells you what stands out. No names, numbers or places are sent.',
             style: tSmall),
       if (err != null) Hint(err!, color: C.warn, icon: Icons.info_outline),
     ]);

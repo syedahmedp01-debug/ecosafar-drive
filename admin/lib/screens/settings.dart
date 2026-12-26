@@ -66,7 +66,7 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-/// The Claude API key for AI insights. It goes straight to the owner's server and is not kept here.
+/// The Google AI Studio (Gemini) key for AI insights. It goes straight to the owner's server and is not kept here.
 class AiBox extends StatefulWidget {
   const AiBox({super.key});
   @override
@@ -115,7 +115,7 @@ class _AiBoxState extends State<AiBox> {
         child: old
             ? const NeedServer('AI insights')
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Claude reads a car\'s figures and tells you what matters. Names, phone numbers, car numbers and places are not sent.',
+                Text('Google\'s Gemini reads a car\'s battery, trip and charging figures and tells you what matters. The free tier of Google AI Studio is enough.',
                     style: tSmall),
                 const SizedBox(height: 10),
                 TextField(
@@ -124,7 +124,7 @@ class _AiBoxState extends State<AiBox> {
                   autocorrect: false,
                   enableSuggestions: false,
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(labelText: ready == true ? 'Replace the Claude API key' : 'Claude API key', hintText: 'sk-ant-…'),
+                  decoration: InputDecoration(labelText: ready == true ? 'Replace the Google AI Studio key' : 'Google AI Studio key'),
                 ),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -133,7 +133,13 @@ class _AiBoxState extends State<AiBox> {
                       child: Text(busy ? 'Saving…' : 'Save key')),
                   if (ready == true) TextButton(onPressed: busy ? null : () => _save(''), child: const Text('Remove key')),
                 ]),
-                const Hint('The key is kept on your Google server, not on this phone. Anthropic bills each answer to your account.'),
+                TextButton.icon(
+                  onPressed: () => launchUrl(Uri.parse('https://aistudio.google.com/apikey'), mode: LaunchMode.externalApplication),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Get a key from Google AI Studio'),
+                ),
+                const Hint('The key is kept on your server, not on this phone. On the free tier Google may use what is sent to improve its '
+                    'products, and people may read it. So names, phone numbers, car numbers, places and trip times are never sent.'),
               ]),
       );
 }

@@ -338,7 +338,7 @@ class Api {
 
   Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
 
-  /// Stores the Claude API key on the server (empty = remove). It is not kept on this phone.
+  /// Stores the Google AI Studio key on the server (empty = remove). It is not kept on this phone.
   Future<bool> saveAiKey(String key) async => (await call('aiKey', {'key': key}))['set'] == true;
 }
 
