@@ -5,6 +5,7 @@ import '../api.dart';
 import '../book.dart';
 import '../core/theme.dart';
 import '../ui/widgets/kit.dart';
+import '../widgets/sections.dart';
 
 class SettingsScreen extends StatelessWidget {
   final VoidCallback onSignOut;
@@ -24,6 +25,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
       Text('Settings', style: tHeader),
       const SizedBox(height: 12),
+      const AiBox(),
       const FleetSettingsBox(),
       Box(
         title: 'Your data in Google Drive',
@@ -59,9 +61,87 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
       ),
-      const Hint('EcoSafar Admin 1.3 · only for the company owner. Keep this phone locked.'),
+      const Hint('EcoSafar Admin 2.0 · only for the company owner. Keep this phone locked.'),
     ]);
   }
+}
+
+/// The Google AI Studio (Gemini) key for AI insights. It goes straight to the owner's server and is not kept here.
+class AiBox extends StatefulWidget {
+  const AiBox({super.key});
+  @override
+  State<AiBox> createState() => _AiBoxState();
+}
+
+class _AiBoxState extends State<AiBox> {
+  final key_ = TextEditingController();
+  bool? ready;
+  bool busy = false, old = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Api.I.aiReady().then((v) {
+      if (mounted) setState(() => ready = v);
+    }).catchError((Object e) {
+      if (mounted) setState(() => old = e is ApiError && e.oldServer);
+    });
+  }
+
+  @override
+  void dispose() {
+    key_.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(String k) async {
+    setState(() => busy = true);
+    String? e;
+    try {
+      ready = await Api.I.saveAiKey(k);
+      key_.clear();
+    } catch (x) {
+      e = '$x';
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    toast(context, e ?? (ready == true ? 'Key saved on your server. AI insights are on.' : 'Key removed. AI insights are off.'));
+  }
+
+  @override
+  Widget build(BuildContext context) => Box(
+        title: 'AI insights',
+        trailing: ready == null ? null : Pill(ready! ? 'On' : 'Off', color: ready! ? C.green : C.muted),
+        child: old
+            ? const NeedServer('AI insights')
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Google\'s Gemini reads a car\'s battery, trip and charging figures and tells you what matters. The free tier of Google AI Studio is enough.',
+                    style: tSmall),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: key_,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(labelText: ready == true ? 'Replace the Google AI Studio key' : 'Google AI Studio key'),
+                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  FilledButton(
+                      onPressed: busy || key_.text.trim().isEmpty ? null : () => _save(key_.text.trim()),
+                      child: Text(busy ? 'Saving…' : 'Save key')),
+                  if (ready == true) TextButton(onPressed: busy ? null : () => _save(''), child: const Text('Remove key')),
+                ]),
+                TextButton.icon(
+                  onPressed: () => launchUrl(Uri.parse('https://aistudio.google.com/apikey'), mode: LaunchMode.externalApplication),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Get a key from Google AI Studio'),
+                ),
+                const Hint('The key is kept on your server, not on this phone. On the free tier Google may use what is sent to improve its '
+                    'products, and people may read it. So names, phone numbers, car numbers, places and trip times are never sent.'),
+              ]),
+      );
 }
 
 /// Settings every customer app follows: the EcoSafar box (later) and prices.

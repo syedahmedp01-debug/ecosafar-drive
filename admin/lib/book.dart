@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'store.dart';
 
 /// Customers, their phones and the fleet settings, refreshed while the app is open.
 class Customers extends ChangeNotifier {
@@ -15,6 +16,7 @@ class Customers extends ChangeNotifier {
   bool loaded = false, loading = false;
   String? error;
   Timer? _timer;
+  int _session = 0;
 
   List<Phone> get pending => phones.where((p) => p.pending).toList();
   List<Phone> phonesOf(String vehicle) => phones.where((p) => p.vehicle == vehicle && !p.pending).toList();
@@ -28,12 +30,16 @@ class Customers extends ChangeNotifier {
     debugPrint('ADMIN: customers ${customers.length}, phones ${phones.length}, pending ${pending.length}, esp ${settings.esp}');
   }
 
-  Future<void> refresh() async {
+  /// [quiet] = in the background, without the spinner.
+  Future<void> refresh({bool quiet = false}) async {
     if (loading) return;
     loading = true;
-    notifyListeners();
+    if (!quiet) notifyListeners();
+    final mine = _session;
     try {
-      _take(await Api.I.customers());
+      final b = await Api.I.customers();
+      if (mine != _session) return;
+      _take(b);
     } catch (e) {
       error = e.toString();
       debugPrint('ADMIN: customers error $e');
@@ -58,10 +64,31 @@ class Customers extends ChangeNotifier {
     }
   }
 
-  void start() {
+  Future<void> start() async {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 45), (_) => refresh());
-    refresh();
+    _timer = Timer.periodic(const Duration(seconds: 60), (_) => refresh(quiet: true));
+    if (!loaded) {
+      final m = await Store.read('customers');
+      if (m != null && !loaded) {
+        final b = Api.I.parseBook(m);
+        customers = b.customers;
+        phones = b.phones;
+        settings = b.settings;
+        notifyListeners();
+      }
+    }
+    await refresh(quiet: true);
+  }
+
+  /// Signed out: nothing of the old account stays in memory.
+  void clear() {
+    stop();
+    _session++;
+    customers = [];
+    phones = [];
+    settings = FleetSettings('off', null, null, '');
+    loaded = false;
+    error = null;
   }
 
   void stop() => _timer?.cancel();

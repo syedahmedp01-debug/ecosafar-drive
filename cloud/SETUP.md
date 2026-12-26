@@ -54,12 +54,33 @@ When it is green, both apps on the release page have the link built in.
 - **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
   (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
+## AI insights and corrections (server version 7)
+
+- **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste a key from Google AI Studio
+  (aistudio.google.com/apikey, the free tier is enough). It is stored only in this
+  script's properties. The script now asks the internet for the AI's answer, so Google asks you to **authorize again**
+  when you deploy version 7. On the free tier Google may use what is sent to
+  improve its products and people may read it, so no names, phone numbers, car numbers, places or trip times are sent.
+- **Correct a value:** a car's page › **Battery health › Correct a value**. The measured value, your reason and the
+  history stay in the *Calibration* tab, and the customer gets a message with both values.
+- **Delete:** Customers › the car › **Delete**. Deleted cars and phones are listed in the *Deleted* tab.
+
 ## Web dashboard (laptop or any browser)
 
-Open the **Web app URL** itself in a browser. It is the full EcoSafar Fleet control page: live map,
-every car with battery details, routes coloured by speed, daily km / energy / efficiency charts, trips,
-charging, events, customers and keys (add, WhatsApp, activate phones, block, new key), alerts and the
-settings for all cars. It asks for the owner password (the same as EcoSafar Admin).
+Open the **Web app URL** itself in a browser. It asks for the owner password (the same as EcoSafar Admin).
+
+- **Overview, Live map, Cars, Insights**: what every car does now, hour by hour today, savings, carbon, habits.
+- **One car**: live figures, routes coloured by speed with playback, trips, braking loss, whether the capacity
+  and the 100 % are true, every cell at every battery level, daily battery use, health, charging curves, places.
+- **Control, Customers, Alerts, Settings**: switches and BMS settings, phones, keys, corrections, prices, AI key.
+
+Any section can be folded (arrow) or hidden (**Sections**, top right); the browser remembers it. Ctrl+K finds a
+car, customer or page. The page updates by itself. Sections that need a newer script say so.
+The map uses OpenStreetMap, which needs no key.
+
+For the AI analysis paste the same Google AI Studio key under **Settings › AI analysis**. It is kept in the script's own
+properties on your server and never in the page or the browser.
+
 Add `?json=1` to the link for the plain server check.
 
 ## Updating the script later
@@ -67,7 +88,14 @@ Add `?json=1` to the link for the plain server check.
 Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
 (Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
-Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard.html`.)
+Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard/`.
+Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
+charging sessions, GPS without jumps, charging places, energy, braking and CO2. They are kept in one `derived.json`
+per car in Drive. The raw log files are never changed, and `derived.json` can be deleted at any time: it is made again.
+It also saves every cell's voltage and resistance at each percent of charge (`cells_<day>.csv`, from the day this version
+is deployed) and the percent used and charged each day (`battery_daily.json`: keep this one, it covers all days).
+A car registered twice can have its old history copied into the entry in use (`copyCar`, preview first; the old entry stays).
+Days already recorded are worked through the first few times a car is opened.)
 
 ## Notes
 

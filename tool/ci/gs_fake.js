@@ -9,6 +9,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 
 function load(uploadKey = 'test-key-123') {
+  const web = { calls: [], reply: () => ({ code: 500, body: '{}' }) }; // UrlFetchApp: tests set web.reply
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
   const cache = {};
@@ -22,6 +23,10 @@ function load(uploadKey = 'test-key-123') {
     getFilesByName: (n) => iter(files[p + '/' + n] !== undefined ? [file(p + '/' + n)] : []),
     createFile: (n, text) => { files[p + '/' + n] = text; return file(p + '/' + n); },
     getUrl: () => 'https://drive/' + p,
+    setTrashed: () => { Object.keys(files).filter(k => k.startsWith(p + '/')).forEach(k => { delete files[k]; }); },
+    getName: () => p.split('/').pop(),
+    getFiles: () => iter(Object.keys(files).filter((k) => k.slice(0, k.lastIndexOf('/')) === p)
+      .map((k) => Object.assign(file(k), { getName: () => k.slice(k.lastIndexOf('/') + 1) }))),
   });
   const range = (tab, row, col, nr, nc) => ({
     setValues(v) {
@@ -49,6 +54,8 @@ function load(uploadKey = 'test-key-123') {
     getLastRow: () => sheets[tab].length,
     getRange: (a, b, c, d) => (typeof a === 'string' ? range(tab, 1, 1, 0, 0) : range(tab, a, b, c || 1, d || 1)),
     appendRow: (r) => sheets[tab].push(r),
+    getMaxRows: () => sheets[tab].length, insertRowsAfter() {},
+    deleteRows: (from, n) => sheets[tab].splice(from - 1, n),
     setFrozenRows() {}, hideColumns() {},
     getConditionalFormatRules: () => [], setConditionalFormatRules() {},
   });
@@ -84,7 +91,13 @@ function load(uploadKey = 'test-key-123') {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     DriveApp: { getRootFolder: () => folder('root'), getFileById: () => ({ moveTo() {} }) },
     SpreadsheetApp: { create: () => ss, openById: () => ss, newConditionalFormatRule: rule },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); },
+      deleteProperty: (k) => { delete props[k]; } }) },
+    UrlFetchApp: { fetch: (url, o) => {
+      web.calls.push({ url, ...o });
+      const r = web.reply(url, o);
+      return { getResponseCode: () => r.code, getContentText: () => r.body };
+    } },
     // CacheService: values expire after the given seconds (like Apps Script's script cache)
     CacheService: {
       getScriptCache: () => ({
@@ -110,7 +123,7 @@ function load(uploadKey = 'test-key-123') {
     doGet: () => JSON.parse(ctx.__doGet({ parameter: { json: '1' } }).text),
     page: () => ctx.__doGet({ parameter: {} }).html,
     dashboardCall: (body) => JSON.parse(JSON.stringify(ctx.__dash(body))),
-    state: { files, sheets, props },
+    state: { files, sheets, props, web },
   };
 }
 

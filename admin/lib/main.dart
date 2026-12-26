@@ -59,9 +59,9 @@ class _GateState extends State<Gate> {
     if (!ready) return Scaffold(backgroundColor: C.bg);
     if (!Api.I.configured) return LoginScreen(onDone: () => setState(() {}));
     return Shell(onSignOut: () async {
-      Fleet.I.stop();
-      Customers.I.stop();
-      LiveFleet.I.stop();
+      Fleet.I.clear();
+      Customers.I.clear();
+      LiveFleet.I.clear();
       await Api.I.signOut();
       setState(() {});
     });
@@ -113,26 +113,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _live();
   }
 
+  // built once: a refresh redraws the badges here, not all five pages
+  late final pages = [
+    const FleetScreen(),
+    const MapScreen(),
+    const CustomersScreen(),
+    const AlertsScreen(),
+    SettingsScreen(onSignOut: widget.onSignOut),
+  ];
+  final opened = <int>{0};
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      const FleetScreen(),
-      const MapScreen(),
-      const CustomersScreen(),
-      const AlertsScreen(),
-      SettingsScreen(onSignOut: widget.onSignOut),
-    ];
-    return ListenableBuilder(
-      listenable: Listenable.merge([Fleet.I, Customers.I]),
-      builder: (context, _) {
-        final problems = Fleet.I.cars.where((c) => c.problem).length;
-        final waiting = Customers.I.pending.length;
-        return Scaffold(
-          body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
-          bottomNavigationBar: NavigationBar(
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(index: tab, children: [
+          for (var i = 0; i < pages.length; i++)
+            opened.contains(i) ? TickerMode(enabled: i == tab, child: pages[i]) : const SizedBox(),
+        ]),
+      ),
+      bottomNavigationBar: ListenableBuilder(
+        listenable: Listenable.merge([Fleet.I, Customers.I]),
+        builder: (context, _) {
+          final problems = Fleet.I.cars.where((c) => c.problem).length;
+          final waiting = Customers.I.pending.length;
+          return NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) {
-              setState(() => tab = i);
+              setState(() {
+                tab = i;
+                opened.add(i);
+              });
               if (i == 2) Customers.I.refresh();
               _live();
             },
@@ -155,9 +167,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               const NavigationDestination(
                   icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

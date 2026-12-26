@@ -112,6 +112,7 @@ jobs:
           rm -f test/widget_test.dart
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
           python3 ../tool/patch_admin.py
           ARGS="--release --dart-define=ECOSAFAR_CLOUD_URL=$CLOUD_URL"
           flutter build apk $ARGS || (sleep 60 && flutter build apk $ARGS)
