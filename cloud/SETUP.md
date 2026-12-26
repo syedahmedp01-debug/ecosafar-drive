@@ -92,6 +92,7 @@ charging sessions, GPS without jumps, charging places, energy, braking and CO2. 
 per car in Drive. The raw log files are never changed, and `derived.json` can be deleted at any time: it is made again.
 It also saves every cell's voltage and resistance at each percent of charge (`cells_<day>.csv`, from the day this version
 is deployed) and the percent used and charged each day (`battery_daily.json`: keep this one, it covers all days).
+A car registered twice can have its old history copied into the entry in use (`copyCar`, preview first; the old entry stays).
 Days already recorded are worked through the first few times a car is opened.)
 
 ## Notes

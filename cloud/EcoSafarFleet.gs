@@ -839,6 +839,15 @@ function admin_(b) {
       return Object.assign({ ok: true }, track_(root, String(b.vehicle || ''), b, tz));
     case 'chargeCurve':
       return chargeCurve_(ss, root, String(b.vehicle || ''), b, tz);
+    case 'copyCar': {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      try {
+        return copyCar_(ss, root, String(b.from || ''), String(b.to || ''), b.confirm === true, tz);
+      } finally {
+        lock.releaseLock();
+      }
+    }
     case 'socMap':
       return socMap_(ss, root, String(b.vehicle || ''), tz);
     case 'customers':
@@ -1118,12 +1127,14 @@ function raws_(ss, tab, vid, limit) {
   const w = HEAD[tab].length;
   const out = [];
   const rows = sh.getRange(2, 1, n, w).getValues();
-  for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
+  for (let i = rows.length - 1; i >= 0; i--) {
     if (String(rows[i][0]) !== vid) continue;
     const o = parse_(rows[i][w - 1]);
     if (o) out.push(o);
   }
-  return out;
+  // newest first by their own time: history copied from another entry is lower in the sheet
+  const at = o => Number(o.start || o.t || 0);
+  return out.sort((x, y) => at(y) - at(x)).slice(0, limit);
 }
 
 function events_(ss, vid, limit, alertsOnly, tz) {
@@ -1134,7 +1145,7 @@ function events_(ss, vid, limit, alertsOnly, tz) {
   const important = ['alert', 'app_crash', 'app_error', 'bms_setting', 'bms_disconnected'];
   const out = [];
   const rows = sh.getRange(2, 1, n, w).getValues();
-  for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
+  for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (vid && String(r[0]) !== vid) continue;
     const o = parse_(r[w - 1]) || { type: String(r[2]), detail: String(r[3]) };
@@ -1143,7 +1154,8 @@ function events_(ss, vid, limit, alertsOnly, tz) {
     if (o.t == null) o.t = ms_(r[1], tz);
     out.push(o);
   }
-  return out;
+  // newest first by their own time: history copied from another entry is lower in the sheet
+  return out.sort((x, y) => Number(y.t) - Number(x.t)).slice(0, limit);
 }
 
 /** One row per day for the car: the phones' rows added up (each phone records what it saw). */
@@ -1266,9 +1278,14 @@ function csvRows_(text, tz) {
   return out.filter((r, i) => !i || r[0] !== out[i - 1][0]);
 }
 
+/** One day's log, with the part copied from this car's older entry (kept in its own ".old.csv" file). */
 function dayFile_(vf, name, day) {
-  const it = vf.getFilesByName(name + '_' + day + '.csv');
-  return it.hasNext() ? it.next().getBlob().getDataAsString() : '';
+  const read = f => {
+    const it = vf.getFilesByName(f);
+    return it.hasNext() ? it.next().getBlob().getDataAsString() : '';
+  };
+  const a = read(name + '_' + day + '.csv'), b = read(name + '_' + day + '.old.csv');
+  return a && b ? a.replace(/\n*$/, '\n') + b : a || b;
 }
 
 /**
@@ -1451,7 +1468,7 @@ function derived_(vf, vid, tz) {
     d = { v: DERIVED_V, days: {}, todo: [] };
     const all = vf.getFiles();
     while (all.hasNext()) {
-      const m = /^(?:battery|gps)_(\d{4}-\d\d-\d\d)\.csv$/.exec(all.next().getName());
+      const m = /^(?:battery|gps)_(\d{4}-\d\d-\d\d)(?:\.old)?\.csv$/.exec(all.next().getName());
       if (m) todo[m[1]] = 1;
     }
   }
@@ -1840,6 +1857,72 @@ function analysis_(ss, vf, vid, v, trips, charges, daily, tz) {
   PropertiesService.getScriptProperties().setProperty('AN:' + normVid_(vid),
     JSON.stringify({ t: Date.now(), off: r2_(chk.now), real_ah: cap.real_ah, soh: cap.soh, app_wrong: cap.app_wrong }));
   return out;
+}
+
+/**
+ * One car registered twice: copies the old entry's history into the entry that is in use.
+ * Without confirm it only counts (preview). The old entry is never changed. Copied logs go to their own
+ * ".old.csv" files, so the raw logs of the entry in use stay as the phones sent them. Safe to run
+ * again: what is there already is skipped, also after a run that was cut off.
+ */
+function copyCar_(ss, root, from, to, confirm, tz) {
+  const cars = vehicles_(ss).map(x => x.vehicle);
+  if (cars.indexOf(from) < 0 || cars.indexOf(to) < 0) return { ok: false, error: 'no such vehicle' };
+  if (from === to) return { ok: false, error: 'choose two different entries' };
+  const copied = {}, there = {};
+  ['Trips', 'Charging', 'Events', 'Daily'].forEach(tab => {
+    const sh = tab_(ss, tab), w = HEAD[tab].length, n = Math.max(0, sh.getLastRow() - 1);
+    const rows = n ? sh.getRange(2, 1, n, w).getValues() : [];
+    const id = r => {
+      // the same phone's day total can be under both entries: it is one total, not two
+      if (tab === 'Daily') return day_(r[1], tz) + '|' + r[w - 1];
+      const o = parse_(r[w - 1]);
+      return o ? [o.dev || '', o.id, o.start || o.t].join('|') : null;
+    };
+    const have = {};
+    rows.filter(r => String(r[0]) === to).forEach(r => { have[id(r)] = 1; });
+    const add = [];
+    there[tab.toLowerCase()] = 0;
+    rows.filter(r => String(r[0]) === from).forEach(r => {
+      const k = id(r);
+      if (k == null) return;
+      if (have[k]) { there[tab.toLowerCase()]++; return; }
+      have[k] = 1;
+      const c = r.slice();
+      c[0] = to;
+      if (tab !== 'Daily') c[w - 1] = JSON.stringify(Object.assign(parse_(r[w - 1]), { from_car: from }));
+      add.push(c);
+    });
+    if (confirm && add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, w).setValues(add);
+    copied[tab.toLowerCase()] = add.length;
+  });
+  const src = folder_(root, clean_(from)), dst = folder_(root, clean_(to));
+  const days = {}, all = src.getFiles();
+  let files = 0, same = 0;
+  while (all.hasNext()) {
+    const f = all.next(), m = /^((battery|gps|cells)_(\d{4}-\d\d-\d\d))(?:\.old)?\.csv$/.exec(f.getName());
+    if (!m) continue;
+    const have = {};
+    const now = dayFile_(dst, m[2], m[3]);
+    now.split('\n').forEach(l => { have[l] = 1; });
+    const add = f.getBlob().getDataAsString().split('\n').filter(l => l && !have[l]);
+    // a heading line alone is not data
+    if (!add.some(l => l.slice(0, 5) !== 'time,')) { same++; continue; }
+    files++;
+    days[m[3]] = 1;
+    if (!confirm) continue;
+    const it = dst.getFilesByName(m[1] + '.old.csv');
+    if (it.hasNext()) {
+      const g = it.next();
+      g.setContent(g.getBlob().getDataAsString() + add.join('\n') + '\n');
+    } else {
+      dst.createFile(m[1] + '.old.csv', add.join('\n') + '\n', MimeType.CSV);
+    }
+  }
+  copied.files = files;
+  there.files = same;
+  if (confirm) markDirty_(PropertiesService.getScriptProperties(), clean_(to), Object.keys(days));
+  return { ok: true, done: confirm, from: from, to: to, copied: copied, already: there, days: Object.keys(days).sort() };
 }
 
 /** Percent used and charged each day, on the corrected SOC. Moves of 1 % back and forth are not counted. */
