@@ -195,7 +195,7 @@ class Api {
     final body = jsonEncode({'action': action, 'password': pw ?? password, ...args});
     for (var attempt = 0;; attempt++) {
       try {
-        return await _send(body, switch (action) { 'insights' => 90, 'copyCar' => 240, _ => 45 });
+        return await _send(body, switch (action) { 'insights' || 'ask' => 100, 'copyCar' => 240, _ => 45 });
       } on ApiError catch (e) {
         if (!e.retry || attempt > 0 || !_reads.contains(action)) rethrow;
         await Future<void>.delayed(const Duration(seconds: 2));
@@ -335,6 +335,21 @@ class Api {
   /// The AI's view of a car. [peek] = only what was made before, [fresh] = ask again now.
   Future<Map<String, dynamic>> insights(String id, {bool peek = false, bool fresh = false}) =>
       call('insights', {'vehicle': id, if (peek) 'peek': true, if (fresh) 'fresh': true});
+
+  /// The owner's own question, about one car or (without [vehicle]) all cars. Server v8.
+  /// `left`: today's questions that are left, null from a server before v9, which does not count them.
+  Future<({String answer, int? left})> ask(String question, {String? vehicle, List<({String q, String a})> history = const []}) async {
+    final last = history.length > 4 ? history.sublist(history.length - 4) : history;
+    final m = await call('ask', {
+      'question': question,
+      if (vehicle != null) 'vehicle': vehicle,
+      'history': [for (final h in last) {'q': h.q, 'a': h.a}],
+    });
+    return (answer: '${m['answer'] ?? ''}'.trim(), left: n(m['left'])?.round());
+  }
+
+  /// Today's questions that are left on the server, null before v9.
+  Future<int?> asksLeft() async => n((await call('aiStatus'))['left'])?.round();
 
   Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
 

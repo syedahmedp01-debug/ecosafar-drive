@@ -6,7 +6,9 @@ import '../analysis.dart';
 import '../api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../stats.dart';
 import '../ui/widgets/kit.dart';
+import '../widgets/bits.dart';
 import '../widgets/maps.dart';
 import '../widgets/sections.dart';
 import '../widgets/time_chart.dart';
@@ -40,6 +42,7 @@ class _RoutePageState extends State<RoutePage> {
   Timer? _play;
   List<ChartLine> _speed = const [];
   List<({double from, double to, String why})> _gaps = const [];
+  DriveStats? stats;
   int _asked = 0;
 
   @override
@@ -79,6 +82,7 @@ class _RoutePageState extends State<RoutePage> {
       }
       setState(() {
         track = t;
+        stats = DriveStats.of(t);
         _speed = [ChartLine('Speed', C.blue, parts)];
         _gaps = gaps;
       });
@@ -142,18 +146,18 @@ class _RoutePageState extends State<RoutePage> {
     final loss = n(t?.raw['brake_loss_wh']) ?? n(trip?['brake_loss_wh']);
     return Scaffold(
       appBar: AppBar(title: Text(trip != null ? 'Trip · ${widget.id}' : 'Route · ${widget.id}')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), children: [
         if (day != null)
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             IconButton(onPressed: () => _step(-1), icon: const Icon(Icons.chevron_left), tooltip: 'Day before'),
-            TextButton.icon(onPressed: _pick, icon: const Icon(Icons.calendar_today, size: 16), label: Text(day!)),
+            TextButton.icon(onPressed: _pick, icon: const Icon(Icons.calendar_today, size: 16), label: Text('${dowLabel(dayFromKey(day!))}, ${dayLabel(dayFromKey(day!))}')),
             IconButton(
                 onPressed: day == dayKey(DateTime.now()) ? null : () => _step(1), icon: const Icon(Icons.chevron_right), tooltip: 'Day after'),
           ]),
         ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(24),
           child: SizedBox(
-            height: 380,
+            height: 420,
             child: err != null
                 ? Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -161,7 +165,10 @@ class _RoutePageState extends State<RoutePage> {
                       TextButton(onPressed: _load, child: const Text('Try again')),
                     ]),
                   )
-                : (t == null ? const Center(child: CircularProgressIndicator()) : RouteMap(t, at: at)),
+                : (t == null ? const Center(child: CircularProgressIndicator()) : Stack(children: [
+                    RouteMap(t, at: at),
+                    if (t.points.length > 1) Positioned(left: 12, top: 12, child: _Speedo(t, at)),
+                  ])),
           ),
         ),
         const SizedBox(height: 10),
@@ -197,10 +204,31 @@ class _RoutePageState extends State<RoutePage> {
               if (loss != null) Stat('Lost in brakes', f0(loss), 'Wh'),
             ]),
           ),
+        if (stats != null && stats!.moving.inSeconds > 30) _numbers(stats!),
         if (t != null && t.dropped > 0) Hint('${t.dropped} wrong GPS points were left out of this route.'),
       ]),
     );
   }
+
+  Widget _numbers(DriveStats s) => Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Time at each speed', style: tTitle.copyWith(fontSize: 18)),
+          const SizedBox(height: 14),
+          SplitBar([
+            for (final (i, b) in kSpeedBands.indexed)
+              (label: '${b.$3} km/h', value: s.bands[i], color: b.$2, text: dur(Duration(seconds: s.bands[i].round()))),
+          ]),
+          const SizedBox(height: 16),
+          StatGrid([
+            Stat('Moving', dur(s.moving), '', size: 18),
+            Stat('Standing', dur(s.standing), '', size: 18),
+            Stat('Stops', '${s.stops}', '', size: 18),
+            Stat('While moving', f0(s.avgMoving), 'km/h', size: 18),
+            Stat('Hardest braking', f1(s.brake), 'm/s²', size: 18),
+            Stat('Hardest accel.', f1(s.accel), 'm/s²', size: 18),
+          ]),
+        ]),
+      );
 
   Widget _replay(Track t) => ListenableBuilder(
         listenable: Listenable.merge([at, playing]),
@@ -224,11 +252,35 @@ class _RoutePageState extends State<RoutePage> {
               ),
             ),
             SizedBox(
-              width: 82,
-              child: Text('${hm(DateTime.fromMillisecondsSinceEpoch(p[0].toInt()))}\n${f0(p[3])} km/h',
+              width: 48,
+              child: Text(hm(DateTime.fromMillisecondsSinceEpoch(p[0].toInt())),
                   textAlign: TextAlign.right, style: tSmall.copyWith(color: C.text)),
             ),
           ]);
+        },
+      );
+}
+
+/// Speed and time at the point the replay is at.
+class _Speedo extends StatelessWidget {
+  final Track t;
+  final ValueNotifier<int?> at;
+  const _Speedo(this.t, this.at);
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: at,
+        builder: (context, i, _) {
+          if (i == null) return const SizedBox();
+          final p = t.points[i.clamp(0, t.points.length - 1)];
+          return Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            decoration: BoxDecoration(color: const Color(0xE605080B), borderRadius: BorderRadius.circular(18)),
+            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              SizedBox(width: 46, child: Text(f0(p[3]), textAlign: TextAlign.right, style: numStyle(34, weight: FontWeight.w700, color: Color.lerp(kSpeedBands[speedBand(p[3])].$2, Colors.white, 0.35)))),
+              const SizedBox(width: 4),
+              Text('km/h', style: tSmall),
+            ]),
+          );
         },
       );
 }

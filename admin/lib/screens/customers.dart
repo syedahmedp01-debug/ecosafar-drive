@@ -47,7 +47,7 @@ class CustomersScreen extends StatelessWidget {
           onRefresh: b.refresh,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
-              Expanded(child: Text('Customers', style: tHeader)),
+              Expanded(child: Text('Customers', style: tHeader.copyWith(fontSize: 30))),
               if (b.loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 8),
               FilledButton.icon(

@@ -20,16 +20,28 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
             shutil.copy(p, t)
 
 
-# icons, splash colours, theme and the network config are the same as EcoSafar Drive
+# splash colours, theme and the network config are the same as EcoSafar Drive; the icons are the Admin app's own
 copy_tree(ROOT / 'android_res', MAIN / 'res')
 for sub in ['values', 'values-night', 'values-v31', 'values-night-v31', 'drawable', 'drawable-v21', 'xml',
             'mipmap-anydpi-v26']:
     src = ROOT / 'tool' / 'android' / 'res' / sub
     if src.exists():
         copy_tree(src, MAIN / 'res' / sub)
+copy_tree(ADMIN / 'brand' / 'res', MAIN / 'res')
+
+# the notification icon is named only in the Dart code: keep it when unused files are removed
+(MAIN / 'res' / 'raw').mkdir(parents=True, exist_ok=True)
+(MAIN / 'res' / 'raw' / 'keep.xml').write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools" '
+    'tools:keep="@drawable/ic_stat_ecosafar" />\n')
 
 man = MAIN / 'AndroidManifest.xml'
 s = man.read_text()
+if 'POST_NOTIFICATIONS' not in s:  # alerts while the app is closed
+    s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+if 'RECORD_AUDIO' not in s:  # speaking a question to the AI
+    s = s.replace('<application', '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+                  '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application', 1)
 if 'android.permission.INTERNET' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n'
                   '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <application', 1)
@@ -37,6 +49,7 @@ s = re.sub(r'android:label="[^"]*"', 'android:label="EcoSafar Admin"', s, count=
 if 'networkSecurityConfig' not in s:
     s = s.replace('<application', '<application android:networkSecurityConfig="@xml/network_security_config"', 1)
 queries = '''
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="tel" /></intent>'''
@@ -76,6 +89,20 @@ if store and pw and pathlib.Path(store).exists():
         g = g.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
         kts.write_text(g)
     print('Admin: signing with the EcoSafar release key')
+# the notification plugin needs Java 8+ library desugaring
+if groovy.exists():
+    g = groovy.read_text()
+    if 'coreLibraryDesugaringEnabled' not in g:
+        g = re.sub(r'(compileOptions\s*\{)', r'\1\n        coreLibraryDesugaringEnabled true', g, count=1)
+        g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+        groovy.write_text(g)
+elif kts.exists():
+    g = kts.read_text()
+    if 'isCoreLibraryDesugaringEnabled' not in g:
+        g = re.sub(r'(compileOptions\s*\{)', r'\1\n        isCoreLibraryDesugaringEnabled = true', g, count=1)
+        g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+        kts.write_text(g)
+
 # Kotlin new enough for the plugins
 for name in ['settings.gradle', 'settings.gradle.kts']:
     p = ADMIN / 'android' / name

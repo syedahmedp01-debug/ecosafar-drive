@@ -6,6 +6,7 @@ import 'core/theme.dart';
 import 'book.dart';
 import 'fleet.dart';
 import 'live.dart';
+import 'notify.dart';
 import 'screens/alerts.dart';
 import 'screens/customers.dart';
 import 'screens/fleet.dart';
@@ -84,20 +85,29 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Fleet.I.start();
     Customers.I.start();
+    _live();
+    Fleet.I.addListener(_seen);
+    Notifier.I.load();
+  }
+
+  /// What the owner has seen in the app is not notified about later.
+  void _seen() {
+    if (Fleet.I.error == null && Fleet.I.updated != null) Notifier.I.look(Fleet.I.cars, Customers.I.pending.length, tell: false);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    Fleet.I.removeListener(_seen);
     Fleet.I.stop();
     Customers.I.stop();
     LiveFleet.I.stop();
     super.dispose();
   }
 
-  /// The live map runs only while the Map tab is on screen.
+  /// Live positions run only while the Fleet or the Map tab is on screen, with the app open.
   void _live() {
-    final on = tab == 1 && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final on = tab <= 1 && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused;
     on ? LiveFleet.I.start() : LiveFleet.I.stop();
   }
 

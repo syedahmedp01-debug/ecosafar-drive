@@ -54,6 +54,19 @@ When it is green, both apps on the release page have the link built in.
 - **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
   (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
+## Ask AI and notifications (server version 8, daily limit from 9)
+
+- **Ask AI** (admin app 3.0): your own question about one car or all cars, in English, Urdu or Roman Urdu. It uses the
+  same Google AI Studio key as the AI insights. Car numbers go out as "Car A", "Car B", and names and phone numbers
+  that are in your question are taken out before it is sent; the answer gets the car numbers back on your server.
+  A name is recognised only as it is written in Customers, so not in Urdu script: leave names out of a question.
+- **Voice** (admin app 3.0): the microphone next to the question, in English or Urdu. The phone's own speech service
+  writes the words; nothing is sent to the AI until you tap send.
+- **Daily limit:** 20 questions a day for all cars together (`ASK_PER_DAY` in the script). Server version 9 counts
+  them; with version 8 the admin app counts them on the phone.
+- **Notifications** (admin app 3.0): Settings > Notifications. Your phone looks at the cars about every 15 minutes
+  while the app is closed. This needs nothing on the server.
+
 ## AI insights and corrections (server version 7)
 
 - **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste a key from Google AI Studio
