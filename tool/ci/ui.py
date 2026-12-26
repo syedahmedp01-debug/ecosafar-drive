@@ -550,6 +550,9 @@ def reboot_test():
             if 'ACCESS_BACKGROUND_LOCATION: granted' in l]
     print('  background location revoked (customer gave "while using the app" only):',
           (out.strip() or 'ok'), '·', (perm[-1] if perm else 'state not listed'))
+    # the restart clears Android's log: keep the app's own lines
+    with open('shots/log_before_restart.txt', 'w') as f:
+        f.write(adb('logcat', '-d', '-s', 'flutter:*', 'EcoSafar:*', 'EcoSafarBle:*', timeout=60))
     print('  restarting the phone (emulator) ...')
     adb('reboot', timeout=30)
     time.sleep(15)
@@ -910,8 +913,12 @@ def pages(tag):
     time.sleep(3)
     shot(f'{tag}_drive_view')
     check('drive view')
+    n = find('Got it', timeout=3)  # Android's own hint the first time an app is full screen
+    if n is not None:
+        tap_xy(*center(n), '"Got it"')
+        shot(f'{tag}_drive_view')
     back()
-    time.sleep(1)
+    time.sleep(1.5)
 
 
 def main():
@@ -1014,6 +1021,16 @@ def main():
         time.sleep(3)
         check('reopen')
         shot('32_reopen_live')
+        # the simulated drive has gone on for minutes: its kilometres must be on Home
+        km = None
+        for _ in range(4):
+            m = re.search(r'Distance ([\d.]+)\s*km', screen_text())
+            if m:
+                km = float(m.group(1))
+                break
+        print(f'  driven so far: {km} km')
+        if km is not None and km < 0.5:
+            fail(f'GPS: only {km} km counted after minutes of simulated driving')
         # Reconnect: the BMS disappears, then comes back. The app must reconnect alone.
         opens = len(log_lines(r'data channel open'))
         subprocess.run(['bash', '-c', 'pkill -f fake_jk.py; sleep 1'])

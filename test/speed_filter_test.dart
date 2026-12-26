@@ -141,6 +141,35 @@ void main() {
     g.dispose();
   });
 
+  test('a first position far away (other city, wrong fix) does not switch the speed off', () {
+    for (final km in [3.0, 40.0, 12000.0]) {
+      final g = GpsService();
+      var t = DateTime(2026, 12, 12, 9), north = 0.0;
+      clockNow = () => t;
+      addTearDown(() => clockNow = DateTime.now);
+      void fix(double off, double kmh) {
+        t = t.add(const Duration(seconds: 2));
+        north += kmh / 3.6 * 2;
+        final (la, lo) = at(north, off);
+        g.feed({'t': t.millisecondsSinceEpoch, 'lat': la, 'lon': lo, 'spd': kmh / 3.6, 'acc': 5.0, 'hdg': 0.0, 'prov': 'gps'});
+      }
+
+      for (var i = 0; i < 5; i++) {
+        fix(-km * 1000, 0);
+      }
+      int? seen;
+      for (var i = 0; i < 150; i++) {
+        fix(0, 40);
+        if (seen == null && g.speedKmh > 30) seen = i * 2;
+      }
+      expect(seen, isNotNull, reason: '$km km away: never any speed');
+      expect(seen!, lessThan(45), reason: '$km km away');
+      expect(g.speedKmh, closeTo(40, 1));
+      expect(g.odoKm, closeTo(300 * 40 / 3600, 0.5), reason: '$km km away');
+      g.dispose();
+    }
+  });
+
   test('a phone lying still that says 0 km/h: wandering and shifts stay at 0', () {
     for (final seed in [1, 2, 3, 4, 5]) {
       final f = SpeedFilter(), d = Drift(seed, seed < 4 ? 10 : 16), r = math.Random(seed);

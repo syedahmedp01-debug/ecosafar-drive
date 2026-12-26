@@ -24,6 +24,8 @@ class SpeedFilter {
   final List<_P> _win = []; // good fixes of the last 24 s
   final List<_P> _rest = []; // fixes while resting (last 12)
 
+  final List<_P> _away = []; // fixes in a row that no car could have reached
+
   static const double maxAcc = 50;
   static const double minLeave = 25;
 
@@ -38,7 +40,19 @@ class SpeedFilter {
       final p = _win.last;
       final dt = (t.millisecondsSinceEpoch - p.t) / 1000.0;
       if (dt <= 0) return speed;
-      if (haversineM(p.lat, p.lon, lat, lon) / dt > 60) return speed;
+      if (_tooFar(p, t, lat, lon)) {
+        // One wild fix is ignored. Several in a row that fit together: the car is there, and the
+        // old place was the wrong one (a bad first fix, or the phone was off on the way).
+        if (_away.isNotEmpty && _tooFar(_away.last, t, lat, lon)) _away.clear();
+        _away.add(_P(t.millisecondsSinceEpoch, lat, lon, acc, rawKmh));
+        if (_away.length < 5) return speed;
+        final here = [..._away];
+        reset();
+        _win.addAll(here.take(4));
+        _rest.addAll(_win);
+      } else {
+        _away.clear();
+      }
     }
     _lastGood = t;
     final f = _P(t.millisecondsSinceEpoch, lat, lon, acc, rawKmh);
@@ -75,6 +89,11 @@ class SpeedFilter {
       _slowSince = null;
     }
     return speed = s < 3 ? 0 : s;
+  }
+
+  static bool _tooFar(_P p, DateTime t, double lat, double lon) {
+    final dt = (t.millisecondsSinceEpoch - p.t) / 1000;
+    return dt <= 0 || haversineM(p.lat, p.lon, lat, lon) / dt > 60;
   }
 
   /// Progress between the first and the last 3 fixes of the window (km/h), GPS error taken off.
@@ -128,6 +147,7 @@ class SpeedFilter {
     _slowSince = _lastGood = null;
     _win.clear();
     _rest.clear();
+    _away.clear();
   }
 }
 
