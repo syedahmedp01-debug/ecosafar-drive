@@ -1,0 +1,146 @@
+// Tests the analysis part of cloud/EcoSafarFleet.gs (server v7) on made-up logs: measured capacity,
+// false 100 %, charging sessions joined across gaps, GPS jumps, places, energy, fresh data.
+// The raw log files must never change.
+//   node tool/ci/gs_analysis_test.js
+const zlib = require('zlib');
+const assert = require('assert');
+const { load } = require('./gs_fake');
+
+const srv = load('test-key-123');
+const { files } = srv.state;
+const OW = 'Owner-Pass-1', V = 'ES-07', K = 'test-key-123';
+const own = (action, args = {}) => srv.doPost({ action, password: OW, ...args });
+const H = 3600000, MIN = 60000;
+const D0 = Math.floor(Date.now() / 86400000) * 86400000 - 5 * 86400000; // five days ago, 00:00
+const day = t => new Date(t).toISOString().slice(0, 10);
+const stamp = t => new Date(t).toISOString().slice(0, 19).replace('T', ' ');
+const HOME = [10, 20]; // nowhere real
+
+srv.doPost({ action: 'setup', password: OW });
+const cust = own('saveCustomer', { customer: { vehicle: V, name: 'Test', phone: '0', cells: 24, ah: 305 } }).customers[0];
+const dev = { id: 'dev-1-aaaaaaaa', app: '2.8', model: 'Test' };
+const tok = srv.doPost({ key: K, dev, reg: 'register', vehicle: V, code: cust.key }).token;
+const send = body => srv.doPost({ key: K, dev: dev.id, tok, z: zlib.gzipSync(JSON.stringify(body)).toString('base64') });
+
+// ---- one day of battery samples: 100 % down to 4 %, then a charge with a gap and a false 100 %
+const samples = []; // [t, V, A, soc, cell min, cell max, temp, mos, km/h, lat, lon]
+let ah = 0;
+const put = (t, a, soc, lo, hi) => samples.push([t, r2(lo * 24), a, Math.round(soc), lo, hi, 25, 30, 0, HOME[0], HOME[1]]);
+const r2 = x => Math.round(x * 100) / 100;
+// an honest end of charge first (90 to 100 % as fast as 35 A can): a 100 % nobody saw arrive is not trusted
+for (let x = 90, q = D0; q < D0 + H; q += 10000) {
+  x = Math.min(100, x + 35 * 10 / 3600 / 275 * 100);
+  put(q, x < 100 ? 35 : 0, x, 3.42, 3.44);
+}
+for (let q = D0 + H; q < D0 + H + 5 * MIN; q += 10000) put(q, 0, 100, 3.34, 3.35);
+let t = D0 + H + 5 * MIN;
+for (; ah < 264; t += 10000) { // 264 Ah out at 50 A
+  ah += 50 * 10 / 3600;
+  put(t, -50, 100 - ah / 275 * 100, 3.2, 3.22);
+}
+for (const e = t + 10 * MIN; t < e; t += 10000) put(t, 0, 4, 3.21, 3.22);
+const c0 = D0 + 10 * H;
+let soc = 4;
+for (t = c0; soc < 84; t += 10000) {
+  soc += 35 * 10 / 3600 / 275 * 100;
+  if (t > c0 + 2 * H && t < c0 + 2.5 * H) continue; // Bluetooth lost for 30 minutes
+  put(t, 35, soc, 3.35, 3.37);
+}
+const spike = t;
+for (; soc < 100; t += 10000) { // one high cell: the BMS runs up to 100 % in 20 minutes
+  soc += 16 / 120;
+  put(t, 32, Math.min(100, soc), 3.411, 3.453);
+}
+const c1 = t;
+for (; t < c1 + 20 * MIN; t += 10000) put(t, 0, 100, 3.34, 3.345);
+
+// ---- a drive the next day: 10 m/s to the north for 20 minutes, with three GPS jumps, and a brake to a stop
+const T1 = D0 + 86400000 + 9 * H, gps = [];
+for (let i = 0; i <= 600; i++) {
+  const x = [T1 + i * 2000, HOME[0] + i * 20 / 111195, HOME[1], i === 600 ? 0 : 36, 5, 1];
+  if (i === 200 || i === 201 || i === 400) { x[1] += 0.05; x[3] = 700; } // 5.5 km away and back
+  gps.push(x);
+}
+// a "drive" without energy: the phone's GPS wandered while the car stood
+const T2 = T1 + 5 * H;
+for (let i = 0; i <= 100; i++) gps.push([T2 + i * 10000, HOME[0] + i * 100 / 111195, HOME[1], 36, 8, 2]);
+const trip = (id, start, end, km, wh, max) => ({ id, start, end, km, wh, ah: wh / 78, regen_wh: 5, soc_start: 90, soc_end: 88, max_a: 90,
+  max_kw: 7, max_spd: max, avg_spd: 30, max_temp: 30, harsh: 0, score: null });
+const daily = (d, km, kwh, max) => ({ day: d, km, kwh_out: kwh, kwh_in: 0, kwh_regen: 0.02, drive_h: 1, charge_h: 0, on_h: 1, max_spd: max });
+const status = { t: Date.now(), mode: 'Parked', bms: 'live', soc: 88, capacity_ah: 185.5, lat: HOME[0], lon: HOME[1], voltage: 80,
+  battery: { nominal_ah: 275, health: { rated_ah: 305 }, settings: { soc100: 3.45 } } };
+const up = extra => {
+  const r = send({ key: K, v: 1, gps: [], samples: [], trips: [], charges: [], events: [], daily: [], device: { id: dev.id, vehicle: V, app: '2.8' }, status, ...extra });
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+};
+for (let i = 0; i < samples.length; i += 1000) up({ samples: samples.slice(i, i + 1000) });
+up({ gps, trips: [trip(1, T1, T1 + 1200000, 45, 1300, 705), trip(2, T2, T2 + 1000000, 10, 40, 36)],
+  daily: [daily(day(T1), 55, 1.34, 705)] });
+
+const raw = () => JSON.stringify(Object.keys(files).filter(k => k.endsWith('.csv')).sort().map(k => [k, files[k]]));
+const before = raw();
+const r = own('vehicle', { vehicle: V }), a = r.analysis;
+assert.ok(a && !a.error, JSON.stringify(a));
+
+// capacity: counted, not the app's voltage-dip figure
+assert.ok(Math.abs(a.capacity.real_ah - 275) <= 4, JSON.stringify(a.capacity));
+assert.ok(a.capacity.min_ah <= a.capacity.real_ah);
+assert.deepStrictEqual([a.capacity.app_ah, a.capacity.claimed_ah, a.capacity.app_wrong, a.capacity.confidence], [185.5, 305, true, 'medium']);
+
+// one charge, joined across the gap; its 100 % was false
+assert.strictEqual(a.sessions.length, 2, JSON.stringify(a.sessions));
+assert.deepStrictEqual([a.sessions[1].full, a.sessions[1].false_full], [true, null], 'the first one was really full');
+const s = a.sessions[0];
+assert.deepStrictEqual([s.start, s.soc_start, s.soc_end, s.parts, s.gaps.length, s.full], [c0, 4, 100, 2, 1, false]);
+assert.ok(Math.abs(s.gap_ms - 30 * MIN) < MIN && s.gaps[0].why, JSON.stringify(s.gaps));
+assert.ok(Math.abs(s.est_ah - 17.5) < 3, 'the gap is an estimate, kept apart: ' + s.est_ah);
+assert.ok(s.false_full && s.false_full.t > spike && s.false_full.cell_max === 3.453);
+assert.ok(s.soc_real_end >= 86 && s.soc_real_end <= 90, 'really about 88 %: ' + s.soc_real_end);
+assert.ok(a.soc.false_full);
+
+// charge curve: the gap stays a gap
+const cv = own('chargeCurve', { vehicle: V, start: s.start, end: s.end });
+assert.ok(cv.ok && cv.points.length > 50 && cv.gaps.length === 1, JSON.stringify(cv).slice(0, 300));
+assert.ok(!cv.points.some(p => p[0] > c0 + 2 * H + MIN && p[0] < c0 + 2.5 * H - MIN), 'no invented points');
+const lastP = cv.points[cv.points.length - 1];
+assert.ok(lastP[7] === 100 && lastP[1] < 92, 'shown and corrected charge: ' + lastP);
+
+// usual place
+assert.strictEqual(a.places.length, 1);
+assert.ok(Math.abs(a.places[0].lat - HOME[0]) < 0.001);
+
+// GPS: jumps gone from the track, the trip and the day; the raw points can still be asked for
+const tk = own('track', { vehicle: V, day: day(T1), trip: 1 }), rw = own('track', { vehicle: V, day: day(T1), trip: 1, raw: 1 });
+assert.ok(tk.points.every(p => p[1] < HOME[0] + 0.1085 && p[3] <= 130), 'no point off the road');
+assert.ok(tk.points.every((p, i) => !i || Math.abs(p[1] - tk.points[i - 1][1]) < 0.01), 'no jump left');
+assert.ok(rw.points.some(p => p[3] === 700), 'raw points on request');
+const byId = id => r.trips.find(x => String(x.id) === id);
+const c = byId('1').clean;
+assert.ok(Math.abs(c.km - 12) < 0.3 && c.max_spd === 36 && c.dropped >= 3 && !c.ghost && !c.partial, JSON.stringify(c));
+assert.strictEqual(byId('1').km, 45, 'what the phone sent is still there');
+assert.ok(c.brake_wh > 5 && c.brake_wh < 15, 'stopping 900 kg from 36 km/h is about 12 Wh: ' + c.brake_wh);
+assert.strictEqual(byId('2').clean.ghost, true);
+assert.ok(!r.daily.some(x => x.max_spd > 130), 'no 705 km/h day');
+
+// energy: without the false kilometres
+assert.ok(Math.abs(a.energy.km - 12) < 0.5 && Math.abs(a.energy.ghost_km - 43) < 0.5, JSON.stringify(a.energy));
+assert.ok(a.energy.co2_kg > 0 && /Estimate/.test(a.energy.note));
+
+// fleet: how fresh each car is, short battery summary
+const f = own('fleet').vehicles.find(x => /ES-?07/.test(x.vehicle));
+assert.deepStrictEqual([f.fresh, f.summary.app_wrong, f.summary.real_ah], ['live', true, a.capacity.real_ah]);
+
+// raw logs untouched; a day that gets more data is worked out again
+assert.strictEqual(raw(), before, 'raw logs never change');
+assert.ok(Object.keys(files).some(k => k.endsWith('/derived.json')));
+const c2 = D0 + 86400000 + 20 * H, more = [];
+for (let i = 0; i <= 360; i++) more.push([c2 + i * 10000, 80, 30, Math.min(99, 60 + Math.floor(i / 33)), 3.35, 3.36, 25, 30, 0, HOME[0], HOME[1]]);
+up({ samples: more });
+const a2 = own('vehicle', { vehicle: V }).analysis;
+assert.strictEqual(a2.sessions.length, 3, 'late data is included');
+assert.strictEqual(a2.sessions[0].start, c2);
+// derived.json can be deleted: it is made again
+Object.keys(files).filter(k => k.endsWith('/derived.json')).forEach(k => { delete files[k]; });
+assert.strictEqual(own('vehicle', { vehicle: V }).analysis.sessions.length, 3);
+
+console.log('Analysis test: PASS (capacity, false 100 %, charging sessions and gaps, curve, places, GPS jumps, ghost trips, energy, fresh fleet, raw logs unchanged)');

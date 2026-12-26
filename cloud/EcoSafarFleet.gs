@@ -24,7 +24,7 @@
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 6;
+const VERSION = 7;
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -434,7 +434,7 @@ function phoneRead_(b) {
     const q = b.track || {};
     const from = Number(q.start) - 60000, to = Number(q.end || q.start) + 60000;
     if (!(from > 0) || !(to > from) || to - from > 3 * 86400000) return { ok: false, error: 'bad time range' };
-    return { ok: true, points: track_(root, vid, { start: from, end: to, from: from, to: to }, tz) };
+    return Object.assign({ ok: true }, track_(root, vid, { start: from, end: to, from: from, to: to }, tz));
   }
   const q = b.sync || {};
   const after = k => Number(q[k]) || 0;
@@ -612,6 +612,7 @@ function appendCsv_(vf, dk, name, rows, header, map, props, tz) {
     }
   });
   props.setProperty(k, String(max));
+  markDirty_(props, vf.getName(), Object.keys(byDay));
   return n;
 }
 
@@ -760,15 +761,23 @@ function admin_(b) {
     case 'login':
       return { ok: true, sheet: ss.getUrl(), folder: root.getUrl() };
     case 'fleet':
-      return { ok: true, now: Date.now(), vehicles: vehicles_(ss), alerts: events_(ss, null, 80, true, tz) };
+      return { ok: true, now: Date.now(), vehicles: freshFleet_(vehicles_(ss)), alerts: events_(ss, null, 80, true, tz) };
     case 'vehicle': {
       const vid = String(b.vehicle || '');
-      const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
+      const v = freshFleet_(vehicles_(ss).filter(x => x.vehicle === vid), vid)[0] || null;
+      const daily = daily_(ss, vid, tz), trips = raws_(ss, 'Trips', vid, 500), charges = raws_(ss, 'Charging', vid, 200);
+      // corrected figures are extra: if they fail, the car's page still opens
+      let an = null;
+      try {
+        if (v) an = analysis_(ss, folder_(root, clean_(vid)), vid, v, trips, charges, daily, tz);
+      } catch (err) {
+        an = { error: String(err) };
+      }
       return {
-        ok: true, version: VERSION, now: Date.now(), vehicle: v,
-        daily: daily_(ss, vid, tz),
-        trips: raws_(ss, 'Trips', vid, 150),
-        charges: raws_(ss, 'Charging', vid, 80),
+        ok: true, version: VERSION, now: Date.now(), vehicle: v, analysis: an,
+        daily: daily,
+        trips: trips.slice(0, 150),
+        charges: charges.slice(0, 80),
         events: events_(ss, vid, 150, false, tz),
         phones: phonesOf_(ss, vid),
         commands: cmdList_(ss, vid),
@@ -802,7 +811,9 @@ function admin_(b) {
       }
     }
     case 'track':
-      return { ok: true, points: track_(root, String(b.vehicle || ''), b, tz) };
+      return Object.assign({ ok: true }, track_(root, String(b.vehicle || ''), b, tz));
+    case 'chargeCurve':
+      return chargeCurve_(ss, root, String(b.vehicle || ''), b, tz);
     case 'customers':
       return customersReply_(ss);
     case 'saveCustomer':
@@ -1108,49 +1119,753 @@ function daily_(ss, vid, tz) {
   rows.filter(r => String(r[0]) === vid).forEach(r => {
     const day = day_(r[1], tz);
     const d = by[day] = by[day] || { day: day, km: 0, kwh_out: 0, kwh_in: 0, kwh_regen: 0, drive_h: 0, charge_h: 0,
-      on_h: 0, max_spd: 0, max_delta: 0, trips: 0 };
-    d.km += num_(r[2]); d.kwh_out += num_(r[3]); d.kwh_in += num_(r[4]); d.kwh_regen += num_(r[5]);
+      on_h: 0, max_spd: 0, max_delta: 0, trips: 0, km_other: 0 };
+    // kilometres of a phone that saw no driving of this car (the phone rode in another vehicle)
+    const with_ = num_(r[7]) > 0 || num_(r[9]) > 0 || num_(r[12]) > 0;
+    if (with_) d.km += num_(r[2]); else d.km_other += num_(r[2]);
+    d.kwh_out += num_(r[3]); d.kwh_in += num_(r[4]); d.kwh_regen += num_(r[5]);
     d.drive_h += num_(r[7]); d.charge_h += num_(r[8]); d.on_h += num_(r[9]); d.trips += num_(r[12]);
-    d.max_spd = Math.max(d.max_spd, num_(r[10]));
+    if (num_(r[10]) <= MAX_CAR_MS * 3.6) d.max_spd = Math.max(d.max_spd, num_(r[10])); // faster: a GPS jump
     d.max_delta = Math.max(d.max_delta, num_(r[11]));
   });
   return Object.keys(by).map(k => {
     const d = by[k];
-    ['km', 'kwh_out', 'kwh_in', 'kwh_regen', 'drive_h', 'charge_h', 'on_h'].forEach(f => { d[f] = r2_(d[f]); });
+    ['km', 'km_other', 'kwh_out', 'kwh_in', 'kwh_regen', 'drive_h', 'charge_h', 'on_h'].forEach(f => { d[f] = r2_(d[f]); });
     return d;
   }).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 120);
 }
 
-/** GPS points [t_ms, lat, lon, km/h] for one trip (b.trip with b.start/b.end) or one day (b.day). */
+/**
+ * GPS points [t_ms, lat, lon, km/h] for one trip (b.trip with b.start/b.end) or one day (b.day), with
+ * GPS jumps removed. breaks: indexes of points not to be joined to the one before. dropped: how many
+ * points were left out. b.raw: the points exactly as the phone sent them.
+ */
 function track_(root, vid, b, tz) {
   const vf = folder_(root, clean_(vid));
-  const days = [];
-  if (b.day) {
-    days.push(String(b.day));
-  } else {
-    const s = Number(b.start), e = Number(b.end || b.start);
-    for (let t = s; t <= e + 86400000; t += 86400000) {
-      const d = Utilities.formatDate(new Date(Math.min(t, e)), tz, 'yyyy-MM-dd');
-      if (days.indexOf(d) < 0) days.push(d);
-    }
-  }
+  const days = b.day ? [String(b.day)] : daysOf_(Number(b.start), Number(b.end || b.start), tz);
   const out = [];
+  let still = [];
   days.forEach(d => {
-    const it = vf.getFilesByName('gps_' + d + '.csv');
-    if (!it.hasNext()) return;
-    const lines = it.next().getBlob().getDataAsString().split('\n');
-    for (let i = 1; i < lines.length; i++) {
+    const text = dayFile_(vf, 'gps', d);
+    if (!text) return;
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) { // some day files have no heading line
       const c = lines[i].split(',');
-      if (c.length < 3) continue;
+      if (c.length < 3 || c[0] === 'time') continue;
       if (b.trip != null && String(c[5]) !== String(b.trip)) continue;
       const t = c.length > 6 && c[6] ? Number(c[6]) : ms_(c[0], tz);
       if (b.from && (t < b.from || t > b.to)) continue;
-      out.push([t, Number(c[1]), Number(c[2]), Number(c[3]) || 0]);
+      if (b.trip != null && b.start && (t < Number(b.start) - 600000 || t > Number(b.end || b.start) + 600000)) continue;
+      out.push([t, Number(c[1]), Number(c[2]), Number(c[3]) || 0, Number(c[4]) || 0]);
+    }
+    if (!b.raw) still = still.concat(deriveBattery_(csvRows_(dayFile_(vf, 'battery', d), tz)).still);
+  });
+  out.sort((x, y) => x[0] - y[0]);
+  const c = b.raw ? { points: out.map(x => x.slice(0, 4)), breaks: [], dropped: 0 } : cleanTrack_(out, still);
+  // at most ~2500 points: enough for a smooth route on a phone
+  const step = Math.max(1, Math.ceil(c.points.length / 2500));
+  const points = [], breaks = [];
+  let cut = false;
+  c.points.forEach((p, i) => {
+    if (c.breaks.indexOf(i) >= 0) cut = true;
+    if (!cut && i % step !== 0 && i !== c.points.length - 1) return;
+    if (cut) breaks.push(points.length);
+    cut = false;
+    points.push(p);
+  });
+  return { points: points, breaks: breaks, dropped: c.dropped };
+}
+
+// ======================================================================= analysis (server v7)
+//
+// Corrected figures for the owner, worked out from the raw day files. The raw files and sheet rows
+// are never changed: everything here is derived and can be thrown away and worked out again
+// (delete derived.json in the car's folder).
+//
+//   battery_*.csv + gps_*.csv --deriveBattery_/deriveGps_--> derived.json (one small entry per day)
+//   derived.json --analysis_--> vehicle reply "analysis" {capacity, soc, sessions, places, next_charge, energy, link}
+
+const DERIVED_V = 1; // raise when the per-day figures change: every day is worked out again
+const DERIVED_DAYS = 45; // days looked at
+const DERIVE_BUDGET_MS = 20000; // per request; days not reached come with the next one ("pending_days")
+const GAP_S = 330; // the app samples every 10 s in use and every 5 min parked: longer = data missing
+const MAX_CAR_MS = 36; // 130 km/h: faster than this car can go, so a GPS jump
+// Same figures as the driver app (lib/logic/engine.dart, config.dart), so every screen agrees.
+const PETROL_KM_L = 14, PETROL_CO2 = 2.31, GRID_CO2 = 0.45, CHARGER_EFF = 0.92, PETROL_RS = 265, KWH_RS = 50;
+// Braking estimate: converted Mehran with driver, rolling resistance, drag area (m2). Assumptions, not measured.
+const CAR_KG = 900, CAR_CRR = 0.012, CAR_CDA = 0.65;
+
+/** Marks a day of a car as changed, so its derived figures are worked out again when next asked for. */
+function markDirty_(props, vid, days) {
+  if (!days.length) return;
+  const k = 'DIRTY:' + normVid_(vid);
+  const o = parse_(props.getProperty(k)) || {};
+  days.forEach(d => { o[d] = Date.now(); });
+  props.setProperty(k, JSON.stringify(o));
+}
+
+/** Lines of a day file as number arrays (first value: time in ms), in time order, no repeats. */
+function csvRows_(text, tz) {
+  const out = [];
+  let day = '', base = 0;
+  text.split('\n').forEach(line => {
+    const c = line.split(',');
+    const s = c[0];
+    if (s.length < 19 || s[4] !== '-') return;
+    // one time-zone conversion per day: a call per line would take minutes in Apps Script
+    if (s.slice(0, 10) !== day) {
+      day = s.slice(0, 10);
+      base = ms_(day + ' 00:00:00', tz);
+    }
+    const t = base + (Number(s.slice(11, 13)) * 3600 + Number(s.slice(14, 16)) * 60 + Number(s.slice(17, 19))) * 1000;
+    const r = [t];
+    for (let i = 1; i < c.length; i++) r.push(c[i].trim() === '' ? null : Number(c[i]));
+    out.push(r);
+  });
+  out.sort((a, b) => a[0] - b[0]);
+  return out.filter((r, i) => !i || r[0] !== out[i - 1][0]);
+}
+
+function dayFile_(vf, name, day) {
+  const it = vf.getFilesByName(name + '_' + day + '.csv');
+  return it.hasNext() ? it.next().getBlob().getDataAsString() : '';
+}
+
+/**
+ * One day of battery samples, made small:
+ *   rows: [t, soc, ah in, ah out, wh in, wh out, A, lowest cell, highest cell] at every SOC change,
+ *         at both ends of a data gap and every 30 min (Ah and Wh are running totals of the day)
+ *   runs: charging seen in the samples; still: [from, to] with no current (the car stands)
+ */
+function deriveBattery_(raw) {
+  // [t, V, A, soc, cell min, cell max, temp, mos, km/h, lat, lon]
+  const s = raw.filter(r => r[1] > 10 && r[2] != null && r[3] != null);
+  const rows = [], runs = [], still = [];
+  let ai = 0, ao = 0, wi = 0, wo = 0, run = null, off = 0, st = null, loc = null;
+  const row = r => [r[0], r[3], r2_(ai), r2_(ao), Math.round(wi), Math.round(wo), r[2], r[4], r[5]];
+  const push = r => { if (!rows.length || rows[rows.length - 1][0] !== r[0]) rows.push(row(r)); };
+  const endRun = () => {
+    if (run && run.e - run.s >= 120000 && run.ah >= 0.1) {
+      run.ah = r2_(run.ah);
+      run.wh = Math.round(run.wh);
+      runs.push(run);
+    }
+    run = null;
+  };
+  const endStill = () => {
+    if (st && st[1] - st[0] >= 120000) still.push(st);
+    st = null;
+  };
+  s.forEach((r, i) => {
+    const p = i ? s[i - 1] : null;
+    const dt = p ? (r[0] - p[0]) / 1000 : 0;
+    if (p && dt > GAP_S) {
+      push(p);
+      endRun();
+      endStill();
+    } else if (p) {
+      const ah = (r[2] + p[2]) / 2 * dt / 3600, wh = (r[2] * r[1] + p[2] * p[1]) / 2 * dt / 3600;
+      if (ah > 0) { ai += ah; wi += wh; } else { ao -= ah; wo -= wh; }
+      if (run) { run.ah += Math.max(0, ah); run.wh += Math.max(0, wh); }
+    }
+    if (r[9] != null && r[10] != null) loc = [r[9], r[10]];
+    const chg = r[2] > 1 && (r[8] == null || r[8] < 5);
+    if (chg) {
+      off = 0;
+      if (!run) run = { s: r[0], e: r[0], s0: r[3], s1: r[3], ah: 0, wh: 0, a: 0, t: null, hi: 0, lo: 0, loc: null };
+      run.e = r[0];
+      run.s1 = r[3];
+      run.a = Math.max(run.a, r[2]);
+      if (r[6] != null) run.t = Math.max(run.t == null ? -99 : run.t, r[6]);
+      if (r[5] >= run.hi) { run.hi = r[5]; run.lo = r[4]; }
+      run.loc = run.loc || loc;
+    } else if (run) {
+      off += dt;
+      if (r[2] < -3 || off > 180) endRun();
+    }
+    if (Math.abs(r[2]) < 3) { if (st) st[1] = r[0]; else st = [r[0], r[0]]; } else endStill();
+    if (!p || dt > GAP_S || r[3] !== p[3] || r[0] - rows[rows.length - 1][0] >= 1800000) push(r);
+  });
+  endRun();
+  endStill();
+  if (s.length) push(s[s.length - 1]);
+  return { rows: rows, runs: runs, still: still, loc: loc };
+}
+
+function metres_(aLat, aLon, bLat, bLon) {
+  const k = Math.PI / 180;
+  const x = Math.pow(Math.sin((bLat - aLat) * k / 2), 2) +
+    Math.cos(aLat * k) * Math.cos(bLat * k) * Math.pow(Math.sin((bLon - aLon) * k / 2), 2);
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/**
+ * Removes GPS jumps ("teleporting"). pts: [t, lat, lon, km/h, accuracy m] in time order.
+ * A phone reports +-5 m in the middle of a jump, so its accuracy is no help. Instead the longest
+ * chain of points is kept in which each one can be reached from the one before at a speed a car
+ * can do; points off that chain are dropped. A long run of points that does not fit is kept as a
+ * separate piece ("breaks": do not join the line there), because then it is not known which is wrong.
+ * still: times when the battery gave no current; GPS wandering then is not driving.
+ */
+function cleanTrack_(pts, still) {
+  let p = pts.filter(x => isFinite(x[1]) && isFinite(x[2]) && (x[1] || x[2]) && Math.abs(x[1]) <= 90 &&
+    Math.abs(x[2]) <= 180 && !(x[4] > 50));
+  const total = pts.length;
+  if (p.length < 2) return { points: p.map(x => x.slice(0, 4)), breaks: [], dropped: total - p.length };
+  const LOOK = 40, PENALTY = 8;
+  const n = p.length, best = new Array(n), from = new Array(n), brk = new Array(n);
+  const reach = (a, b) => {
+    const dt = (b[0] - a[0]) / 1000;
+    const v = dt > 30 ? MAX_CAR_MS : Math.min(MAX_CAR_MS, Math.max(a[3] || 0, b[3] || 0) / 3.6 * 1.3 + 12);
+    return metres_(a[1], a[2], b[1], b[2]) <= v * dt + 25 + Math.min(30, (a[4] || 0) + (b[4] || 0));
+  };
+  let end = 0;
+  for (let i = 0; i < n; i++) {
+    best[i] = 1; from[i] = -1; brk[i] = false;
+    for (let j = i - 1; j >= 0 && j >= i - LOOK; j--) {
+      const ok = reach(p[j], p[i]);
+      const b = best[j] + (ok ? 1 : 1 - PENALTY);
+      if (b > best[i]) { best[i] = b; from[i] = j; brk[i] = !ok; }
+      if (ok && j === i - 1 && best[j] >= best[i] - 1) break; // the normal case
+    }
+    if (best[i] >= best[end]) end = i;
+  }
+  let keep = [];
+  for (let i = end; i >= 0; i = from[i]) keep.push({ p: p[i], b: brk[i] });
+  keep.reverse();
+  // the car stands (no battery current for 2 min or more) and is still there afterwards: one point is enough
+  (still || []).forEach(z => {
+    const a = keep.findIndex(k => k.p[0] > z[0] + 15000);
+    if (a < 1) return;
+    let e = a;
+    while (e < keep.length && keep[e].p[0] < z[1] - 15000) e++;
+    if (e === a || e >= keep.length) return;
+    if (metres_(keep[a - 1].p[1], keep[a - 1].p[2], keep[e].p[1], keep[e].p[2]) > 300) return;
+    keep.splice(a, e - a);
+  });
+  const points = [], breaks = [];
+  keep.forEach((k, i) => {
+    const q = k.p, a = i ? keep[i - 1].p : null;
+    let v = q[3] || 0;
+    if (v > MAX_CAR_MS * 3.6) v = 0; // speed worked out from a jump
+    if (a && (k.b || q[0] - a[0] > 5 * 60000)) breaks.push(i);
+    points.push([q[0], q[1], q[2], v]);
+  });
+  return { points: points, breaks: breaks, dropped: total - points.length };
+}
+
+/** Distance, top speed and energy lost in the brakes along a cleaned track. */
+function trackStats_(c) {
+  let m = 0, top = 0, brake = 0;
+  const br = {};
+  c.breaks.forEach(i => { br[i] = 1; });
+  for (let i = 1; i < c.points.length; i++) {
+    const a = c.points[i - 1], b = c.points[i];
+    top = Math.max(top, b[3]);
+    if (br[i]) continue;
+    const d = metres_(a[1], a[2], b[1], b[2]);
+    if (a[3] <= 0 && b[3] <= 0 && d < 40) continue; // standing, GPS noise
+    m += d;
+    const v1 = a[3] / 3.6, v2 = b[3] / 3.6;
+    if (v2 < v1 && b[0] - a[0] <= 60000) {
+      const vm = (v1 + v2) / 2;
+      const coast = (CAR_KG * 9.81 * CAR_CRR + 0.6 * CAR_CDA * vm * vm) * d; // slows the car without brakes
+      brake += Math.max(0, 0.5 * CAR_KG * (v1 * v1 - v2 * v2) - coast) / 3600;
+    }
+  }
+  return { km: r2_(m / 1000), max_spd: Math.round(top), brake_wh: Math.round(brake), dropped: c.dropped };
+}
+
+/** One day of GPS points: figures per trip (a trip number can come from two phones: split by time). */
+function deriveGps_(text, still) {
+  const by = {};
+  text.split('\n').forEach(line => {
+    const c = line.split(',');
+    if (c.length < 7 || !(Number(c[6]) > 0)) return;
+    (by[c[5]] = by[c[5]] || []).push([Number(c[6]), Number(c[1]), Number(c[2]), Number(c[3]) || 0, Number(c[4]) || 0]);
+  });
+  const out = [];
+  Object.keys(by).forEach(id => {
+    const p = by[id].sort((a, b) => a[0] - b[0]);
+    let i = 0;
+    for (let k = 1; k <= p.length; k++) {
+      if (k < p.length && p[k][0] - p[k - 1][0] < 30 * 60000) continue;
+      const seg = p.slice(i, k);
+      out.push(Object.assign({ id: id, s: seg[0][0], e: seg[seg.length - 1][0] }, trackStats_(cleanTrack_(seg, still))));
+      i = k;
     }
   });
-  // at most ~2500 points: enough for a smooth route on a phone
-  const step = Math.max(1, Math.ceil(out.length / 2500));
-  return out.filter((p, i) => i % step === 0 || i === out.length - 1);
+  return out;
+}
+
+/** The car's derived days, brought up to date (as far as the time allows). */
+function derived_(vf, vid, tz) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'DIRTY:' + normVid_(vid);
+  const it = vf.getFilesByName('derived.json');
+  const file = it.hasNext() ? it.next() : null;
+  let d = file ? parse_(file.getBlob().getDataAsString()) : null;
+  const dirty = parse_(props.getProperty(key)) || {};
+  const todo = {};
+  if (!d || d.v !== DERIVED_V) {
+    d = { v: DERIVED_V, days: {}, todo: [] };
+    const all = vf.getFiles();
+    while (all.hasNext()) {
+      const m = /^(?:battery|gps)_(\d{4}-\d\d-\d\d)\.csv$/.exec(all.next().getName());
+      if (m) todo[m[1]] = 1;
+    }
+  }
+  (d.todo || []).forEach(x => { todo[x] = 1; });
+  Object.keys(dirty).forEach(x => { todo[x] = 1; });
+  const oldest = Utilities.formatDate(new Date(Date.now() - DERIVED_DAYS * 86400000), tz, 'yyyy-MM-dd');
+  const list = Object.keys(todo).filter(x => x >= oldest).sort().reverse();
+  const t0 = Date.now();
+  let i = 0;
+  for (; i < list.length && (i === 0 || Date.now() - t0 < DERIVE_BUDGET_MS); i++) {
+    const day = list[i];
+    const o = deriveBattery_(csvRows_(dayFile_(vf, 'battery', day), tz));
+    o.trips = deriveGps_(dayFile_(vf, 'gps', day), o.still);
+    delete o.still;
+    d.days[day] = o;
+  }
+  d.todo = list.slice(i);
+  if (i > 0) {
+    Object.keys(d.days).forEach(x => { if (x < oldest) delete d.days[x]; });
+    const text = JSON.stringify(d);
+    if (file) file.setContent(text);
+    else vf.createFile('derived.json', text, 'application/json');
+    // forget only the marks seen above: an upload may have marked a day again meanwhile
+    const now = parse_(props.getProperty(key)) || {};
+    Object.keys(dirty).forEach(x => { if (now[x] === dirty[x]) delete now[x]; });
+    props.setProperty(key, JSON.stringify(now));
+  }
+  return d;
+}
+
+/** All days' battery rows in one list: [t, soc, ah in, ah out, wh in, wh out, A, lo, hi], totals running on. */
+function joinRows_(d) {
+  const out = [];
+  let b = [0, 0, 0, 0];
+  Object.keys(d.days).sort().forEach(day => {
+    const rows = d.days[day].rows;
+    rows.forEach(r => out.push([r[0], r[1], r[2] + b[0], r[3] + b[1], r[4] + b[2], r[5] + b[3], r[6], r[7], r[8]]));
+    if (rows.length) {
+      const z = out[out.length - 1];
+      b = [z[2], z[3], z[4], z[5]];
+    }
+  });
+  return out;
+}
+
+/**
+ * How far the BMS's SOC is from the counted charge, over time.
+ * The JK BMS jumps to 100 % when ONE cell reaches its "SOC-100 %" voltage. If SOC rises by more than
+ * the charger can have supplied, the extra is not real charge. The difference is carried along
+ * until charging has really put it in, or the BMS reaches 100 % by counting.
+ */
+function socCheck_(rows, nominal) {
+  const off = [], falseFull = [], fulls = [];
+  let o = 0, from = 0, creep = null; // creep: a slow false rise under way { j: first row, o: offset then, x: excess }
+  // % that the BMS added from row j to row i beyond what really went in
+  const excess = (j, i) => rows[i][1] - rows[j][1] - (rows[i][2] - rows[j][2] - (rows[i][3] - rows[j][3])) / nominal * 100;
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i], dt = (b[0] - a[0]) / 1000;
+    const gap = dt > GAP_S && Math.abs(b[2] - a[2]) + Math.abs(b[3] - a[3]) < 0.01;
+    let net = b[2] - a[2] - (b[3] - a[3]);
+    // phone away: at most what the charger could give (its current if seen, else 45 A)
+    if (gap) net = Math.max(a[6], b[6], dt > 1200 ? 45 : 0) * dt / 3600;
+    const sup = net / nominal * 100, d = b[1] - a[1], was = o;
+    if (gap || d < 0) {
+      from = i;
+      creep = null;
+    }
+    // the same false rise in steps of 1 %: compared over up to 45 minutes
+    if (!creep && !gap && d > 0 && d < 3) {
+      let j = i, best = i;
+      while (j > from && b[0] - rows[j - 1][0] <= 45 * 60000) if (excess(--j, i) > excess(best, i)) best = j;
+      const up = b[1] - rows[best][1], x = excess(best, i);
+      if (up >= 4 && x > 2.5 && x > up / 2) creep = { j: best, o: o, x: 0 };
+    }
+    if (creep) {
+      const x = excess(creep.j, i);
+      if (x < creep.x - 1) {
+        creep = null;
+        from = i;
+      } else if (x > creep.x) {
+        creep.x = x;
+        o = creep.o - x;
+        if (b[1] >= 99 && a[1] < 99) falseFull.push({ t: b[0], shown: 100, real: Math.round(b[1] + o), cell_max: b[8], cell_min: b[7] });
+      }
+    } else if (d >= 3 && d > Math.max(0, sup) + 2.5) {
+      from = i;
+      const extra = d - Math.max(0, sup);
+      o -= extra;
+      if (b[1] >= 99) falseFull.push({ t: b[0], shown: b[1], real: Math.round(b[1] + o), cell_max: b[8], cell_min: b[7] });
+    } else if (b[1] >= 99 && a[1] >= 99 && !gap && net > 0 && o < 0) {
+      o = Math.min(0, o + sup); // the BMS waits at 99-100 % while charge still goes in
+    }
+    if (b[1] >= 100 && a[1] < 100 && d <= 1 && !creep) o = 0; // counted up to 100 %, not jumped
+    if (b[1] >= 100 && o > -3) {
+      o = 0;
+      fulls.push(i);
+    }
+    if (o !== was || !off.length) off.push([b[0], r2_(o)]);
+  }
+  return { off: off, falseFull: falseFull, fulls: fulls, now: o };
+}
+
+function offAt_(off, t) {
+  let o = 0;
+  for (let i = 0; i < off.length && off[i][0] <= t; i++) o = off[i][1];
+  return o;
+}
+
+/**
+ * Real capacity: Ah counted from a full battery down to a nearly empty one (15 % or less, and the
+ * cells rested at 3.25 V or less). The app's own figure is not used: it takes a voltage dip of a
+ * fraction of a second under load for "empty".
+ */
+function capacity_(rows, chk, nominal, claimed, status) {
+  const found = [];
+  chk.fulls.forEach((f, k) => {
+    if (k + 1 < chk.fulls.length && rows[chk.fulls[k + 1]][3] - rows[f][3] < 2) return; // still at 100 %: use the last
+    let low = f, lost = 0, bridged = 0, lowLost = 0, lowV = null;
+    for (let i = f + 1; i < rows.length; i++) {
+      const a = rows[i - 1], b = rows[i];
+      if (b[1] >= 99 && b[1] > a[1]) break;
+      if (b[2] - rows[f][2] > nominal * 0.05) break; // charged in between
+      const gap = b[0] - a[0] > GAP_S * 1000 && Math.abs(b[3] - a[3]) + Math.abs(b[2] - a[2]) < 0.01;
+      if (gap && b[1] > a[1] + 1) break;
+      if (gap) bridged += (a[1] - b[1]) * nominal / 100;
+      if (b[1] <= rows[low][1]) {
+        low = i;
+        lowLost = bridged;
+        if (Math.abs(b[6]) < 3 && b[7] > 2.5) lowV = b[7];
+      }
+    }
+    const a = rows[f], b = rows[low];
+    const net = b[3] - a[3] - (b[2] - a[2]) + lowLost;
+    if (b[1] > 15 || !(net > 0) || lowLost > net * 0.1 || lowV == null || lowV > 3.25) return;
+    found.push({ ah: net / (1 - b[1] / 100), min: net, wh: b[5] - a[5], from: a[0], to: b[0], soc_end: b[1], v: lowV });
+  });
+  const app = Number(status.capacity_ah) || null;
+  const out = { claimed_ah: claimed, bms_ah: nominal, app_ah: app };
+  const last = found.slice(-3);
+  if (last.length) {
+    const ahs = last.map(x => x.ah).sort((x, y) => x - y);
+    const z = last[last.length - 1];
+    out.real_ah = Math.round(ahs[Math.floor(ahs.length / 2)]);
+    out.min_ah = Math.round(Math.max.apply(null, last.map(x => x.min)));
+    out.confidence = last.length >= 3 ? 'high' : 'medium';
+    out.sessions = found.length;
+    out.basis = 'Counted ' + Math.round(z.min) + ' Ah (' + (z.wh / 1000).toFixed(1) + ' kWh) out of the battery from 100% to ' +
+      z.soc_end + '%, with ' + z.soc_end + '% left in it';
+    out.kwh = r2_(z.wh / 1000);
+    out.from = z.from;
+    out.to = z.to;
+  } else {
+    out.real_ah = null;
+    out.confidence = 'none';
+    out.sessions = 0;
+    out.basis = 'Not measured yet: needs one drive from 100% down to 15% or less while the phone is recording';
+  }
+  out.soh = out.real_ah ? Math.round(out.real_ah / claimed * 100) : null;
+  const ref = out.min_ah || (nominal > 0 ? nominal * 0.9 : 0);
+  out.app_wrong = !!(app && ref && app < ref * 0.9);
+  if (out.app_wrong) out.app_note = 'The driver app\'s ' + app + ' Ah is wrong: it took a short voltage dip while accelerating for an empty battery';
+  return out;
+}
+
+/** Charging sessions put together again across Bluetooth and phone gaps. */
+function sessions_(d, rows, chk, nominal, charges, stops, price) {
+  const parts = [];
+  Object.keys(d.days).sort().forEach(day => d.days[day].runs.forEach(r => parts.push(Object.assign({ real: true }, r))));
+  // charge that went in while no data came: SOC is higher after the gap than before it
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i], dt = b[0] - a[0];
+    if (dt <= GAP_S * 1000 || b[1] - a[1] < 1 || b[2] - a[2] > 0.01) continue;
+    const before = a[6] > 1, after = b[6] > 1;
+    const amps = Math.max(a[6], b[6], before || after ? 1 : 37);
+    let ah = (b[1] + offAt_(chk.off, b[0]) - a[1] - offAt_(chk.off, a[0])) * nominal / 100;
+    if (!(ah > 0)) continue;
+    ah = Math.min(ah, amps * 1.2 * dt / 3600000);
+    const len = before && after ? dt : Math.min(dt, ah / amps * 3600000);
+    // when only one end was seen charging, the other end is an estimate from the current
+    const s = before ? a[0] : b[0] - len, e = before ? a[0] + len : b[0];
+    parts.push({ s: s, e: e, s0: a[1], s1: b[1], ah: ah, wh: ah * 3.35 * 24, a: before || after ? amps : 0, t: null, hi: 0, lo: 0, loc: null });
+  }
+  parts.sort((x, y) => x.s - y.s || x.e - y.e);
+  const outAh = (t0, t1) => { // Ah taken out between two times
+    let x = null, y = null;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] <= t0) x = rows[i];
+      if (rows[i][0] <= t1) y = rows[i]; else break;
+    }
+    return x && y ? y[3] - x[3] : 0;
+  };
+  const out = [];
+  parts.forEach(p => {
+    const c = out[out.length - 1];
+    if (c && p.s - c.end <= 25 * 60000 && p.s1 >= c.soc_end - 1 && outAh(c.end, p.s) < 1.5) {
+      if (!p.real || p.s - c.end > 60000) c.gaps.push({ from: p.real ? c.end : p.s, to: p.real ? p.s : p.e });
+      c.end = Math.max(c.end, p.e);
+      c.soc_end = Math.max(c.soc_end, p.s1);
+      c.ah += p.ah; c.wh += p.wh;
+      c.est_ah += p.real ? 0 : p.ah;
+      c.parts += p.real ? 1 : 0;
+      c.max_a = Math.max(c.max_a, p.a);
+      if (p.t != null) c.max_temp = Math.max(c.max_temp == null ? -99 : c.max_temp, p.t);
+      if (p.hi >= c.hi) { c.hi = p.hi; c.lo = p.lo; }
+      c.loc = c.loc || p.loc;
+      return;
+    }
+    out.push({ start: p.s, end: p.e, soc_start: p.s0, soc_end: p.s1, ah: p.ah, wh: p.wh, est_ah: p.real ? 0 : p.ah,
+      parts: p.real ? 1 : 0, max_a: p.a, max_temp: p.t, hi: p.hi, lo: p.lo, loc: p.loc, gaps: p.real ? [] : [{ from: p.s, to: p.e }] });
+  });
+  return out.filter(c => c.ah >= 1).map(c => {
+    // gaps next to each other are one gap; why: from the app's own report after it came back
+    const gaps = [];
+    c.gaps.sort((x, y) => x.from - y.from).forEach(g => {
+      const l = gaps[gaps.length - 1];
+      if (l && g.from <= l.to + 60000) l.to = Math.max(l.to, g.to); else gaps.push({ from: g.from, to: g.to });
+    });
+    gaps.forEach(g => { g.why = gapWhy_(g, stops); });
+    const ff = chk.falseFull.filter(x => x.t >= c.start && x.t <= c.end + 60000)[0] || null;
+    const grid = c.wh / CHARGER_EFF;
+    const realEnd = Math.max(0, Math.min(100, Math.round(c.soc_end + offAt_(chk.off, c.end + 60000))));
+    return { start: Math.round(c.start), end: Math.round(c.end), soc_start: c.soc_start, soc_end: c.soc_end,
+      soc_real_end: realEnd,
+      ah: r2_(c.ah), wh: Math.round(c.wh), est_ah: r2_(c.est_ah), parts: c.parts,
+      gap_ms: Math.round(gaps.reduce((a, g) => a + g.to - g.from, 0)), gaps: gaps,
+      full: c.soc_end >= 99 && realEnd >= 97 && !ff, false_full: ff, max_a: c.max_a ? Math.round(c.max_a) : null, max_temp: c.max_temp,
+      cell_max: c.hi || null, cell_min: c.lo || null, spread_mv: c.hi ? Math.round((c.hi - c.lo) * 1000) : null,
+      grid_wh: Math.round(grid), cost: Math.round(grid / 1000 * price), lat: c.loc ? c.loc[0] : null, lon: c.loc ? c.loc[1] : null,
+      ids: charges.filter(x => x.start < c.end && x.end > c.start).map(x => x.id) };
+  }).reverse();
+}
+
+function gapWhy_(g, stops) {
+  const x = stops.filter(q => q.from < g.to && q.to > g.from)[0];
+  return x ? x.why : 'No data from the BMS (Bluetooth or phone)';
+}
+
+/** The driver app's "not recording" events as times: [{from, to, why}]. */
+function stops_(events) {
+  return events.filter(e => e.type === 'app_stopped').map(e => {
+    const s = String(e.detail || '');
+    const m = /Not recording for ([\d.]+) (min|h|days)/.exec(s);
+    const len = m ? Number(m[1]) * (m[2] === 'min' ? 60000 : m[2] === 'h' ? 3600000 : 86400000) : 0;
+    return { from: Number(e.t) - len, to: Number(e.t), why: /switched off or restarted/.test(s) ? 'The phone was off or restarted' : 'The phone stopped the app' };
+  });
+}
+
+function median_(a) {
+  const s = a.slice().sort((x, y) => x - y);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+}
+
+/** Where charging usually happens (sessions within 200 m), and when the next charge is likely. */
+function places_(sessions, tz) {
+  const ps = [];
+  sessions.filter(s => s.lat != null).forEach(s => {
+    let p = ps.filter(q => metres_(q.lat, q.lon, s.lat, s.lon) < 200)[0];
+    if (!p) ps.push(p = { lat: s.lat, lon: s.lon, n: 0, kwh: 0, last: 0, hours: [], socs: [] });
+    p.lat += (s.lat - p.lat) / (p.n + 1);
+    p.lon += (s.lon - p.lon) / (p.n + 1);
+    p.n++;
+    p.kwh += s.wh / 1000;
+    p.last = Math.max(p.last, s.end);
+    p.hours.push(Number(ts_(s.start, tz).slice(11, 13)));
+    p.socs.push(s.soc_start);
+  });
+  ps.sort((a, b) => b.n - a.n);
+  const all = ps.reduce((a, p) => a + p.n, 0);
+  return ps.slice(0, 12).map((p, i) => {
+    const night = p.hours.filter(h => h >= 20 || h < 7).length;
+    return { lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)), n: p.n, share: Math.round(p.n / all * 100), kwh: r2_(p.kwh),
+      last: p.last, soc_start: median_(p.socs), night: night,
+      label: p.n < 3 ? 'Charged here ' + (p.n === 1 ? 'once' : 'twice') : (i === 0 ? 'Main' : 'Regular') + ' charging place' + (night > p.n / 2 ? ', mostly at night' : '') };
+  });
+}
+
+function nextCharge_(sessions, places, rows, socNow, charging) {
+  if (charging || socNow == null || sessions.length < 3 || rows.length < 2) return null;
+  const at = median_(sessions.slice(0, 15).map(s => s.soc_start));
+  // SOC used per day over the last 7 days of data
+  const end = rows[rows.length - 1][0], from = end - 7 * 86400000;
+  let used = 0, first = null;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] < from) continue;
+    if (first == null) first = rows[i][0];
+    used += Math.max(0, rows[i - 1][1] - rows[i][1]);
+  }
+  const days = (end - first) / 86400000;
+  if (days < 1 || used < 10) return null;
+  const perDay = used / days;
+  const p = places.filter(x => x.n >= 3)[0] || null;
+  return { usual_soc: at, soc_per_day: Math.round(perDay), hours: Math.round(Math.max(0, socNow - at) / perDay * 24),
+    lat: p ? p.lat : null, lon: p ? p.lon : null, share: p ? p.share : null, sessions: Math.min(15, sessions.length),
+    note: 'From past habits (usual charge starts at ' + at + '%), not a promise' };
+}
+
+/** Trips with the cleaned figures next to the phone's own: t.clean {km, max_spd, brake_wh, dropped, ghost}. */
+function cleanTrips_(d, trips) {
+  const all = [];
+  Object.keys(d.days).forEach(k => d.days[k].trips.forEach(x => all.push(x)));
+  trips.forEach(t => {
+    const m = all.filter(x => x.id === String(t.id) && x.s < t.end + 60000 && x.e > t.start - 60000);
+    if (!m.length) return;
+    const c = { km: r2_(m.reduce((a, x) => a + x.km, 0)), max_spd: Math.max.apply(null, m.map(x => x.max_spd)),
+      brake_wh: m.reduce((a, x) => a + x.brake_wh, 0), dropped: m.reduce((a, x) => a + x.dropped, 0) };
+    // kilometres without energy: the battery shows the car hardly moved
+    c.ghost = t.km >= 1 && t.wh > 0 && t.wh / t.km < 25;
+    if (c.ghost) c.note = 'The battery gave only ' + Math.round(t.wh) + ' Wh: the car hardly moved, GPS was wrong';
+    // part of the trip has no GPS points on the server: a shorter distance is then not a correction
+    const seen = m.reduce((a, x) => a + Math.max(0, Math.min(x.e, t.end) - Math.max(x.s, t.start)), 0);
+    c.partial = seen < 0.8 * (t.end - t.start);
+    if (c.partial && !c.ghost) {
+      c.km = t.km;
+      c.note = 'GPS points are missing for part of this trip: the app\'s distance is kept';
+    }
+    t.clean = c;
+  });
+  return trips;
+}
+
+/** Energy, braking, money and CO2 over the days recorded (the last 45 at most). */
+function energy_(daily, trips, price, petrol) {
+  const list = daily.slice(0, DERIVED_DAYS);
+  if (!list.length) return null;
+  const from = list[list.length - 1].day;
+  let km = 0, out = 0, regen = 0;
+  list.forEach(x => { km += x.km; out += x.kwh_out; regen += x.kwh_regen; });
+  const oldest = Date.now() - DERIVED_DAYS * 86400000;
+  const inT = trips.filter(t => t.start > oldest);
+  // false kilometres: ghost trips, and trips where the GPS jumps made the distance clearly too long
+  const ghost = inT.filter(t => t.clean).reduce((a, t) => {
+    if (t.clean.ghost) return a + t.km;
+    const x = t.clean.dropped ? t.km - t.clean.km : 0;
+    return a + (x > 1 && x > t.km * 0.1 ? x : 0);
+  }, 0);
+  km = Math.max(0, km - ghost);
+  const braked = inT.filter(t => t.clean && !t.clean.ghost && !t.clean.partial);
+  const brake = braked.reduce((a, t) => a + t.clean.brake_wh, 0), brakeOf = braked.reduce((a, t) => a + t.wh, 0);
+  const grid = out / CHARGER_EFF, litres = km / PETROL_KM_L;
+  return { days: list.length, from: from, km: r2_(km), ghost_km: r2_(ghost), kwh_used: r2_(out), grid_kwh: r2_(grid), regen_wh: Math.round(regen * 1000),
+    brake_loss_wh: Math.round(brake), brake_pct: brakeOf > 0 ? r2_(brake / brakeOf * 100) : null, // of the energy of the same trips
+    brake_km: r2_(braked.reduce((a, t) => a + t.clean.km, 0)),
+    petrol_l: r2_(litres), co2_kg: r2_(litres * PETROL_CO2 - grid * GRID_CO2),
+    saved_rs: Math.round(litres * petrol - grid * price),
+    note: 'Estimates. CO2: petrol car at ' + PETROL_KM_L + ' km/L and ' + PETROL_CO2 + ' kg/L, minus grid power at ' + GRID_CO2 +
+      ' kg/kWh and a ' + Math.round(CHARGER_EFF * 100) + '% charger. Braking: from GPS speed for a ' + CAR_KG + ' kg car, hills not counted.' };
+}
+
+/** Everything for the vehicle reply. daily, trips, charges and events are the lists already read for it. */
+function analysis_(ss, vf, vid, v, trips, charges, daily, tz) {
+  const d = derived_(vf, vid, tz);
+  const st = (v && v.status) || {}, b = st.battery || {};
+  const c = customerOf_(ss, vid) || {}, h = b.health || {};
+  const claimed = Number(c.ah) || Number(h.rated_ah) || 305;
+  const nominal = Number(b.nominal_ah) || claimed;
+  const set = settings_();
+  const lastCost = charges.filter(x => x.grid_wh > 500 && x.cost > 0)[0];
+  const price = set.kwh || (lastCost ? lastCost.cost / (lastCost.grid_wh / 1000) : KWH_RS);
+  const rows = joinRows_(d), chk = socCheck_(rows, nominal);
+  const stops = stops_(raws_(ss, 'Events', vid, 3000));
+  const sessions = sessions_(d, rows, chk, nominal, charges, stops, price);
+  const places = places_(sessions, tz);
+  const shown = st.soc == null ? null : Number(st.soc);
+  const settled = shown == null ? null : Math.max(0, Math.min(100, Math.round(shown + chk.now)));
+  const cap = capacity_(rows, chk, nominal, claimed, st);
+  const ff = chk.falseFull[chk.falseFull.length - 1] || null;
+  const lastFull = sessions.filter(s => s.full && s.cell_max)[0] || null;
+  let note = '';
+  if (ff && settled !== shown) note = 'The BMS jumped to ' + ff.shown + '% when one cell reached ' + ff.cell_max + ' V (lowest ' + ff.cell_min + ' V); counted charge was about ' + ff.real + '%';
+  else if (lastFull && lastFull.spread_mv > 50) note = 'At the last full charge the highest cell was ' + lastFull.spread_mv + ' mV above the lowest: the other cells were not quite full';
+  cleanTrips_(d, trips);
+  const week = stops.filter(x => x.to > Date.now() - 7 * 86400000);
+  const out = {
+    v: DERIVED_V, pending_days: d.todo.length, capacity: cap,
+    soc: { shown: shown, settled: settled, note: note, false_full: ff, soc100_v: b.settings ? b.settings.soc100 : null },
+    sessions: sessions.slice(0, 80), places: places,
+    next_charge: nextCharge_(sessions, places, rows, settled, st.mode === 'Charging'),
+    energy: energy_(daily, trips, price, set.petrol || PETROL_RS),
+    // why data is late: how often the phone itself was off
+    link: { stops_7d: week.length, off_7d: week.filter(x => /off or restarted/.test(x.why)).length,
+      missing_h_7d: r2_(week.reduce((a, x) => a + x.to - x.from, 0) / 3600000) },
+  };
+  PropertiesService.getScriptProperties().setProperty('AN:' + normVid_(vid),
+    JSON.stringify({ t: Date.now(), off: r2_(chk.now), real_ah: cap.real_ah, soh: cap.soh, app_wrong: cap.app_wrong }));
+  return out;
+}
+
+/** One charging session for a graph: [t, cleaned SOC, V, A, lowest cell, highest cell, °C, SOC the BMS showed]. */
+function chargeCurve_(ss, root, vid, b, tz) {
+  const s = Number(b.start), e = Number(b.end);
+  if (!(s > 0) || !(e >= s) || e - s > 3 * 86400000) return { ok: false, error: 'bad time range' };
+  const vf = folder_(root, clean_(vid));
+  const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
+  const bt = (v && v.status && v.status.battery) || {};
+  const nominal = Number(bt.nominal_ah) || Number((customerOf_(ss, vid) || {}).ah) || 305;
+  const off = socCheck_(joinRows_(derived_(vf, vid, tz)), nominal).off;
+  let p = [];
+  daysOf_(s, e, tz).forEach(day => { p = p.concat(csvRows_(dayFile_(vf, 'battery', day), tz)); });
+  p = p.filter(r => r[0] >= s - 60000 && r[0] <= e + 60000 && r[3] != null);
+  const stops = stops_(raws_(ss, 'Events', vid, 3000));
+  const gaps = [];
+  const edge = {};
+  for (let i = 1; i < p.length; i++) {
+    if (p[i][0] - p[i - 1][0] <= GAP_S * 1000) continue;
+    const g = { from: p[i - 1][0], to: p[i][0] };
+    g.why = gapWhy_(g, stops);
+    gaps.push(g);
+    edge[i] = edge[i - 1] = 1;
+  }
+  const step = Math.max(1, Math.ceil(p.length / 600));
+  const points = p.filter((r, i) => i % step === 0 || i === p.length - 1 || edge[i])
+    .map(r => [r[0], Math.max(0, Math.min(100, Math.round(r[3] + offAt_(off, r[0])))), r[1], r[2], r[4], r[5], r[6], r[3]]);
+  return { ok: true, points: points, gaps: gaps };
+}
+
+function daysOf_(s, e, tz) {
+  const days = [];
+  for (let t = s; t <= e + 86400000; t += 86400000) {
+    const d = Utilities.formatDate(new Date(Math.min(t, e)), tz, 'yyyy-MM-dd');
+    if (days.indexOf(d) < 0) days.push(d);
+  }
+  return days;
+}
+
+/**
+ * Fleet list, as fresh as the server has it: a live position newer than the last upload replaces
+ * the car's place, SOC and power. Also asks the phones for live positions (they stop 2 min after
+ * the owner stops looking), so nobody has to press refresh. "fresh": live, recent or old.
+ */
+function freshFleet_(vehicles, one) {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty(one ? 'LIVE:' + normVid_(one) : 'LIVE_ALL', String(Date.now() + LIVE_MS));
+  const got = vehicles.length ? CacheService.getScriptCache().getAll(vehicles.map(v => 'LV:' + normVid_(v.vehicle))) : {};
+  vehicles.forEach(v => {
+    const id = normVid_(v.vehicle), s = v.status, o = parse_(got['LV:' + id]);
+    if (o && Number(o.at) > Number(v.seen || 0)) {
+      const dt = (Number(o.at) - Number(s.gps_t || 0)) / 1000;
+      const jump = s.lat != null && o.lat != null && dt < 3600 && metres_(s.lat, s.lon, o.lat, o.lon) > MAX_CAR_MS * Math.max(dt, 1) + 200;
+      if (o.lat != null && o.lon != null && !jump) { s.lat = o.lat; s.lon = o.lon; s.gps_t = o.t; }
+      if (o.soc != null) s.soc = o.soc;
+      if (o.v != null) s.voltage = o.v;
+      if (o.i != null) s.current = o.i;
+      if (o.mode) s.mode = o.mode;
+      s.speed = o.spd;
+      v.seen = Number(o.at);
+    }
+    const age = Math.max(0, Math.round((Date.now() - Number(v.seen || 0)) / 1000));
+    v.age_s = age;
+    v.fresh = age < 180 ? 'live' : age < 1200 ? 'recent' : 'old';
+    const a = parse_(props.getProperty('AN:' + id));
+    if (a) v.summary = { real_ah: a.real_ah, soh: a.soh, app_wrong: a.app_wrong,
+      soc_settled: s.soc == null ? null : Math.max(0, Math.min(100, Math.round(Number(s.soc) + a.off))) };
+  });
+  return vehicles;
 }
 
 // ======================================================================= helpers
