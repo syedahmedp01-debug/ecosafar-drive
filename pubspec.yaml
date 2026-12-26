@@ -23,6 +23,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # tests only: the app's database on a computer (2.x of sqlite3: plain ffi, nothing is built or downloaded)
+  sqflite_common_ffi: '>=2.3.4 <2.3.7'
+  sqlite3: ^2.4.7
 
 flutter:
   uses-material-design: true

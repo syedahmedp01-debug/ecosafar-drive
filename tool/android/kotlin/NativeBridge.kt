@@ -22,6 +22,7 @@ object NativeBridge {
         try {
             BleChannel.attach(app, engine)
             NativeGps.attach(app, engine)
+            NetWatch.attach(app, engine)
         } catch (e: Throwable) {
             CrashLog.write(app, "Bluetooth channel failed", e)
         }
@@ -53,6 +54,12 @@ object NativeBridge {
                     }
                     "openAppInfo" -> {
                         CarCompanion.openAppInfo(app)
+                        result.success(true)
+                    }
+                    "online" -> result.success(NetWatch.online(app))
+                    "screen" -> {
+                        // the driving display: screen stays on, full screen, brightness for mirror mode
+                        MainActivity.screen(call.argument<Boolean>("on") ?: false, (call.argument<Double>("bright") ?: -1.0).toFloat())
                         result.success(true)
                     }
                     "takeCrash" -> result.success(CrashLog.take(app))

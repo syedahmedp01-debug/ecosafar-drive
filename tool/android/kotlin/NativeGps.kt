@@ -25,7 +25,8 @@ import io.flutter.plugin.common.MethodChannel
  * that never happened and the app recorded no location until it was force-stopped and opened.
  *
  * Now the logging service asks Android's LocationManager directly:
- *  - GPS every 2 s (the real track and speed);
+ *  - GPS every 2 s (the real track and speed) while the car is on, every 2 min while it is off
+ *    ([setActive], v3: a phone that burns its battery on GPS all day closes the app sooner);
  *  - network location (mobile towers / Wi-Fi) every 15 s, used only when GPS has nothing for
  *    a minute, so EcoSafar still gets an approximate position (indoors, tunnels, weak GPS);
  *  - a watchdog every 30 s re-registers if fixes stop, and the reason is reported (diag()).
@@ -43,6 +44,16 @@ object NativeGps {
     var netAt = 0L
     var restarts = 0
     var lastError = ""
+
+    /** The car is on (or it is not known yet): GPS every 2 s. Otherwise every 2 min. */
+    private var active = true
+    private val gpsEvery get() = if (active) 2000L else 120_000L
+
+    fun setActive(ctx: Context, on: Boolean) {
+        if (on == active) return
+        active = on
+        if (started && permitted(ctx)) register(ctx)
+    }
 
     /** True when the logging service runs with the "location" type (needed for GPS in the background). */
     @Volatile var fgsLocation = false
@@ -63,7 +74,7 @@ object NativeGps {
         override fun onLocationChanged(l: Location) {
             netAt = System.currentTimeMillis()
             // only when GPS has had nothing for a minute: better an approximate place than none
-            if (System.currentTimeMillis() - gpsAt > 60_000) emit(l, "network")
+            if (System.currentTimeMillis() - gpsAt > 60_000 + 3 * gpsEvery) emit(l, "network")
         }
 
         override fun onProviderEnabled(p: String) {}
@@ -78,7 +89,7 @@ object NativeGps {
             if (started && c != null) {
                 val now = System.currentTimeMillis()
                 val since = maxOf(gpsAt, startedAt)
-                if (now - since > 120_000) {
+                if (now - since > 120_000 + 3 * gpsEvery) {
                     restarts++
                     Log.i("EcoSafar", "GPS: no fix for ${(now - since) / 1000} s, re-registering (${diagText(c)})")
                     register(c)
@@ -96,6 +107,10 @@ object NativeGps {
                 "start" -> result.success(start(ctx.applicationContext))
                 "stop" -> {
                     stop()
+                    result.success(true)
+                }
+                "active" -> {
+                    setActive(ctx.applicationContext, call.argument<Boolean>("on") ?: true)
                     result.success(true)
                 }
                 "diag" -> result.success(diag(ctx.applicationContext))
@@ -163,7 +178,7 @@ object NativeGps {
         var ok = "started"
         try {
             if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, gpsListener, Looper.getMainLooper())
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, gpsEvery, 0f, gpsListener, Looper.getMainLooper())
                 lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let {
                     if (System.currentTimeMillis() - it.time < 120_000) emit(it, "gps")
                 }
@@ -175,7 +190,7 @@ object NativeGps {
         }
         try {
             if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 0f, netListener, Looper.getMainLooper())
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, if (active) 15_000L else 300_000L, 0f, netListener, Looper.getMainLooper())
             }
         } catch (e: Exception) {
             Log.w("EcoSafar", "network location: ${e.message}")

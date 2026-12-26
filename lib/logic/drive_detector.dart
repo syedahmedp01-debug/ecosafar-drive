@@ -10,6 +10,9 @@
 ///    10 minutes. Only after 10 minutes still, or when real charging starts, does the trip
 ///    end, and it ends at the moment the car stopped, so no waiting time is added.
 ///  * "Car on" (not driving) switches off after 90 s without draw, or 10 min during a trip.
+///  * (v3) GPS never overrules the battery: a phone whose GPS jumps around the city can show
+///    40 km/h while the car is parked. With the BMS connected, movement needs battery current in
+///    the last two minutes (coasting is fine), and three minutes without any is standing still.
 class DriveDetector {
   DriveDetector(this.ignitionAmps);
 
@@ -24,6 +27,9 @@ class DriveDetector {
 
   double _ignOn = 0, _ignOff = 0, _tripOn = 0;
 
+  /// Seconds since the battery last gave or took real current (endless until it first does).
+  double _quietS = double.infinity;
+
   static const double tripStartS = 5;
   static const double ignitionOnS = 8;
   static const double ignitionOffS = 90;
@@ -36,7 +42,8 @@ class DriveDetector {
     // With the battery current known, GPS speed alone is not enough: a parked car draws almost
     // nothing, while a cheap phone's GPS can show 5-10 km/h lying still. A moving EV draws
     // current (or regenerates), so slow GPS movement counts only with some current.
-    final moving = spd > 5 && (current == null || current.abs() >= 1.5 || spd > 15);
+    if (current != null) _quietS = current.abs() >= 3 ? 0 : _quietS + dt;
+    final moving = spd > 5 && (current == null || current.abs() >= 1.5 || (spd > 15 && _quietS < 120));
     final drawing = current != null && current < -ignitionAmps;
 
     // ---- car on / off ----
@@ -84,7 +91,7 @@ class DriveDetector {
     } else {
       // Still = GPS below 2 km/h and no real current either way. Strong regen or draw means
       // the car is rolling even if the GPS lags.
-      final still = spd < 2 && (current == null || current.abs() < 10);
+      final still = (spd < 2 && (current == null || current.abs() < 10)) || (current != null && _quietS > 180);
       if (charging) {
         stoppedAt ??= t;
         trip = false;
@@ -112,6 +119,15 @@ class DriveDetector {
     stillS = 0;
     stoppedAt = null;
     _ignOn = _ignOff = _tripOn = 0;
+    _quietS = double.infinity;
+  }
+
+  /// Goes on with a trip that was running before the phone closed the app.
+  void resume() {
+    ignition = trip = true;
+    stillS = 0;
+    stoppedAt = null;
+    _ignOn = _ignOff = _tripOn = _quietS = 0;
   }
 
   /// After a trip ends: forget the stop (call once the trip is saved).

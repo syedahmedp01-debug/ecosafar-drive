@@ -24,6 +24,21 @@ class CloudCar extends ChangeNotifier {
   String? error;
   bool busy = false;
 
+  /// EcoSafar's corrections ("cal") and the server's own figures of this car ("summary").
+  Map<String, dynamic> cal = {}, summary = {};
+
+  /// Battery health corrected by EcoSafar: shown to the customer, always marked as corrected.
+  ({double value, double? measured, String reason})? get ownerSoh {
+    final s = cal['soh'];
+    if (s is! Map || s['value'] is! num) return null;
+    return (value: (s['value'] as num).toDouble(), measured: (s['measured'] as num?)?.toDouble(), reason: '${s['reason'] ?? ''}');
+  }
+
+  /// Real capacity measured on the server from all phones of this car (newer servers only).
+  int? get realAh => (summary['real_ah'] as num?)?.toInt();
+
+  static Map<String, dynamic> _map(Object? o) => o is Map ? o.cast<String, dynamic>() : {};
+
   bool get hasCar => status != null && seen != null;
 
   void changed() => notifyListeners();
@@ -64,6 +79,8 @@ class CloudCar extends ChangeNotifier {
       status = (m['status'] as Map?)?.cast<String, dynamic>();
       seen = _ms(m['seen']) > 0 ? DateTime.fromMillisecondsSinceEpoch(_ms(m['seen'])) : null;
       via = '${m['via'] ?? ''}';
+      cal = _map(m['cal']);
+      summary = _map(m['summary']);
       trips = _list(m['trips']);
       charges = _list(m['charges']);
       phones = _list(m['phones']);
@@ -84,6 +101,8 @@ class CloudCar extends ChangeNotifier {
       status = (v['status'] as Map?)?.cast<String, dynamic>();
       seen = _ms(v['seen']) > 0 ? DateTime.fromMillisecondsSinceEpoch(_ms(v['seen'])) : null;
       via = '${v['via'] ?? ''}';
+      cal = _map(v['cal']);
+      summary = _map(v['summary']);
     } else {
       status = null;
       seen = null;
@@ -109,6 +128,8 @@ class CloudCar extends ChangeNotifier {
           'status': status,
           'seen': seen?.millisecondsSinceEpoch ?? 0,
           'via': via,
+          'cal': cal,
+          'summary': summary,
           'trips': trips,
           'charges': charges,
           'phones': phones,

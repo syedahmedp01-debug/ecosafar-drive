@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -18,7 +19,11 @@ import 'cloud_car.dart';
 import 'inbox.dart';
 import 'remote_commands.dart';
 
-const kAppVersion = '2.8.0';
+const kAppVersion = '3.0.0';
+
+/// Packing a day of readings takes a while on a slow phone: done in the background, never on the screen's thread.
+Future<String> _pack(Map<String, Object?> payload) =>
+    Isolate.run(() => base64Encode(gzip.encode(utf8.encode(jsonEncode(payload)))));
 
 class _Batch {
   final Map<String, Object?> payload;
@@ -70,6 +75,9 @@ class Uploader extends ChangeNotifier {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pollTick());
     Future.delayed(const Duration(seconds: 40), _pollTick);
+    // Android tells when the phone gets internet, and wakes the app about every 15 minutes even if
+    // the phone had closed it: whatever is waiting goes up then, without anybody opening the app
+    _wakes ??= Native.wakes.listen(woken, onError: (Object _) {});
     final r = remote;
     if (r != null) {
       r.report = () => unawaited(reportCommands());
@@ -77,6 +85,18 @@ class Uploader extends ChangeNotifier {
       r.logText = _logText;
     }
     _loadLast();
+  }
+
+  StreamSubscription<String>? _wakes;
+
+  /// "net": internet is back. "job": Android's 15-minute job.
+  void woken(String why) {
+    debugPrint('CLOUD: woken ($why), $pending waiting');
+    _nextAllowed = null;
+    if (why == 'net') _fails = 0;
+    final idle = lastTry == null ? 999 : DateTime.now().difference(lastTry!).inSeconds;
+    if (idle > 20) unawaited(run(force: pending > 0 || why == 'net'));
+    unawaited(poll());
   }
 
   bool get _withCar => engine.bms.state == LinkState.connected;
@@ -279,7 +299,7 @@ class Uploader extends ChangeNotifier {
       return null;
     } catch (e) {
       _fails++;
-      _nextAllowed = DateTime.now().add(Duration(minutes: math.min(30, 1 << math.min(_fails, 5))));
+      _nextAllowed = DateTime.now().add(Duration(seconds: math.min(300, 20 << math.min(_fails, 4))));
       final msg = e.toString().replaceFirst('Exception: ', '');
       status = msg.contains('SocketException') || msg.contains('Failed host lookup') || msg.contains('No internet')
           ? 'Offline. Will send when internet is back.'
@@ -350,6 +370,9 @@ class Uploader extends ChangeNotifier {
             'max_temp': _n(r['max_temp'], 1),
             'harsh': r['harsh'],
             'score': r['score'],
+            if (r['brake_wh'] != null) 'brake_wh': _n(r['brake_wh'], 0),
+            if (r['ghost'] == 1) 'ghost': 1,
+            if (r['resumed'] == 1) 'resumed': 1,
             'start_lat': _n(r['start_lat'], 6),
             'start_lon': _n(r['start_lon'], 6),
             'end_lat': _n(r['end_lat'], 6),
@@ -371,6 +394,9 @@ class Uploader extends ChangeNotifier {
             'full': r['full'],
             'grid_wh': _n(r['grid_wh'], 0),
             'cost': _n(r['cost'], 0),
+            if (r['est'] == 1) 'est': 1,
+            if (((r['gap_s'] as num?) ?? 0) > 60) 'gap_s': r['gap_s'],
+            if (r['soc_real'] != null) 'soc_real': r['soc_real'],
           }
       ],
       'events': [
@@ -412,7 +438,7 @@ class Uploader extends ChangeNotifier {
   }
 
   Future<String?> _post(Map<String, Object?> payload) async {
-    final packed = base64Encode(gzip.encode(utf8.encode(jsonEncode(payload))));
+    final packed = await _pack(payload);
     final r = await _call({'key': cfg.cloudKey, 'dev': cfg.deviceId, 'tok': cfg.regToken, 'z': packed});
     if (r.err == null) {
       await _settings(r.json['settings']);
@@ -630,7 +656,7 @@ class Uploader extends ChangeNotifier {
   // ---------------------------------------------------------------- transport
 
   Future<({String? err, Map<String, dynamic> json})> _call(Map<String, Object?> body) async {
-    final client = http.Client();
+    final client = _client ??= http.Client();
     try {
       final req = http.Request('POST', Uri.parse(cfg.cloudUrl))
         ..followRedirects = false
@@ -653,15 +679,22 @@ class Uploader extends ChangeNotifier {
     } on FormatException {
       return (err: 'Reply was not JSON. Use the web-app link that ends in /exec.', json: <String, dynamic>{});
     } on TimeoutException {
+      _dropClient();
       return (err: 'Timed out', json: <String, dynamic>{});
     } catch (e) {
+      _dropClient();
       final s = e.toString();
       return (
         err: s.contains('SocketException') || s.contains('host lookup') ? 'No internet connection' : s,
         json: <String, dynamic>{}
       );
-    } finally {
-      client.close();
     }
+  }
+
+  /// One connection for all requests (a new one each time costs a slow phone a second of work).
+  http.Client? _client;
+  void _dropClient() {
+    _client?.close();
+    _client = null;
   }
 }

@@ -75,7 +75,7 @@ class AppState {
     await engine.load();
     uploader = Uploader(db, cfg, engine);
     remote = RemoteCommands(db, bms, gps, engine);
-    cloud = CloudCar(db);
+    cloud = CloudCar(db)..addListener(_fromCloud);
     inbox = Inbox(db);
     uploader
       ..remote = remote
@@ -116,10 +116,21 @@ class AppState {
     await bms.init();
     Future.delayed(const Duration(seconds: 3), gps.start);
     uploader.start();
+    // old readings are worked through with the new method when the app has settled
+    Future.delayed(const Duration(seconds: 12), engine.catchUp);
+  }
+
+  /// What EcoSafar's server knows about this car that this phone may not.
+  void _fromCloud() {
+    final before = (engine.ownerSoh, engine.cloudRealAh);
+    engine
+      ..ownerSoh = cloud.ownerSoh
+      ..cloudRealAh = cloud.realAh;
+    if (before != (engine.ownerSoh, engine.cloudRealAh)) engine.figuresChanged();
   }
 
   Future<void> startDemo() async {
-    await engine.resetLive();
+    await engine.resetLive(demo: true);
     bms.startDemo(cfg.ratedAh, cfg.cellsSeries);
   }
 

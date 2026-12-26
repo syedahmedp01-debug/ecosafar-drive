@@ -53,5 +53,11 @@ class Native {
       (await _call<String>('pairCar', {'mac': mac, 'name': name})) ?? 'error';
   static Future<void> openAppInfo() => _call<bool>('openAppInfo');
 
+  /// "net" when the phone gets internet, "job" from Android's own 15-minute job (NetWatch.kt).
+  static Stream<String> get wakes => const EventChannel('ecosafar/wake').receiveBroadcastStream().map((e) => '$e');
+
+  /// The driving display: the screen stays on. [bright] 0..1, or null for the phone's own brightness.
+  static Future<void> keepScreenOn(bool on, {double? bright}) => _call<bool>('screen', {'on': on, 'bright': bright ?? -1.0});
+
   static Future<String> deviceInfo() async => (await _call<String>('deviceInfo')) ?? 'unknown';
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/mathx.dart';
+import '../logic/track.dart';
 import 'speed_filter.dart';
 
 class Fix {
@@ -27,6 +28,8 @@ class GpsService extends ChangeNotifier {
   final SpeedFilter _filter = SpeedFilter();
   bool get moving => _filter.moving;
   double odoKm = 0; // distance driven while the app was running
+
+  /// The last believable position. A jump ("teleport") never becomes the car's position.
   Fix? last;
   bool running = false, demo = false;
   String status = 'GPS off';
@@ -37,6 +40,67 @@ class GpsService extends ChangeNotifier {
   StreamSubscription<dynamic>? _sub;
   Timer? _watch;
   Fix? _prevGood;
+  final LiveTrackFilter _track = LiveTrackFilter();
+
+  /// Jumps thrown away since the app started, and whether the GPS is jumping right now.
+  int get jumps => _track.jumps;
+  bool get jumping => _track.jumping && last != null && DateTime.now().difference(last!.t).inSeconds > 6;
+
+  /// Set by the engine: the battery gives no current for a while, so the car stands. GPS
+  /// wandering then is no distance.
+  bool get carStands => _stands;
+  bool _stands = false;
+  Fix? _standAt, _quietAt;
+  double? _quietOdo;
+
+  /// The current just stopped: remember the distance, in case the car has parked.
+  void quietFromHere() {
+    _quietOdo = odoKm;
+    _quietAt = _prevGood;
+  }
+
+  set carStands(bool v) {
+    if (v == _stands) return;
+    _stands = v;
+    if (v) {
+      _standAt = _prevGood;
+      // the GPS wandered between the last current and now: only the straight way counts
+      final a = _quietAt, b = _prevGood, o = _quietOdo;
+      if (o != null && a != null && b != null) {
+        final m = haversineM(a.lat, a.lon, b.lat, b.lon), straight = m > 60 ? m / 1000 : 0.0;
+        if (odoKm - o > straight * 1.5 + 0.03) odoKm = o + straight;
+      }
+    } else {
+      // it moves again: only if it is somewhere else now, the way there counts
+      final a = _standAt, b = _prevGood;
+      if (a != null && b != null && a != b) {
+        final m = haversineM(a.lat, a.lon, b.lat, b.lon);
+        if (m > 200) odoKm += m / 1000;
+      }
+      _standAt = null;
+    }
+  }
+
+  /// GPS every 2 s while the car is on; every 2 min while it is parked (saves the phone's battery,
+  /// a common reason for phones to close the app).
+  bool _active = true;
+  Future<void> setActive(bool on) async {
+    if (on == _active || demo) return;
+    _active = on;
+    debugPrint('GPS: ${on ? 'every 2 s (car on)' : 'every 2 min (car off)'}');
+    try {
+      await _ch.invokeMethod<bool>('active', {'on': on});
+    } catch (_) {}
+  }
+
+  /// After a restart of the app in the middle of a trip: go on from the last stored point.
+  void seed(TrackPoint p) {
+    _track.reset();
+    _track.add(TrackPoint(p.t - 1, p.lat, p.lon, p.spd, p.acc));
+    _track.add(p);
+    _prevGood = Fix(DateTime.fromMillisecondsSinceEpoch(p.t), p.lat, p.lon, p.spd, p.acc, 0);
+  }
+
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Where the last fix came from: 'gps' or 'network' (approximate).
@@ -109,6 +173,9 @@ class GpsService extends ChangeNotifier {
     });
   }
 
+  @visibleForTesting
+  void feed(Map<String, Object?> e) => _onNative(e);
+
   void _onNative(dynamic e) {
     if (demo || e is! Map) return;
     double d(Object? v) => v is num ? v.toDouble() : 0;
@@ -130,17 +197,41 @@ class GpsService extends ChangeNotifier {
 
   bool _gotFix = false;
 
+  /// Tower / Wi-Fi position: approximate, so it never moves the car around and never adds distance.
+  /// It only fills in when GPS has had nothing for 10 minutes.
+  void _acceptNetwork(Fix f) {
+    final l = last;
+    if (l != null && f.t.difference(l.t).inMinutes < 10) return;
+    last = Fix(f.t, f.lat, f.lon, 0, f.accuracy, 0);
+    speedKmh = 0;
+    status = 'Approximate (towers/Wi-Fi) ±${f.accuracy.toStringAsFixed(0)} m';
+    notifyListeners();
+  }
+
   void _accept(Fix f, {bool moving = true}) {
+    if (!demo && source == 'network') return _acceptNetwork(f);
+    final verdict = demo
+        ? FixVerdict.good
+        : _track.add(TrackPoint(f.t.millisecondsSinceEpoch, f.lat, f.lon, f.speedKmh, math.min(f.accuracy, 50)));
+    if (verdict == FixVerdict.jump) {
+      if (last == null) {
+        status = 'Checking the first GPS position…';
+      } else if (jumping) {
+        status = 'GPS is jumping: position held';
+        speedKmh = 0;
+      }
+      return;
+    }
+    if (verdict == FixVerdict.restart) _prevGood = null; // no distance across a jump
     last = f;
     speedKmh = f.speedKmh;
-    status = source == 'network' ? 'Approximate (towers/Wi-Fi) ±${f.accuracy.toStringAsFixed(0)} m' : 'GPS ±${f.accuracy.toStringAsFixed(0)} m';
+    status = 'GPS ±${f.accuracy.toStringAsFixed(0)} m';
     if (f.accuracy <= 30) {
       final g = _prevGood;
-      if (g != null) {
+      if (g != null && !_stands) {
         final m = haversineM(g.lat, g.lon, f.lat, f.lon);
-        final dt = f.t.difference(g.t).inMilliseconds / 1000.0;
-        // Count distance only when really moving, and ignore GPS jumps.
-        if (moving && dt > 0 && m / dt < 55 && (f.speedKmh > 3 || m > 3 * f.accuracy)) {
+        // Count distance only when really moving.
+        if (moving && f.t.isAfter(g.t) && (f.speedKmh > 3 || m > 3 * f.accuracy)) {
           odoKm += m / 1000;
         }
       }
@@ -161,6 +252,7 @@ class GpsService extends ChangeNotifier {
     if (!demo) {
       speedKmh = 0;
       _prevGood = null;
+      _track.reset();
       last = null;
       notifyListeners();
       return;
