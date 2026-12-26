@@ -48,6 +48,32 @@ ACT.deleteCar = v => modal('<h2>Delete ' + esc(v) + '?</h2><p class="muted" styl
     api('deleteCar', {vehicle: v, confirm: $('#dc', d).value, data: $('#dd', d).checked}).then(r => { close(); S.cars = S.cars.filter(c => c.vehicle !== v); delete S.hist[v]; if (S.car === v) S.car = null; bookThen(r, v + ' deleted'); }, e => { b.disabled = false; $('#de', d).textContent = needsUpdate(e); });
   });
 });
+// ------------------------------------------------------------------ one car under two entries (same BMS): bring the old history over
+const bmsIds = c => { const b = packOf(c), sn = b && b.info ? String(b.info.serial || '').trim() : ''; return [(c.device || {}).bms_id, /^0*$/.test(sn) ? '' : 'serial ' + sn].filter(Boolean).map(x => String(x).toLowerCase()); };
+const twinsOf = c => { const a = bmsIds(c); return S.cars.filter(x => x.vehicle !== c.vehicle && bmsIds(x).some(q => a.indexOf(q) >= 0)); };
+function twinDefs(c) {
+  const l = twinsOf(c); if (!l.length) return [];
+  return [{id: 'twin', title: 'Same battery, two entries', html: () => l.map(o => {
+    const to = lastSeen(c) >= lastSeen(o) ? c : o, from = to === c ? o : c;
+    return '<div class="toolbar" style="margin:0"><p class="muted" style="flex:1;min-width:240px;margin:0"><b style="color:var(--text)">' + esc(c.vehicle) + '</b> and <b style="color:var(--text)">' + esc(o.vehicle) + '</b> report the same BMS, so they are probably one car. New data goes to ' + esc(to.vehicle) + '.</p>' + btn('copyCar', 'Copy history from ' + esc(from.vehicle), '', arg(from.vehicle + '|' + to.vehicle)) + '</div>';
+  }).join('')}];
+}
+const COPY = [['trips', 'Trips'], ['charging', 'Charges'], ['events', 'Events'], ['daily', 'Day totals'], ['files', 'Battery and GPS files']];
+ACT.copyCar = a => {
+  const from = a.split('|')[0], to = a.split('|')[1];
+  modal('<h2>Copy history to ' + esc(to) + '</h2><p class="muted" style="margin-bottom:14px">From ' + esc(from) + ', which is not changed. What ' + esc(to) + ' already has is not copied twice.</p><div id="cc">' + loading() + '</div><div class="err" id="ce" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cy" disabled>Copy</button></div>', (d, close) => {
+    const y = $('#cy', d), bad = e => { $('#cc', d).innerHTML = ''; $('#ce', d).textContent = needsUpdate(e); };
+    api('copyCar', {from: from, to: to}).then(r => {
+      const q = r.copied || {}, w = r.already || {}, some = COPY.some(k => q[k[0]] > 0), ds = r.days || [];
+      $('#cc', d).innerHTML = '<table><thead><tr><th></th><th class="r">To copy</th><th class="r">Already there</th></tr></thead><tbody>' + COPY.map(k => '<tr><td>' + k[1] + '</td><td class="r num">' + f(q[k[0]] || 0) + '</td><td class="r num">' + f(w[k[0]] || 0) + '</td></tr>').join('') + '</tbody></table><p class="note">' + (some ? (ds.length ? 'Days ' + dayLabel(ds[0]) + ' to ' + dayLabel(ds[ds.length - 1]) + '.' : '') : 'Everything is already copied.') + '</p>';
+      y.disabled = !some;
+    }, bad);
+    y.addEventListener('click', () => {
+      y.disabled = true; y.innerHTML = '<span class="spin"></span> Copying'; $('#ce', d).textContent = '';
+      api('copyCar', {from: from, to: to, confirm: true}).then(() => { close(); toast('History copied to ' + to); delete CM.data[to]; loadCar(to).catch(oops); }, e => { y.disabled = false; y.textContent = 'Copy'; $('#ce', d).textContent = needsUpdate(e); });
+    });
+  });
+};
 function nextNumber() { let max = 0; S.customers.forEach(c => { const m = /^ES-?(\d+)$/i.exec(c.vehicle); if (m) max = Math.max(max, +m[1]); }); return 'ES-' + pad(max + 1); }
 function custForm(c) {
   const edit = !!c; c = c || {};
