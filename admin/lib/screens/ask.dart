@@ -1,12 +1,30 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/format.dart';
 import '../core/theme.dart';
+import '../store.dart';
 import '../ui/widgets/kit.dart';
+import '../voice.dart';
 
 /// Opens the AI chat about one car, or about every car when [vehicle] is null.
 void askAi(BuildContext context, {String? vehicle}) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => AskPage(vehicle: vehicle)));
+
+/// Right to left for Urdu script.
+TextDirection _dir(String s) => RegExp(r'^[^A-Za-z\u0600-\u06FF]*[\u0600-\u06FF]').hasMatch(s) ? TextDirection.rtl : TextDirection.ltr;
+
+/// Today's questions. The server counts them (v9); with an older server this phone does.
+class _Quota {
+  static const perDay = 20;
+
+  static Future<int> onPhone() async {
+    final m = await Store.read('asks');
+    return m?['day'] == dayKey(DateTime.now()) ? (perDay - (n(m!['n']) ?? 0).round()).clamp(0, perDay) : perDay;
+  }
+
+  static Future<void> save(int left) => Store.write('asks', '{"day":"${dayKey(DateTime.now())}","n":${perDay - left}}');
+}
 
 class AskPage extends StatefulWidget {
   final String? vehicle;
@@ -22,6 +40,7 @@ class _AskPageState extends State<AskPage> {
   final text = TextEditingController();
   final scroll = ScrollController();
   String? waiting, err;
+  int? left;
 
   static const _car = [
     'Is this battery healthy?',
@@ -38,7 +57,40 @@ class _AskPageState extends State<AskPage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    Voice.I.load();
+    text.addListener(() => setState(() {}));
+    _count();
+  }
+
+  Future<void> _count() async {
+    var l = await _Quota.onPhone();
+    if (mounted) setState(() => left = l);
+    try {
+      l = await Api.I.asksLeft() ?? l;
+    } catch (_) {
+      return; // no internet: the phone's own count stays
+    }
+    if (mounted) setState(() => left = l);
+  }
+
+  Future<void> _mic() async {
+    if (Voice.I.listening.value) return Voice.I.stop();
+    final before = text.text.trim();
+    await Voice.I.start((s) {
+      if (!mounted) return;
+      final all = before.isEmpty ? s : '$before $s';
+      final cut = all.length > 500 ? all.substring(0, 500) : all;
+      text.value = TextEditingValue(text: cut, selection: TextSelection.collapsed(offset: cut.length));
+    }, (p) {
+      if (mounted) toast(context, p);
+    });
+  }
+
+  @override
   void dispose() {
+    Voice.I.leave();
     text.dispose();
     scroll.dispose();
     super.dispose();
@@ -50,7 +102,8 @@ class _AskPageState extends State<AskPage> {
 
   Future<void> _ask(String s) async {
     final q = s.trim();
-    if (q.isEmpty || waiting != null) return;
+    if (q.isEmpty || waiting != null || left == 0) return;
+    Voice.I.leave();
     text.clear();
     setState(() {
       waiting = q;
@@ -59,10 +112,13 @@ class _AskPageState extends State<AskPage> {
     _down();
     try {
       final a = await Api.I.ask(q, vehicle: widget.vehicle, history: talk);
-      talk.add((q: q, a: a));
+      talk.add((q: q, a: a.answer));
+      left = a.left ?? ((left ?? _Quota.perDay) - 1).clamp(0, _Quota.perDay);
+      await _Quota.save(left!);
     } on ApiError catch (e) {
       err = e.oldServer ? 'Asking needs EcoSafar server version 8. Paste the new script in script.google.com and deploy a new version.' : e.message;
       if (mounted) text.text = q;
+      _count();
     } catch (e) {
       err = '$e';
     }
@@ -116,7 +172,7 @@ class _AskPageState extends State<AskPage> {
                     ),
                   ),
               ],
-              for (final t in talk) ...[_mine(t.q), _answer(SelectableText(t.a, style: tBody.copyWith(height: 1.45)))],
+              for (final t in talk) ...[_mine(t.q), _answer(SelectableText(t.a, textDirection: _dir(t.a), style: tBody.copyWith(height: 1.45)))],
               if (waiting != null) ...[
                 _mine(waiting!),
                 _answer(Row(children: [
@@ -126,36 +182,74 @@ class _AskPageState extends State<AskPage> {
                 ])),
               ],
               if (err != null) Hint(err!, color: C.warn, icon: Icons.info_outline),
-              if (talk.isNotEmpty) const Hint('AI can be wrong. Check a figure before you act on it.'),
+              const Hint('AI can be wrong. Check a figure before you act on it. Leave customers\' names out of your questions: a name in Urdu script is not recognised and would be sent to Google.'),
             ]),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: TextField(
-                  controller: text,
-                  minLines: 1,
-                  maxLines: 4,
-                  maxLength: 500,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: _ask,
-                  decoration: InputDecoration(hintText: 'Ask about $about', counterText: ''),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: waiting != null ? null : () => _ask(text.text),
-                icon: const Icon(Icons.arrow_upward),
-                tooltip: 'Ask',
-                style: IconButton.styleFrom(backgroundColor: C.blue, foregroundColor: Colors.black, fixedSize: const Size(48, 48)),
-              ),
-            ]),
-          ),
+          _input(about),
         ]),
       ),
     );
   }
+
+  Widget _input(String about) => ListenableBuilder(
+        listenable: Listenable.merge([Voice.I.listening, Voice.I.urdu]),
+        builder: (context, _) {
+          final on = Voice.I.listening.value, ur = Voice.I.urdu.value, none = left == 0;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                        on
+                            ? 'Listening. Speak now, then check the text and send it.'
+                            : (left == null ? '' : (none ? 'Today\'s questions are used. New ones tomorrow.' : '$left of ${_Quota.perDay} questions left today')),
+                        style: tSmall.copyWith(color: on ? C.blue : (none ? C.warn : C.muted))),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final (label, v) in const [('English', false), ('Urdu', true)])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(label: Text(label), tooltip: 'Speak in $label', selected: ur == v, onSelected: (_) => Voice.I.setUrdu(v)),
+                    ),
+                ]),
+              ),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: TextField(
+                    controller: text,
+                    enabled: !none,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: 500,
+                    textDirection: _dir(text.text),
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: _ask,
+                    decoration: InputDecoration(hintText: 'Ask about $about', counterText: ''),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: none || waiting != null ? null : _mic,
+                  icon: Icon(on ? Icons.stop : Icons.mic_none),
+                  tooltip: on ? 'Stop listening' : 'Speak your question',
+                  style: IconButton.styleFrom(
+                      backgroundColor: on ? C.danger : C.card2, foregroundColor: on ? Colors.black : C.text, fixedSize: const Size(48, 48)),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filled(
+                  onPressed: none || waiting != null || text.text.trim().isEmpty ? null : () => _ask(text.text),
+                  icon: const Icon(Icons.arrow_upward),
+                  tooltip: 'Ask',
+                  style: IconButton.styleFrom(backgroundColor: C.blue, foregroundColor: Colors.black, fixedSize: const Size(48, 48)),
+                ),
+              ]),
+            ]),
+          );
+        },
+      );
 
   Widget _mine(String s) => Align(
         alignment: Alignment.centerRight,
@@ -163,7 +257,7 @@ class _AskPageState extends State<AskPage> {
           margin: const EdgeInsets.only(left: 48, bottom: 10, top: 8),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(20)),
-          child: Text(s, style: tBody),
+          child: Text(s, textDirection: _dir(s), style: tBody),
         ),
       );
 

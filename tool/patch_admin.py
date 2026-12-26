@@ -39,6 +39,9 @@ man = MAIN / 'AndroidManifest.xml'
 s = man.read_text()
 if 'POST_NOTIFICATIONS' not in s:  # alerts while the app is closed
     s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+if 'RECORD_AUDIO' not in s:  # speaking a question to the AI
+    s = s.replace('<application', '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+                  '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application', 1)
 if 'android.permission.INTERNET' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n'
                   '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <application', 1)
@@ -46,6 +49,7 @@ s = re.sub(r'android:label="[^"]*"', 'android:label="EcoSafar Admin"', s, count=
 if 'networkSecurityConfig' not in s:
     s = s.replace('<application', '<application android:networkSecurityConfig="@xml/network_security_config"', 1)
 queries = '''
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="tel" /></intent>'''

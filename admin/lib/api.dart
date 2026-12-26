@@ -337,15 +337,19 @@ class Api {
       call('insights', {'vehicle': id, if (peek) 'peek': true, if (fresh) 'fresh': true});
 
   /// The owner's own question, about one car or (without [vehicle]) all cars. Server v8.
-  Future<String> ask(String question, {String? vehicle, List<({String q, String a})> history = const []}) async {
+  /// `left`: today's questions that are left, null from a server before v9, which does not count them.
+  Future<({String answer, int? left})> ask(String question, {String? vehicle, List<({String q, String a})> history = const []}) async {
     final last = history.length > 4 ? history.sublist(history.length - 4) : history;
     final m = await call('ask', {
       'question': question,
       if (vehicle != null) 'vehicle': vehicle,
       'history': [for (final h in last) {'q': h.q, 'a': h.a}],
     });
-    return '${m['answer'] ?? ''}'.trim();
+    return (answer: '${m['answer'] ?? ''}'.trim(), left: n(m['left'])?.round());
   }
+
+  /// Today's questions that are left on the server, null before v9.
+  Future<int?> asksLeft() async => n((await call('aiStatus'))['left'])?.round();
 
   Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
 
