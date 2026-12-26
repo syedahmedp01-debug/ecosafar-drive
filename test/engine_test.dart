@@ -194,6 +194,50 @@ void main() {
     await p.close();
   });
 
+  test('the phone leaves the parked car in a bus: no kilometres for the car', () async {
+    final b = Pack(real: 150), p = await Phone.start(Phone.tempPath());
+    addTearDown(() => clockNow = DateTime.now);
+    var t = DateTime.now().subtract(const Duration(hours: 5)), lat = 33.70;
+    clockNow = () => t;
+    void second(double kmh, double? amps) {
+      t = t.add(const Duration(seconds: 1));
+      lat += kmh / 3.6 / 111320;
+      if (t.second.isEven) p.gps.feed(_fix(t, lat, 73.05, kmh.abs()));
+      if (amps != null) {
+        p.bms.lastFrameAt = t;
+        p.engine.onBms(b.read(t, amps, 1));
+      } else if (t.second.isEven) {
+        p.engine.tickNow();
+      }
+    }
+
+    for (var i = 0; i < 300; i++) {
+      second(40, -80);
+    }
+    second(0, -2);
+    // switched off at once; ten minutes later a bus ride of half an hour
+    for (var i = 0; i < 2400; i++) {
+      second(i < 600 ? 0 : (i < 1500 ? 50 : -50), null);
+    }
+    // back at the car, a short drive
+    for (var i = 0; i < 90; i++) {
+      second(0, -1);
+    }
+    await settle();
+    p.engine.tickNow();
+    expect(p.engine.trips.single['km'] as double, closeTo(300 * 40 / 3600, 0.4));
+    final day = (await p.db.query('daily')).fold<double>(0, (a, r) => a + (r['km'] as num));
+    expect(day, closeTo(300 * 40 / 3600, 0.4), reason: 'the bus ride was counted');
+    expect(p.engine.odoKm, closeTo(300 * 40 / 3600, 0.4));
+    for (var i = 0; i < 180; i++) {
+      second(40, -80);
+    }
+    expect(p.engine.tripActive, isTrue);
+    expect(p.engine.tripKm, closeTo(180 * 40 / 3600, 0.3));
+    expect(p.engine.odoNowKm, closeTo(480 * 40 / 3600, 0.5));
+    await p.close();
+  });
+
   test('kilometres without energy are no trip', () {
     expect(isGhost(12, 40), isTrue);
     expect(isGhost(12, 1200), isFalse);

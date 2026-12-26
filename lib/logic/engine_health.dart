@@ -246,7 +246,7 @@ extension EngineHealth on Engine {
     s.km = math.max(0, s.km);
     if (skip == 0) {
       // add what has not been flushed yet (it belongs to today)
-      s.km += math.max(0, gps.odoKm - _lastOdo);
+      s.km += _openKm;
       s.outWh += _dOut;
       s.inWh += _dIn;
     }

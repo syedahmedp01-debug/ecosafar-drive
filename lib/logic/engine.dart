@@ -205,7 +205,7 @@ class Engine extends ChangeNotifier {
   int _demoIds = 0;
 
   /// Odometer including what has not been saved yet (and demo kilometres in demo mode).
-  double get odoNowKm => odoKm + _demoOdo + math.max(0, gps.odoKm - _lastOdo);
+  double get odoNowKm => odoKm + _demoOdo + _openKm;
   final List<IrEvent> ir = [];
   List<double>? _cellIr;
 
@@ -358,7 +358,7 @@ class Engine extends ChangeNotifier {
     if (p == null || _lastT == null) {
       _lastT = t;
       _lastFlush ??= t;
-      _lastOdo = gps.odoKm;
+      if (!(tripActive && tripResumed)) _lastOdo = gps.odoKm;
       _afterRestart(x); // what happened while the app was closed
       _afterFrame(x);
       _uiTick(true);
@@ -385,6 +385,7 @@ class Engine extends ChangeNotifier {
       } else if (rawDt > 180) {
         ah = wh = 0.0;
       }
+      _gapKm(rawDt, bridged == null ? null : -bridged * vAvg);
       if (charging) chgGapS += rawDt;
       if (rawDt > 600 && !charging && ah > 0) {
         // the phone was away and the battery is fuller now: a charge that nobody saw
@@ -425,6 +426,7 @@ class Engine extends ChangeNotifier {
   void _afterFrame(BmsData x) {
     _alerts(x);
     book.cellReading(x, cellIrMilli);
+    _odoAtFrame = gps.odoKm;
     if (tripActive) _kmAtFrame = tripKm;
     if (persist && (tripActive || charging)) {
       final now = clockNow();
@@ -433,6 +435,25 @@ class Engine extends ChangeNotifier {
   }
 
   DateTime? _lastSaved;
+
+  /// The phone's kilometre counter at the last reading of the BMS. Only the way up to there surely
+  /// belongs to the car; what comes after it waits for the next reading (see [_gapKm]).
+  double _odoAtFrame = 0;
+  double get _openKm => math.max(0, _odoAtFrame - _lastOdo);
+
+  /// Kilometres without a word from the BMS belong to the car only if its battery gave the energy
+  /// for them ([outWh], null = not known). Otherwise the phone was in a bus or in another car.
+  void _gapKm(double seconds, double? outWh) {
+    final km = gps.odoKm - _odoAtFrame;
+    if (km < 0.3 || (seconds <= 180 && (tripActive || ignition))) return;
+    if (outWh == null ? seconds <= 480 : outWh >= km * 35) return;
+    _lastOdo += km;
+    _tripOdo0 += km;
+    if (_wKm0 >= 0) _wKm0 += km;
+    if (_useKm0 >= 0) _useKm0 += km;
+    gps.quietFromHere();
+    debugPrint('ENGINE: ${km.toStringAsFixed(1)} km without the car not counted');
+  }
 
   void _count(double ah, double wh) {
     if (ah < 0) {
@@ -1131,8 +1152,8 @@ class Engine extends ChangeNotifier {
   }
 
   Future<void> _flush(DateTime t) async {
-    final km = math.max(0.0, gps.odoKm - _lastOdo);
-    _lastOdo = gps.odoKm;
+    final km = _openKm;
+    _lastOdo += km;
     if (persist) odoKm += km;
     final vals = (_dOut, _dIn, _dRegen, _dDrive, _dCharge, _dOn, _dMaxSpd, _dMaxDelta, _dTrips);
     _dOut = _dIn = _dRegen = _dDrive = _dCharge = _dOn = _dMaxSpd = _dMaxDelta = 0;
