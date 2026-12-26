@@ -18,9 +18,9 @@ class Tiles extends StatelessWidget {
   const Tiles({super.key});
 
   static const _dark = ColorFilter.matrix(<double>[
-    -0.2126, -0.7152, -0.0722, 0, 255, //
-    -0.2126, -0.7152, -0.0722, 0, 255,
-    -0.2126, -0.7152, -0.0722, 0, 255,
+    -0.1701, -0.5722, -0.0578, 0, 210, //
+    -0.1892, -0.6365, -0.0643, 0, 236,
+    -0.2041, -0.6866, -0.0693, 0, 258,
     0, 0, 0, 1, 0,
   ]);
   static const _plain = ColorFilter.mode(Colors.transparent, BlendMode.dst);
@@ -56,7 +56,16 @@ MapOptions mapOptions(List<LatLng> pts, {double maxZoom = 16, PositionCallback? 
       onPositionChanged: onMove,
     );
 
-const attribution = SimpleAttributionWidget(source: Text('OpenStreetMap contributors'));
+/// The credit OpenStreetMap asks for, small and out of the way.
+final attribution = Align(
+  alignment: Alignment.bottomRight,
+  child: Container(
+    margin: const EdgeInsets.all(6),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(color: const Color(0xB305080B), borderRadius: BorderRadius.circular(8)),
+    child: const Text('© OpenStreetMap contributors', style: TextStyle(fontFamily: kFont, fontSize: 10, color: Color(0xFFB8C5CD))),
+  ),
+);
 
 Widget dot(Color c, {double border = 2.5}) => Container(
       decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: border)),

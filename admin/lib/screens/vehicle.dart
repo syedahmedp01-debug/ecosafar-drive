@@ -10,12 +10,17 @@ import '../api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../fleet.dart';
+import '../stats.dart';
 import '../store.dart';
 import '../ui/widgets/charts.dart';
 import '../ui/widgets/kit.dart';
+import '../widgets/bits.dart';
+import '../widgets/car_art.dart';
 import '../widgets/car_bits.dart';
 import '../widgets/maps.dart';
 import '../widgets/sections.dart';
+import '../widgets/time_chart.dart';
+import 'ask.dart';
 import 'battery_panel.dart';
 import 'charging_panel.dart';
 import 'control_panel.dart';
@@ -40,6 +45,12 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
   List<Map<String, dynamic>>? cmds;
   final busy = ValueNotifier<bool>(false);
   final live = ValueNotifier<LivePos?>(null);
+
+  /// The live readings since the page opened, at most the last 10 minutes.
+  final trace = ValueNotifier<List<LivePos>>(const []);
+  final scroll = ScrollController();
+  int tab = 0;
+  static const _tabs = ['Overview', 'Driving', 'Battery', 'Charging', 'Energy', 'Control'];
   final _jumps = JumpFilter();
   final layout = Layout.of('car');
   Timer? _slow, _fast;
@@ -86,6 +97,8 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
     _fast?.cancel();
     busy.dispose();
     live.dispose();
+    trace.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
@@ -136,6 +149,10 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
       var p = l.firstOrNull;
       if (p != null && p.hasLocation && !_jumps.accept(p.lat!, p.lon!, p.t ?? 0)) p = p.at(live.value?.lat, live.value?.lon);
       live.value = p != null && p.fresh ? p : null;
+      if (p != null && p.fresh && (trace.value.isEmpty || trace.value.last.t != p.t)) {
+        final l = [...trace.value, p];
+        trace.value = l.length > 120 ? l.sublist(l.length - 120) : l;
+      }
     } catch (_) {
       if (mounted && live.value?.fresh == false) live.value = null; // the full report shows connection errors
     } finally {
@@ -174,16 +191,27 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
       body: SectionList(
         layout: layout,
         sections: sections,
+        controller: scroll,
+        group: tab,
+        pinned: sections.isEmpty ? null : PillTabs(_tabs, tab, _open),
         onRefresh: _load,
         header: [
           if (err != null) Panel(child: Hint(data == null ? err! : '$err Showing the last known data.', color: C.warn, icon: Icons.cloud_off_outlined)),
-          if (c != null) _Hero(c, live),
-          if (data == null && err == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
+          if (c != null) _Hero(c, live, onTab: _open),
+          if (data == null && err == null) const Skeleton(heights: [60, 240, 180]),
           if (data != null && _version < 7)
             const Panel(accent: C.warn, child: NeedServer('Real capacity, charging curves, corrections and AI')),
         ],
       ),
     );
+  }
+
+  void _open(int i) {
+    if (i == tab) return;
+    setState(() => tab = i);
+    // a long page scrolled down: the new tab starts at its first section
+    const hero = 560.0;
+    if (scroll.hasClients && scroll.offset > hero) scroll.jumpTo(hero);
   }
 
   List<Section> _sections(Car c) {
@@ -197,53 +225,22 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
     final trips = _list('trips'), events = _list('events');
     void onCmds(List<Map<String, dynamic>> l) => setState(() => cmds = l);
     final pair = copyPair(c, Fleet.I.cars);
+    final daily = withoutFalseKm(_list('daily'), trips);
+    final energy = asMap(a?['energy']);
     return [
+      // ---- overview
       if (pair != null)
         Section('copy', 'Same battery in two entries', Icons.merge_type,
             (_) => CopyPanel(key: ValueKey('${pair.from.id}>${pair.to.id}'), from: pair.from, to: pair.to, onDone: _load)),
+      Section('live', 'Live', Icons.sensors, (_) => _LiveTrace(trace)),
       Section('insights', 'Insights', Icons.auto_awesome_outlined,
           (_) => InsightsPanel(vehicle: widget.id, version: _version, findings: found),
           trailing: todo == 0 ? const Pill('OK', color: C.green) : Pill('$todo', color: found.first.level == Level.act ? C.danger : C.warn)),
       Section('location', 'Route today', Icons.route,
           (_) => _TodayMap(c, live, reports: '${asMap(data?['vehicle'])?['seen']}', version: _version),
           trailing: Text(c.gpsAt == null ? '' : ago(c.gpsAt), style: tSmall)),
-      Section('charging', 'Charging', Icons.ev_station_outlined,
-          (_) => ChargingPanel(vehicle: widget.id, version: _version, sessions: sessions),
-          trailing: Text('${sessions.length}', style: tSmall)),
-      Section('capacity', 'Battery health', Icons.battery_charging_full_outlined,
-          (_) => HealthPanel(car: c, analysis: a, history: _list('cal_history'), version: _version, onChanged: _load),
-          trailing: c.cal.isEmpty ? null : const Pill('adjusted', color: C.blue)),
-      Section('soc', 'Cells by battery %', Icons.stacked_line_chart, (_) => SocMapPanel(vehicle: widget.id, version: _version), open: false),
-      Section('energy', 'Energy, brakes and CO₂', Icons.eco_outlined, (_) => _Energy(c, asMap(a?['energy']), _list('daily'))),
-      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(withoutFalseKm(_list('daily'), trips), dailyPercent(asMaps(a?['soc_daily']), _list('daily'), _packKwh(c)))),
-      Section('trips', 'Trips', Icons.directions_car_outlined, (_) => _trips(trips), trailing: Text('${trips.length}', style: tSmall)),
-      Section('places', 'Charging places', Icons.place_outlined, (_) => PlacesPanel(asMaps(a?['places']), _version), open: false),
-      Section('report', 'Last report', Icons.speed_outlined, (_) => _report(c), open: false),
-      Section('cells', 'Cells and BMS', Icons.grid_view_outlined, (_) => BatteryPanel(c.pack), open: false, bare: true),
-      Section(
-          'control',
-          'Car control',
-          Icons.power_settings_new,
-          (_) => CarControlBox(vehicle: widget.id, version: _version, battery: c.pack, commands: commands, onChanged: onCmds),
-          open: false),
-      Section(
-          'settings',
-          'BMS switches and settings',
-          Icons.tune,
-          (_) => RemotePanel(vehicle: widget.id, battery: c.pack, commands: commands, version: _version, onChanged: onCmds),
-          open: false,
-          bare: true),
-      Section(
-          'phones',
-          'Phones and app logs',
-          Icons.phone_android,
-          (_) => PhonesControl(
-              vehicle: widget.id, version: _version, phones: _list('phones'), logs: _list('logs'), onCommands: onCmds, onReload: _load),
-          open: false,
-          bare: true),
-      Section('messages', 'Messages to the customer', Icons.chat_outlined,
-          (_) => MessagesBox(vehicle: widget.id, version: _version, messages: _list('messages')),
-          open: false),
+      Section('week', 'Last 7 days, hour by hour', Icons.view_timeline_outlined, (_) => WeekStrip(weekBlocks(trips, sessions, DateTime.now()))),
+      Section('report', 'All figures of the last report', Icons.speed_outlined, (_) => _report(c), open: false),
       Section(
           'history',
           'History',
@@ -252,6 +249,45 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
               ? const EmptyNote(Icons.history, 'Nothing yet.')
               : MoreList(events, (e) => EventTile(e), key: ValueKey(events.length), step: 10),
           open: false),
+      // ---- driving
+      Section('style', 'Driving style', Icons.speed_outlined, (_) => _Style(trips), group: 1),
+      Section('calendar', 'Kilometres every day', Icons.calendar_month_outlined, (_) => KmCalendar(daily), group: 1),
+      Section('hours', 'When it is driven', Icons.schedule, (_) => HourHeat(hourUse(trips)), group: 1),
+      Section('trips', 'Trips', Icons.directions_car_outlined, (_) => _trips(trips), trailing: Text('${trips.length}', style: tSmall), group: 1),
+      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(daily, dailyPercent(asMaps(a?['soc_daily']), _list('daily'), _packKwh(c))), group: 1),
+      // ---- battery
+      Section('pack', 'Cells now', Icons.battery_full, (_) => _Pack(c), group: 2),
+      Section('capacity', 'Battery health', Icons.battery_charging_full_outlined,
+          (_) => HealthPanel(car: c, analysis: a, history: _list('cal_history'), version: _version, onChanged: _load),
+          trailing: c.cal.isEmpty ? null : const Pill('adjusted', color: C.blue), group: 2),
+      Section('soc', 'Cells at every battery %', Icons.stacked_line_chart, (_) => SocMapPanel(vehicle: widget.id, version: _version), group: 2),
+      Section('cells', 'Every cell and the BMS', Icons.grid_view_outlined, (_) => BatteryPanel(c.pack), open: false, bare: true, group: 2),
+      // ---- charging
+      Section('charging', 'Charging curves', Icons.ev_station_outlined,
+          (_) => ChargingPanel(vehicle: widget.id, version: _version, sessions: sessions),
+          trailing: Text('${sessions.length}', style: tSmall), group: 3),
+      Section('places', 'Charging places', Icons.place_outlined, (_) => PlacesPanel(asMaps(a?['places']), _version), group: 3),
+      // ---- energy
+      Section('flow', 'Where the energy goes', Icons.account_tree_outlined, (_) => _Flow(energy), group: 4),
+      Section('energy', 'Savings, brakes and CO₂', Icons.eco_outlined, (_) => _Energy(c, energy, _list('daily')), group: 4),
+      Section('trend', 'Efficiency week by week', Icons.trending_down, (_) => _Trend(weeklyEfficiency(daily)), group: 4),
+      // ---- control
+      Section('control', 'Car control', Icons.power_settings_new,
+          (_) => CarControlBox(vehicle: widget.id, version: _version, battery: c.pack, commands: commands, onChanged: onCmds), group: 5),
+      Section('messages', 'Messages to the customer', Icons.chat_outlined,
+          (_) => MessagesBox(vehicle: widget.id, version: _version, messages: _list('messages')), group: 5),
+      Section(
+          'phones',
+          'Phones and app logs',
+          Icons.phone_android,
+          (_) => PhonesControl(
+              vehicle: widget.id, version: _version, phones: _list('phones'), logs: _list('logs'), onCommands: onCmds, onReload: _load),
+          open: false,
+          bare: true,
+          group: 5),
+      Section('settings', 'BMS switches and settings', Icons.tune,
+          (_) => RemotePanel(vehicle: widget.id, battery: c.pack, commands: commands, version: _version, onChanged: onCmds),
+          open: false, bare: true, group: 5),
     ];
   }
 
@@ -317,71 +353,231 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
   }
 }
 
-/// Battery, range and what the car does right now. The live values move without redrawing the page.
+/// The car, its battery and what it does right now. The live values move without redrawing the page.
 class _Hero extends StatelessWidget {
   final Car c;
   final ValueNotifier<LivePos?> live;
-  const _Hero(this.c, this.live);
+  final ValueChanged<int> onTab;
+  const _Hero(this.c, this.live, {required this.onTab});
 
   @override
-  Widget build(BuildContext context) => Panel(
-        gradient: LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(C.card2, C.blue, 0.16)!, C.card, Color.lerp(C.card, C.green, 0.08)!]),
-        child: Column(children: [
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.customer.isEmpty ? 'Customer' : c.customer, style: tTitle, overflow: TextOverflow.ellipsis),
-                Text([c.model, c.battery].where((s) => s.isNotEmpty).join(' · '), style: tSmall),
+  Widget build(BuildContext context) => Column(children: [
+        ValueListenableBuilder(
+          valueListenable: live,
+          builder: (context, p, _) {
+            final soc = p?.soc ?? c.soc, kw = p?.kw ?? _kw(c), v = p?.v ?? n(c.status['voltage']), i = p?.i ?? n(c.status['current']);
+            final into = kw != null && (p?.mode == 'Charging' || (p == null && c.charging));
+            return Column(children: [
+              Row(children: [
+                Expanded(
+                  child: Text([c.customer, c.battery].where((s) => s.isNotEmpty).join(' · '), style: tBody.copyWith(color: C.muted), overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
+                p == null
+                    ? Pill(carState(c), color: carColor(c), icon: carIcon(c))
+                    : Pill('LIVE · ${p.mode.isEmpty ? 'Car on' : p.mode}', color: C.green, icon: Icons.sensors),
               ]),
-            ),
-            const SizedBox(width: 8),
-            ValueListenableBuilder(
-              valueListenable: live,
-              builder: (context, p, _) => p == null
-                  ? Pill(carState(c), color: carColor(c), icon: carIcon(c))
-                  : Pill('LIVE · ${p.mode.isEmpty ? 'Car on' : p.mode}', color: C.green, icon: Icons.sensors),
-            ),
-          ]),
-          const SizedBox(height: 14),
-          ValueListenableBuilder(
-            valueListenable: live,
-            builder: (context, p, _) {
-              final soc = p?.soc ?? c.soc, kw = p?.kw ?? _kw(c), v = p?.v ?? n(c.status['voltage']), i = p?.i ?? n(c.status['current']);
-              return Row(children: [
-                RepaintBoundary(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: (soc ?? 0) / 100),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, x, child) => GaugeRing(value: x, size: 132, color: soc != null && soc <= 20 ? C.danger : null, child: child!),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(soc == null ? '—' : '${f0(soc)}%', style: numStyle(32, weight: FontWeight.w700)),
-                      Text(c.realSoc != null ? 'really ${f0(c.realSoc!)}%' : (c.rangeKm == null ? '' : '${f0(c.rangeKm!)} km'),
-                          style: tSmall.copyWith(color: c.realSoc == null ? null : C.warn)),
+              CarArt(mode: carMode(c, p), soc: soc, speed: p?.spd ?? 0, height: 200),
+              const SizedBox(height: 4),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Rolling(soc, suffix: '%', style: numStyle(58, weight: FontWeight.w600, color: soc != null && soc <= 20 ? C.danger : null)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(c.rangeKm == null ? 'Range not known' : '${f0(c.rangeKm!)} km range', style: tTitle),
+                      Text(c.realSoc != null ? 'really ${f0(c.realSoc!)}%, the BMS is off' : (p == null ? 'reported ${ago(c.seen)}' : 'live now'),
+                          style: tSmall.copyWith(color: c.realSoc != null ? C.warn : null)),
                     ]),
                   ),
                 ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: StatGrid([
-                    Stat(p != null ? 'Speed' : 'Today', p != null ? f0(p.spd ?? 0) : (c.todayKm == null ? '—' : f1(c.todayKm!)), p != null ? 'km/h' : 'km'),
-                    Stat(kw != null && kw > 0.2 ? 'Into battery' : 'Power', kw == null ? '—' : f1(kw.abs()), 'kW'),
-                    Stat('Voltage', v == null ? '—' : f1(v), 'V'),
-                    Stat('Current', i == null ? '—' : f1(i), 'A'),
-                  ], cols: 2),
-                ),
-              ]);
-            },
-          ),
-          const SizedBox(height: 14),
-          ContactButtons(c.phone),
+              ]),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: p != null ? Metric('Speed', p.spd ?? 0, 'km/h') : Metric('Today', c.todayKm, 'km', decimals: 1)),
+                Expanded(child: Metric(into ? 'Charging' : (kw != null && kw > 0.2 ? 'Into battery' : 'Power'), kw?.abs(), 'kW', decimals: 1, color: kw != null && kw > 0.2 ? C.green : null)),
+                Expanded(child: Metric('Voltage', v, 'V', decimals: 1)),
+                Expanded(child: Metric('Current', i?.abs(), 'A')),
+              ]),
+            ]);
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          RoundAction(Icons.auto_awesome, 'Ask AI', () => askAi(context, vehicle: c.id), color: C.blue),
+          RoundAction(Icons.call_outlined, 'Call', c.phone.isEmpty ? null : () => launchUrl(Uri.parse('tel:${c.phone.replaceAll(' ', '')}'))),
+          RoundAction(Icons.chat_outlined, 'WhatsApp',
+              c.phone.isEmpty ? null : () => launchUrl(Uri.parse('https://wa.me/${ContactButtons.intl(c.phone)}'), mode: LaunchMode.externalApplication)),
+          RoundAction(Icons.route, 'Routes', () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutePage(c.id, day: dayKey(DateTime.now()))))),
+          RoundAction(Icons.tune, 'Control', () => onTab(5)),
         ]),
-      );
+        const SizedBox(height: 12),
+      ]);
 
   static double? _kw(Car c) {
     final v = n(c.status['voltage']), i = n(c.status['current']);
     return v == null || i == null ? null : v * i / 1000;
+  }
+}
+
+/// Speed and power since the page was opened, one reading every few seconds.
+class _LiveTrace extends StatefulWidget {
+  final ValueNotifier<List<LivePos>> trace;
+  const _LiveTrace(this.trace);
+  @override
+  State<_LiveTrace> createState() => _LiveTraceState();
+}
+
+class _LiveTraceState extends State<_LiveTrace> {
+  int show = 0;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: widget.trace,
+        builder: (context, l, _) {
+          if (l.isEmpty) {
+            return const EmptyNote(Icons.sensors_off, 'The car sends live values while it drives or charges and its phone is with it. They appear here by themselves.');
+          }
+          final (name, unit, dec, f) = <(String, String, int, double? Function(LivePos))>[
+            ('Speed', 'km/h', 0, (p) => p.spd),
+            ('Power', 'kW', 1, (p) => p.kw?.abs()),
+            ('Current', 'A', 0, (p) => p.i?.abs()),
+            ('Voltage', 'V', 1, (p) => p.v),
+          ][show];
+          final pts = [
+            for (final p in l)
+              if (f(p) != null) (p.t ?? p.fetched.millisecondsSinceEpoch.toDouble(), f(p)!)
+          ];
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 6, children: [
+              for (final (i, s) in ['Speed', 'Power', 'Current', 'Voltage'].indexed) ChoiceChip(label: Text(s), selected: show == i, onSelected: (_) => setState(() => show = i)),
+            ]),
+            const SizedBox(height: 10),
+            if (pts.length < 2)
+              Text('First reading ${f1(pts.isEmpty ? 0 : pts.first.$2)} $unit. The line starts with the next one.', style: tSmall)
+            else
+              TimeChart([ChartLine(name, kLineA, [pts])], unit: unit, decimals: dec, minY: show == 3 ? null : 0, height: 140),
+          ]);
+        },
+      );
+}
+
+/// How the car is driven: a score, and what it is made of.
+class _Style extends StatelessWidget {
+  final List<Map<String, dynamic>> trips;
+  const _Style(this.trips);
+  @override
+  Widget build(BuildContext context) {
+    final d = driving(trips);
+    if (d == null) return const EmptyNote(Icons.speed_outlined, 'Needs at least 10 km of trips.');
+    double top(String k) => trips.fold(0, (a, t) => (n(t[k]) ?? 0) > a ? n(t[k])! : a);
+    final brake = trips.fold<double>(0, (a, t) => a + (n(asMap(t['clean'])?['brake_wh']) ?? 0));
+    final word = d.score >= 85 ? 'Gentle' : (d.score >= 65 ? 'Normal' : 'Hard');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        GaugeRing(
+          value: d.score / 100,
+          size: 112,
+          color: d.score >= 65 ? null : C.warn,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [Text('${d.score}', style: numStyle(32, weight: FontWeight.w700)), Text(word, style: tSmall)]),
+        ),
+        const SizedBox(width: 18),
+        Expanded(
+          child: StatGrid([
+            Stat('Hard moments', f1(d.hardPer10), 'per 10 km', size: 20),
+            Stat('Top speed', f0(trips.fold<double>(0, (a, t) { final v = n(asMap(t['clean'])?['max_spd']) ?? n(t['max_spd']) ?? 0; return v > a && v < 150 ? v : a; })), 'km/h', size: 20),
+            Stat('Peak power', f1(top('max_kw')), 'kW', size: 20),
+            Stat('Peak current', f0(top('max_a')), 'A', size: 20),
+          ], cols: 2),
+        ),
+      ]),
+      Hint('From the last ${trips.length} trips, ${f0(d.km)} km. Hard braking, hard accelerating and driving above 80 km/h lower the score.'
+          '${brake > 100 ? ' ${f1(brake / 1000)} kWh went into the brakes.' : ''}'),
+    ]);
+  }
+}
+
+/// Cells of the last report as towers, with the ones to look at.
+class _Pack extends StatelessWidget {
+  final Car c;
+  const _Pack(this.c);
+  @override
+  Widget build(BuildContext context) {
+    final b = c.pack;
+    final v = [for (final x in (b?['cells'] is List ? b!['cells'] as List : const [])) if ((n(x) ?? 0) > 1) n(x)!];
+    if (v.length < 2) return const EmptyNote(Icons.battery_unknown_outlined, 'No cell voltages in the last report.');
+    var lo = 0, hi = 0;
+    for (var i = 1; i < v.length; i++) {
+      if (v[i] < v[lo]) lo = i;
+      if (v[i] > v[hi]) hi = i;
+    }
+    final mv = (v[hi] - v[lo]) * 1000;
+    final temps = [for (final x in (b?['temps'] is List ? b!['temps'] as List : const [])) if (n(x) != null) n(x)!];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Rolling(mv, style: numStyle(34, weight: FontWeight.w700, color: mv > 50 ? C.danger : (mv > 20 ? C.warn : C.green))),
+        const SizedBox(width: 5),
+        Text('mV between the highest and the lowest cell', style: tSmall),
+      ]),
+      const SizedBox(height: 12),
+      CellTower(v),
+      const SizedBox(height: 14),
+      StatGrid([
+        Stat('Cell ${hi + 1}, highest', f3(v[hi]), 'V', size: 18, color: const Color(0xFFE0A020)),
+        Stat('Cell ${lo + 1}, lowest', f3(v[lo]), 'V', size: 18, color: const Color(0xFF35B6EA)),
+        Stat('Average', f3(v.reduce((a, b) => a + b) / v.length), 'V', size: 18),
+        if (temps.isNotEmpty) Stat('Battery', f1(temps.reduce((a, b) => a > b ? a : b)), '°C', size: 18),
+        if (n(b?['mos']) != null) Stat('BMS', f1(n(b!['mos'])!), '°C', size: 18),
+        if (n(b?['remain_ah']) != null) Stat('Left', f0(n(b!['remain_ah'])!), 'Ah', size: 18),
+      ]),
+      Hint('Read ${ago(asTime(b?['t']))}. The dashed line is the average. ${mv <= 20 ? 'This pack is well balanced.' : 'A slow, full charge with the balancer on brings the cells together.'}'),
+    ]);
+  }
+}
+
+/// Where the electricity from the socket went.
+class _Flow extends StatelessWidget {
+  final Map<String, dynamic>? e;
+  const _Flow(this.e);
+  @override
+  Widget build(BuildContext context) {
+    final f = energyFlow(e);
+    if (f == null) return const EmptyNote(Icons.account_tree_outlined, 'Not enough driving recorded yet.');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Rolling(f.grid, style: numStyle(34, weight: FontWeight.w700)),
+        const SizedBox(width: 5),
+        Expanded(child: Text('kWh from the socket in ${f0(n(e?['days']) ?? 0)} days', style: tSmall)),
+      ]),
+      const SizedBox(height: 14),
+      SplitBar([
+        (label: 'Moving the car', value: f.driving, color: const Color(0xFF0099D6), text: '${f1(f.driving)} kWh'),
+        (label: 'Lost in the brakes', value: f.brakes, color: const Color(0xFFC98500), text: '${f1(f.brakes)} kWh'),
+        (label: 'Lost in the charger', value: f.charger, color: const Color(0xFF7A8A95), text: '${f1(f.charger)} kWh'),
+      ]),
+      if (f.regen > 0.05) Hint('${f1(f.regen)} kWh came back by regenerative braking and were used again.', icon: Icons.recycling, color: C.green),
+      const Hint('Braking is estimated from GPS speed and the weight of the car, hills not counted. The charger is taken as 92% efficient.'),
+    ]);
+  }
+}
+
+class _Trend extends StatelessWidget {
+  final List<({DateTime week, double whKm, double km})> weeks;
+  const _Trend(this.weeks);
+  @override
+  Widget build(BuildContext context) {
+    if (weeks.length < 2) return const EmptyNote(Icons.show_chart, 'Needs two weeks with at least 10 km.');
+    final first = weeks.first.whKm, last = weeks.last.whKm, d = (last - first) / first * 100;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      barChart([for (final w in weeks) w.whKm], [for (final w in weeks) dayLabel(w.week)], color: C.blue, height: 160),
+      const SizedBox(height: 8),
+      Text(
+          d.abs() < 3
+              ? 'Steady at about ${f0(last)} Wh/km.'
+              : '${f0(last)} Wh/km last week, ${f0(d.abs())}% ${d < 0 ? 'less' : 'more'} than in the first week shown.',
+          style: tBody),
+      const Hint('Lower is better. More than before can mean low tyres, a dragging brake, more load or more traffic.'),
+    ]);
   }
 }
 
@@ -585,7 +781,7 @@ class _DailyState extends State<_Daily> {
           for (final d in [14, 30, 90])
             Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(label: Text('$d d'), selected: days == d, selectedColor: C.blue.withValues(alpha: 0.25), onSelected: (_) => setState(() => days = d))),
+                child: ChoiceChip(label: Text('$d d'), selected: days == d, onSelected: (_) => setState(() => days = d))),
         ]),
       ),
       const SizedBox(height: 12),

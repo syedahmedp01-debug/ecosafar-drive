@@ -5,6 +5,8 @@ import '../api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../ui/widgets/kit.dart';
+import 'bits.dart';
+import 'car_art.dart';
 import 'sections.dart';
 
 Color carColor(Car c) {
@@ -34,55 +36,77 @@ IconData carIcon(Car c) {
   return Icons.local_parking;
 }
 
-/// One car in the fleet list.
+/// One car in the fleet list: its picture, what it does, battery and range.
 class CarCard extends StatelessWidget {
   final Car car;
+  final LivePos? live;
   final VoidCallback onTap;
-  const CarCard(this.car, {super.key, required this.onTap});
+  const CarCard(this.car, {super.key, this.live, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final c = car;
-    final col = carColor(c);
-    final soc = c.soc;
+    final c = car, p = live;
+    final soc = p?.soc ?? c.soc;
+    final mode = carMode(c, p);
+    final col = p == null ? carColor(c) : (mode == CarMode.charging ? C.green : C.blue);
+    final state = p == null ? carState(c) : (p.mode.isEmpty ? 'Car on' : p.mode);
+    final bar = soc != null && soc <= 20 ? C.danger : (soc != null && soc <= 35 ? C.warn : C.green);
     return MergeSemantics(
       child: Panel(
         onTap: onTap,
-        padding: const EdgeInsets.all(14),
-        child: Row(children: [
-          GaugeRing(
-            value: (soc ?? 0) / 100,
-            size: 62,
-            color: soc != null && soc <= 20 ? C.danger : null,
-            child: Text(soc == null ? '—' : f0(soc), style: numStyle(18, weight: FontWeight.w700)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(child: Text(c.id, style: tTitle, overflow: TextOverflow.ellipsis)),
-                const SizedBox(width: 8),
-                Pill(carState(c), color: col, icon: carIcon(c)),
+        accent: c.alarms.isNotEmpty ? C.danger : null,
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.id, style: tHeader.copyWith(fontSize: 22), overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(c.customer.isEmpty ? c.model : c.customer, style: tSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Icon(p != null ? Icons.sensors : carIcon(c), size: 16, color: col),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                        [
+                          state,
+                          if (p != null && mode == CarMode.driving) '${f0(p.spd ?? 0)} km/h',
+                          if (p != null && mode == CarMode.charging && p.kw != null) '${f1(p.kw!.abs())} kW',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tBody.copyWith(color: col, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
               ]),
-              const SizedBox(height: 3),
-              Text([c.customer, c.model].where((s) => s.isNotEmpty).join(' · '), style: tSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (c.realSoc != null) 'Really ${f0(c.realSoc!)}%',
-                  if (c.rangeKm != null) 'Range ${f0(c.rangeKm!)} km',
-                  if (c.todayKm != null) 'Today ${f1(c.todayKm!)} km',
-                  if (c.online && c.seen != null) 'Updated ${ago(c.seen)}',
-                ].join('  ·  '),
-                style: tSmall.copyWith(color: C.text),
-              ),
-              if (c.alarms.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text('⚠ ${c.alarms}', style: tSmall.copyWith(color: C.danger, fontWeight: FontWeight.w600)),
-              ],
+            ),
+            SizedBox(width: 158, child: CarArt(mode: mode, soc: soc, height: 74, animate: false)),
+          ]),
+          const SizedBox(height: 14),
+          Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Rolling(soc, suffix: '%', style: numStyle(26, weight: FontWeight.w700)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                  [
+                    if (c.realSoc != null) 'really ${f0(c.realSoc!)}%',
+                    if (c.rangeKm != null) '${f0(c.rangeKm!)} km range',
+                  ].join(' · '),
+                  style: tSmall.copyWith(color: c.realSoc != null ? C.warn : C.muted)),
+            ),
+            if (c.todayKm != null && c.seen != null && dayKey(c.seen!) == dayKey(DateTime.now())) Text('${f1(c.todayKm!)} km today', style: tSmall),
+          ]),
+          const SizedBox(height: 8),
+          Meter((soc ?? 0) / 100, color: bar, height: 6),
+          if (c.alarms.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              const Icon(Icons.warning_amber_rounded, size: 16, color: C.danger),
+              const SizedBox(width: 6),
+              Expanded(child: Text(c.alarms, style: tSmall.copyWith(color: C.danger, fontWeight: FontWeight.w600))),
             ]),
-          ),
-          Icon(Icons.chevron_right, color: C.faint),
+          ],
         ]),
       ),
     );

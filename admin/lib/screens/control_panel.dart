@@ -190,13 +190,12 @@ class _MessagesBoxState extends State<MessagesBox> {
           decoration: const InputDecoration(hintText: 'Message for the customer\'s app'),
         ),
         Row(children: [
-          for (final (k, label, col) in [('info', 'Info', C.blue), ('warn', 'Important', C.warn), ('alarm', 'Urgent', C.danger)])
+          for (final (k, label) in const [('info', 'Info'), ('warn', 'Important'), ('alarm', 'Urgent')])
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
                 label: Text(label),
                 selected: level == k,
-                selectedColor: col.withValues(alpha: 0.25),
                 onSelected: (_) => setState(() => level = k),
               ),
             ),

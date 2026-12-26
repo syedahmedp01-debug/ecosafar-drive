@@ -90,6 +90,39 @@ own('insights', { vehicle: 'ES-01', fresh: true });
 assert.strictEqual(web.calls.length, calls + 1);
 assert.strictEqual(own('insights', { vehicle: 'ES-02', peek: true }).none, true);
 assert.strictEqual(web.calls.length, calls + 1, 'a peek never calls the AI');
+// a question in the owner's words: names, numbers and car numbers are replaced on the way out, and back
+assert.strictEqual(post({ action: 'ask', password: 'nope', question: 'x' }).error, 'wrong password');
+own('fleet');
+assert.strictEqual(own('ask', { question: ' ' }).ok, false);
+assert.strictEqual(own('aiStatus').left, 20);
+let q;
+web.reply = (url, o) => { q = JSON.parse(o ? o.payload : web.calls[web.calls.length - 1].payload); return { code: 200, body: JSON.stringify({ candidates: [{ finishReason: 'STOP',
+  content: { parts: [{ text: 'Car B is fine, Car A needs a charge.' }] } }] }) }; };
+r = own('ask', { question: 'Ahmed Khan (0300 1234567) asks: is es 01 better than ES-02?', history: [{ q: 'ES-02?', a: 'ES-02 is fine' }] });
+assert.deepStrictEqual([r.ok, r.answer, r.cars], [true, 'ES-02 is fine, ES-01 needs a charge.', 2], JSON.stringify(r));
+const last = q.contents[q.contents.length - 1].parts[0].text;
+assert.strictEqual(last, 'the customer ((number)) asks: is Car A better than Car B?');
+['Ahmed', '1234567', 'ES-0', '33.6'].forEach(x => assert.ok(!JSON.stringify(q).includes(x), 'not sent to the AI: ' + x));
+assert.strictEqual(q.contents.length, 5);
+r = own('ask', { question: 'How is it?', vehicle: 'ES-02' });
+assert.ok(r.ok && r.cars === 1 && !q.contents[0].parts[0].text.includes('Car A"'));
+assert.strictEqual(own('ask', { question: 'x', vehicle: 'ES-99' }).ok, false);
+own('ask', { question: 'Call ۰۳۰۰ ۱۲۳۴۵۶۷' });
+assert.strictEqual(q.contents[q.contents.length - 1].parts[0].text, 'Call (number)');
+// a daily limit: a failed question is given back, and past the limit Google is not called
+const answers = web.reply;
+web.reply = () => ({ code: 429, body: '{}' });
+r = own('ask', { question: 'x' });
+assert.deepStrictEqual([r.ok, r.limit, r.left], [false, 20, 17]);
+web.reply = answers;
+for (let i = 16; i >= 0; i--) assert.strictEqual(own('ask', { question: 'x' }).left, i);
+n0 = web.calls.length;
+r = own('ask', { question: 'x' });
+assert.ok(!r.ok && r.left === 0 && /20 questions/.test(r.error));
+assert.strictEqual(web.calls.length, n0);
+own('vehicle', { vehicle: 'ES-02' });
+sync = post({ key: K, dev: 'dev-2-cccccccc', tok: t2, sync: {} });
+assert.ok('soc_settled' in sync.vehicle.summary, 'the customer\'s app gets the measured figures');
 assert.ok(!JSON.stringify([own('customers'), own('fleet'), own('aiStatus'), sheets]).includes(secret), 'the key never leaves the server');
 
 // ---- delete a phone: refused until it registers again
