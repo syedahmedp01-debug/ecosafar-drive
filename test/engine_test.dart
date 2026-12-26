@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:ecosafar_drive/core/clock.dart';
 import 'package:ecosafar_drive/logic/engine.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'car_sim.dart';
@@ -268,6 +269,35 @@ void main() {
     expect(trip['ah'] as double, closeTo(90 * 1500 / 3600, 1.5));
     expect(p.engine.odoNowKm, closeTo(1500 * 45 / 3600, 0.5));
     expect(((trip['end_t'] as int) - (trip['start_t'] as int)) / 1000, closeTo(1500, 40));
+    await p.close();
+  });
+
+  test('no GPS: said after three minutes with the car on, not the moment the app starts', () async {
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const ch = MethodChannel('ecosafar/gps');
+    m.setMockMethodCallHandler(ch, (c) async => c.method == 'diag' ? {'fine': true, 'coarse': true, 'locationOn': true, 'gpsOn': true} : null);
+    addTearDown(() => m.setMockMethodCallHandler(ch, null));
+    final b = Pack(real: 200), p = await Phone.start(Phone.tempPath());
+    addTearDown(() => clockNow = DateTime.now);
+    var t = DateTime.now().subtract(const Duration(hours: 2));
+    clockNow = () => t;
+    Future<void> on(int seconds) async {
+      for (var i = 0; i < seconds; i++) {
+        t = t.add(const Duration(seconds: 1));
+        p.bms.lastFrameAt = t;
+        p.engine.onBms(b.read(t, -40, 1));
+        if (i % 5 == 0) {
+          p.engine.tickNow();
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+      await settle();
+    }
+
+    await on(120);
+    expect(p.engine.gpsProblem, isNull);
+    await on(260);
+    expect(p.engine.gpsProblem, contains('No GPS position'));
     await p.close();
   });
 

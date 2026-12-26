@@ -589,7 +589,7 @@ class Engine extends ChangeNotifier {
   DateTime? _rolledAt;
 
   // ---- location health: find out why there is no location, report it, try again ----
-  DateTime? _lastGpsCheck, _gpsReportAt;
+  DateTime? _lastGpsCheck, _gpsReportAt, _gpsWanted;
   String? gpsProblem;
   String? _gpsReported;
 
@@ -600,8 +600,13 @@ class Engine extends ChangeNotifier {
     final d = await gps.diagnose();
     // a known cause is reported at once; "no signal" only while the car is being used
     var why = GpsService.problemOf(d);
-    final inUse = tripActive || ignition;
-    if (why == null && inUse && ageS > 180) {
+    // (and only after it had 3 minutes to find the satellites)
+    if (!tripActive && !ignition) {
+      _gpsWanted = null;
+    } else {
+      _gpsWanted ??= now;
+    }
+    if (why == null && _gpsWanted != null && ageS > 180 && now.difference(_gpsWanted!).inSeconds > 180) {
       why = 'No GPS position for ${ageS > 86400 ? 'a long time' : '${(ageS / 60).round()} min'} while the car is on '
           '(phone in a bag, under metal or indoors?)';
     }
