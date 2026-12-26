@@ -396,6 +396,9 @@ class AnalysisInput {
 }
 
 class BatteryAnalysis {
+  /// Percent used on a normal day, the same figure on every screen.
+  int? get usePerDay => health.usedPerDay ?? next?.socPerDay;
+
   final SocCheck soc;
   final CapacityResult capacity;
   final List<ChargeSession> sessions; // newest first

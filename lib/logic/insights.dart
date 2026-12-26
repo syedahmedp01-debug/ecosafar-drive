@@ -145,7 +145,7 @@ List<Insight> findInsights(Engine e, AppConfig cfg, {DateTime? at}) {
           'next_charge',
           0,
           'You will probably charge $when',
-          'You use about ${nx.socPerDay}% a day and usually plug in at about ${nx.usualSoc}%.'
+          'You use about ${b.usePerDay}% a day and usually plug in at about ${nx.usualSoc}%.'
               '${nx.share != null && nx.share! >= 50 ? ' ${nx.share}% of your charging is at one place.' : ''}',
           evidence: ['Usual start: the middle of the last ${math.min(15, nx.sessions)} sessions', 'Daily use: the last 7 days'],
           link: InsightLink.charging,

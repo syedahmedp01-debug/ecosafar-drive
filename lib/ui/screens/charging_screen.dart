@@ -42,7 +42,7 @@ class _ChargingScreenState extends State<ChargingScreen> {
             sub: done.isEmpty ? null : 'Interrupted charges are one session',
             child: done.isEmpty
                 ? Blank(Icons.ev_station_outlined,
-                    e.book.daysLeft > 0 ? 'Reading the stored data, ${e.book.daysLeft} days left.' : 'No charging yet. Sessions are recorded by themselves.')
+                    e.charging ? 'The first session is running, it stands above.' : e.book.daysLeft > 0 ? 'Reading the stored data, ${e.book.daysLeft} days left.' : 'No charging yet. Sessions are recorded by themselves.')
                 : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (final s in done.take(show)) _Row(s),
                     if (done.length > show) TextButton(onPressed: () => setState(() => show += 30), child: Text('Show older (${done.length - show})')),
@@ -229,7 +229,7 @@ class _Next extends StatelessWidget {
       title: 'Next charge: $when',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Figs([
-          Fig('You use', '${n.socPerDay}', unit: '% a day'),
+          Fig('You use', '${b.usePerDay}', unit: '% a day'),
           Fig('You plug in at', '${n.usualSoc}', unit: '%'),
           Fig('Usual place', n.share == null ? '—' : '${n.share}', unit: '% there'),
         ]),
@@ -368,7 +368,7 @@ class _Places extends StatelessWidget {
         const SizedBox(height: 8),
         for (final p in places.take(5))
           Line(p.label.isEmpty ? 'Place ${places.indexOf(p) + 1}' : p.label, '${p.share}%',
-              sub: '${p.n} ${p.n == 1 ? 'charge' : 'charges'}, ${f0(p.kwh)} kWh, about ${f0(p.ahPerH)} A${p.night > p.n / 2 ? ', mostly at night' : ''}',
+              sub: '${p.n} ${p.n == 1 ? 'charge' : 'charges'}, ${f0(p.kwh)} kWh, about ${f0(p.ahPerH)} A${p.night > p.n / 2 && !p.label.contains('night') ? ', mostly at night' : ''}',
               onTap: () => go(
                   context,
                   SubPage(title: p.label.isEmpty ? 'Charging place' : p.label, children: [
