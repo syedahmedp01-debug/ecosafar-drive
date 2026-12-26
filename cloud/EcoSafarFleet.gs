@@ -24,7 +24,7 @@
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 9;
+const VERSION = 10;
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -570,7 +570,7 @@ function store_(b, root, ss) {
   res.samples = appendCsv_(vf, dk, 'battery', b.samples || [],
     'time,voltage_v,current_a,soc_pct,cell_min_v,cell_max_v,batt_temp_c,mos_temp_c,speed_kmh,lat,lon',
     r => [ts_(r[0], tz)].concat(r.slice(1).map(v => (v == null ? '' : v))), props, tz);
-  res.cells = saveCells_(vf, dk, b.status, props, tz);
+  res.cells = Array.isArray(b.cells) ? saveCellRows_(vf, dk, b.cells, props, tz) : saveCells_(vf, dk, b.status, props, tz);
   res.trips = appendRows_(ss, 'Trips', b.trips || [], dk, props, t => {
     const mins = Math.round((t.end - t.start) / 60000);
     return [vid, t.id, ts_(t.start, tz), ts_(t.end, tz), mins, t.km, r2_(t.wh / 1000),
@@ -609,6 +609,20 @@ function saveCells_(vf, dk, st, props, tz) {
     () => [ts_(Number(x.t), tz), x.soc, i, temp == null ? '' : temp, n].concat(x.cells, x.cells.map((v, j) => (ir[j] == null ? '' : ir[j]))), props, tz);
   if (done) props.setProperty(dk + ':cellmark', mark);
   return done;
+}
+
+/**
+ * App 3.0 and later (server v10): the phone stores all cells itself at every percent, also without
+ * internet, and sends them as rows [time, SOC the BMS showed, A, °C, [V...], [mΩ...]], oldest first.
+ */
+function saveCellRows_(vf, dk, rows, props, tz) {
+  const ok = rows.filter(r => Array.isArray(r) && Number(r[0]) > 0 && Array.isArray(r[4]) && r[4].length > 0 && r[4].length <= 32 &&
+    r[4].every(v => v > 1.5 && v < 4.5)).sort((a, b) => a[0] - b[0]);
+  if (!ok.length) return 0;
+  const names = k => ok[0][4].map((v, j) => k + (j + 1)).join(',');
+  const num = v => (typeof v === 'number' && isFinite(v) ? v : '');
+  return appendCsv_(vf, dk, 'cells', ok, 'time,soc_pct,current_a,temp_c,cells,' + names('v') + ',' + names('ir_mohm_'),
+    r => [ts_(Number(r[0]), tz), num(r[1]), num(r[2]), num(r[3]), r[4].length].concat(r[4], r[4].map((v, j) => num((r[5] || [])[j]))), props, tz);
 }
 
 /** Appends rows to one CSV text file per day. Skips rows already stored. */

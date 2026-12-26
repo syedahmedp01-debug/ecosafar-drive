@@ -27,11 +27,11 @@ Future<String> _pack(Map<String, Object?> payload) =>
 
 class _Batch {
   final Map<String, Object?> payload;
-  final int gpsMax, samplesMax, eventsMax;
+  final int gpsMax, samplesMax, eventsMax, cellsMax;
   final List<int> trips, charges;
   final List<String> days;
   final bool more;
-  _Batch(this.payload, this.gpsMax, this.samplesMax, this.eventsMax, this.trips, this.charges, this.days, this.more);
+  _Batch(this.payload, this.gpsMax, this.samplesMax, this.eventsMax, this.cellsMax, this.trips, this.charges, this.days, this.more);
 }
 
 /// Sends everything recorded offline to the EcoSafar Google Drive (through a
@@ -53,6 +53,9 @@ class Uploader extends ChangeNotifier {
 
   /// Server v6+: messages, live map, every BMS switch, car shutdown, phone commands.
   bool get v6 => cfg.serverVersion >= 6;
+
+  /// Server v10+: takes the cells at every percent as this phone stored them.
+  bool get v10 => cfg.serverVersion >= 10;
 
   DateTime? lastOk, lastTry;
   String status = 'Not synced yet';
@@ -316,6 +319,9 @@ class Uploader extends ChangeNotifier {
     return double.parse(v.toStringAsFixed(dp));
   }
 
+  static List<num> _nums(Object? s) =>
+      s is! String || s.isEmpty ? const [] : [for (final x in s.split(',')) num.tryParse(x) ?? 0];
+
   Future<_Batch> _batch() async {
     final g = await db.query('gps', where: 'up = 0', orderBy: 'id', limit: 1500);
     final s = await db.query('samples', where: 'up = 0', orderBy: 'id', limit: 1500);
@@ -323,6 +329,9 @@ class Uploader extends ChangeNotifier {
     final ch = await db.query('charges', where: 'up = 0', orderBy: 'id', limit: 100);
     final ev = await db.query('events', where: 'up = 0', orderBy: 'id', limit: 300);
     final dy = await db.query('daily', where: 'dirty = 1', orderBy: 'day', limit: 60);
+    final cl = v10
+        ? await db.query('cells', where: 'id > ?', whereArgs: [int.tryParse(await db.get('cells_up') ?? '') ?? 0], orderBy: 'id', limit: 200)
+        : const <Map<String, Object?>>[];
     int maxId(List<Map<String, Object?>> rows) => rows.isEmpty ? 0 : rows.last['id'] as int;
     final results = remote?.results ?? const <Map<String, Object?>>[];
     final payload = <String, Object?>{
@@ -351,6 +360,10 @@ class Uploader extends ChangeNotifier {
             _n(r['lon'], 6),
           ]
       ],
+      if (v10)
+        'cells': [
+          for (final r in cl) [r['t'], r['shown'], _n(r['i'], 1), _n(r['temp'], 1), _nums(r['v']), _nums(r['ir'])]
+        ],
       'trips': [
         for (final r in tr)
           {
@@ -420,8 +433,8 @@ class Uploader extends ChangeNotifier {
           }
       ],
     };
-    final more = g.length == 1500 || s.length == 1500 || tr.length == 100 || ch.length == 100 || ev.length == 300 || dy.length == 60;
-    return _Batch(payload, maxId(g), maxId(s), maxId(ev), [for (final r in tr) r['id'] as int],
+    final more = g.length == 1500 || s.length == 1500 || tr.length == 100 || ch.length == 100 || ev.length == 300 || dy.length == 60 || cl.length == 200;
+    return _Batch(payload, maxId(g), maxId(s), maxId(ev), maxId(cl), [for (final r in tr) r['id'] as int],
         [for (final r in ch) r['id'] as int], [for (final r in dy) r['day'] as String], more);
   }
 
@@ -429,6 +442,7 @@ class Uploader extends ChangeNotifier {
     final d = db.db;
     if (b.gpsMax > 0) await d.rawUpdate('UPDATE gps SET up = 1 WHERE up = 0 AND id <= ?', [b.gpsMax]);
     if (b.samplesMax > 0) await d.rawUpdate('UPDATE samples SET up = 1 WHERE up = 0 AND id <= ?', [b.samplesMax]);
+    if (b.cellsMax > 0) await db.set('cells_up', '${b.cellsMax}');
     if (b.eventsMax > 0) await d.rawUpdate('UPDATE events SET up = 1 WHERE up = 0 AND id <= ?', [b.eventsMax]);
     if (b.trips.isNotEmpty) await d.rawUpdate('UPDATE trips SET up = 1 WHERE id IN (${b.trips.join(',')})');
     if (b.charges.isNotEmpty) await d.rawUpdate('UPDATE charges SET up = 1 WHERE id IN (${b.charges.join(',')})');
