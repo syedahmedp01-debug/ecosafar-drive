@@ -255,6 +255,21 @@ def swipe_up():
     time.sleep(1.5)
 
 
+def scroll_tap(text, required=True, swipes=6):
+    """Scrolls down until `text` is on the screen (above the bottom bar), then taps it."""
+    for _ in range(swipes):
+        n = find(text, timeout=5)
+        if n is not None and center(n)[1] < H * 0.86:
+            tap_xy(*center(n), f'"{text}"')
+            return True
+        swipe_up()
+    print(f'  !! not found: {text}')
+    print(f'     screen: {screen_text()[:1500]}')
+    if required:
+        fail(f'not found: {text}')
+    return False
+
+
 def fake_jk_log():
     try:
         return open('shots/fake_jk.log').read()
@@ -360,6 +375,8 @@ def admin_app():
     elif has('Owner password', timeout=5):  # set already (the test created customer ES-01 on the server)
         shot('41_admin_password')
         for attempt in range(3):  # a hidden field can't be checked: slow emulators drop letters, so retype
+            if attempt > 0 and not fields():
+                break  # it is open: only the old "wrong password" message was still there
             type_field(0, OWNER_PW, verify=False, clear=attempt > 0)
             hide_keyboard()
             tap('Open', bottom=True)
@@ -864,20 +881,37 @@ def screens(tag):
 
 
 def pages(tag):
-    """The pages behind Home: opened by their buttons, closed with the back key."""
-    nav('Home')
+    """The pages behind More (Home moves all the time and can't be read), then the driving display.
+    They are closed with the back key."""
+    def top():
+        adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.85)), '300')
+        time.sleep(1.2)
+
+    nav('More')
     time.sleep(1)
-    adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.9)), '300')
-    time.sleep(1)
-    for name in ['Can I reach', 'Energy', 'Insights', 'Drive view']:
-        if not tap(name, timeout=12, required=False):
+    top()
+    for text, name in [('What the app found out', 'insights'), ('Where every unit goes', 'energy'),
+                       ('Range on the map', 'can_i_reach'), ('Savings, CO', 'savings'),
+                       ('What is recorded and sent', 'status')]:
+        if not tap(text, timeout=12):
             continue
         time.sleep(3)
-        shot(f"{tag}_{name.lower().replace(' ', '_')}")
+        shot(f'{tag}_{name}')
+        swipe_up()
+        shot(f'{tag}_{name}2')
         if not check(name):
             return
         back()
         time.sleep(1)
+    nav('Home')
+    time.sleep(1)
+    top()
+    tap_xy(int(W * 0.137), int(H * 0.776), 'Drive view (by position)')
+    time.sleep(3)
+    shot(f'{tag}_drive_view')
+    check('drive view')
+    back()
+    time.sleep(1)
 
 
 def main():
@@ -917,6 +951,7 @@ def main():
         swipe_up()
         shot('11_home_live_scrolled')
         screens('20')
+        pages('28')
         # Change a BMS setting: written over Bluetooth, acknowledged, read back.
         nav('Battery')  # still on the BMS settings tab
         time.sleep(2)
@@ -949,12 +984,11 @@ def main():
                 fail('BLE: setting dialog did not open')
         nav('More')
         time.sleep(1.5)
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         time.sleep(2)
         shot('30_bms_page_connected')
         back()
-        swipe_up()
-        tap('Diagnostics', required=False)
+        scroll_tap('Diagnostics')
         time.sleep(1.5)
         shot('31_diagnostics')
         back()
@@ -1012,10 +1046,10 @@ def main():
         time.sleep(4)
         nav('More')
         time.sleep(1.5)
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         time.sleep(1.5)
         lives = len(log_lines(r'BMS: live frames='))
-        tap('Search', bottom=False)
+        scroll_tap('Search')
         time.sleep(14)  # let the search finish
         shot('35_old_module_search')
         picked = False
@@ -1054,9 +1088,9 @@ def main():
     else:
         nav('More')
         shot('10_more')
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         shot('11_bms_page')
-        tap('Start demo')
+        scroll_tap('Start demo')
         time.sleep(1)
         back()
         nav('Home')
@@ -1076,8 +1110,7 @@ def main():
         time.sleep(2)
         shot('31_trips_after_demo')
         nav('More')
-        swipe_up()
-        tap('Diagnostics', required=False)
+        scroll_tap('Diagnostics')
         time.sleep(1.5)
         shot('32_diagnostics')
         back()

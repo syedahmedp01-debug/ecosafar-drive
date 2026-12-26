@@ -10,6 +10,8 @@ import '../core/mathx.dart';
 ///    where it was resting by more than the GPS error (at least 25 m).
 ///  * While moving, the reported speed must be matched by real progress over ~15–20 s (wandering
 ///    GPS goes back and forth, a moving car gets somewhere). Otherwise the progress is used.
+///  * Some phones report 0 km/h all the way although the positions drive along. Then the speed comes
+///    from the positions, if they go one way steadily (a single jump does not).
 ///  * Slower than 4 km/h for 8 s: stopped again.
 ///  * Tower / Wi-Fi positions and fixes worse than 50 m never count as movement; a jump faster
 ///    than any car is ignored.
@@ -39,7 +41,7 @@ class SpeedFilter {
       if (haversineM(p.lat, p.lon, lat, lon) / dt > 60) return speed;
     }
     _lastGood = t;
-    final f = _P(t.millisecondsSinceEpoch, lat, lon, acc);
+    final f = _P(t.millisecondsSinceEpoch, lat, lon, acc, rawKmh);
     _win.add(f);
     _win.removeWhere((p) => f.t - p.t > 24000);
 
@@ -58,7 +60,8 @@ class SpeedFilter {
 
     final prog = _progressKmh();
     var s = rawKmh >= 0 ? rawKmh : (prog ?? 0.0);
-    if (prog != null && (rawKmh < 0 || (rawKmh < 30 && prog < math.max(5.0, rawKmh * 0.5)))) s = prog;
+    if (prog != null && (rawKmh < 0 || (rawKmh < 30 && prog < rawKmh && prog < math.max(5.0, rawKmh * 0.5)))) s = prog;
+    if (s < 4 && prog != null && prog >= 15 && _noSpeedGiven() && _steady()) s = prog;
     if (s < 4) {
       _slowSince ??= t;
       if (t.difference(_slowSince!).inSeconds >= 8) {
@@ -85,6 +88,28 @@ class SpeedFilter {
     return math.max(0.0, m) / dt * 3.6;
   }
 
+  /// The phone has said "standing" for the whole window (a car that has just stopped has not).
+  bool _noSpeedGiven() => _win.every((p) => p.raw < 3);
+
+  /// The window went the same way in each of its three parts.
+  bool _steady() {
+    final n = _win.length;
+    if (n < 6) return false;
+    final a = _win.first, b = _win.last;
+    final k = math.cos(a.lat * math.pi / 180);
+    final x = (b.lon - a.lon) * k, y = b.lat - a.lat, all = x * x + y * y;
+    if (all <= 0) return false;
+    var from = 0.0;
+    for (var i = 1; i <= 3; i++) {
+      final at = a.t + (b.t - a.t) * i / 3;
+      final p = _win.lastWhere((p) => p.t <= at + 1);
+      final share = ((p.lon - a.lon) * k * x + (p.lat - a.lat) * y) / all;
+      if (share - from < 0.2 || share - from > 0.5) return false;
+      from = share;
+    }
+    return true;
+  }
+
   static _P _centroid(List<_P> ps) {
     var t = 0.0, lat = 0.0, lon = 0.0, acc = 0.0;
     for (final p in ps) {
@@ -108,6 +133,6 @@ class SpeedFilter {
 
 class _P {
   final int t; // ms
-  final double lat, lon, acc;
-  _P(this.t, this.lat, this.lon, this.acc);
+  final double lat, lon, acc, raw;
+  _P(this.t, this.lat, this.lon, this.acc, [this.raw = 0]);
 }

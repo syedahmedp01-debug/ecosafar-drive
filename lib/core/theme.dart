@@ -114,6 +114,7 @@ ThemeData buildTheme() {
     canvasColor: C.bg,
     dividerColor: C.line,
     appBarTheme: AppBarTheme(
+      systemOverlayStyle: barStyle(C.dark),
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,

@@ -13,6 +13,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -107,6 +108,7 @@ class SyncJob : JobService() {
     override fun onStartJob(p: JobParameters?): Boolean {
         val on = getSharedPreferences("ecosafar", Context.MODE_PRIVATE).getBoolean("autostart", false)
         if (!on) return false // setup not finished
+        if (SystemClock.elapsedRealtime() < 10 * 60_000L) BootReceiver.mark(applicationContext)
         Revive.now(applicationContext, "15-minute job")
         ensureEngine(application) // the job itself started the process: the Dart side uploads
         NetWatch.tell("job")

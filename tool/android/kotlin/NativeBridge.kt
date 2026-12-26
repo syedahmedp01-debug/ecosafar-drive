@@ -102,12 +102,7 @@ object NativeBridge {
                     }
                     "openAutostartSettings" -> result.success(openAutostart(app))
                     "hasAutostartScreen" -> result.success(autostartTarget(app) != null)
-                    "takeBootStart" -> {
-                        val p = app.getSharedPreferences("ecosafar", Context.MODE_PRIVATE)
-                        val at = p.getLong("boot_at", 0L)
-                        p.edit().remove("boot_at").apply()
-                        result.success(at > 0 && System.currentTimeMillis() - at < 10 * 60_000L)
-                    }
+                    "takeBootStart" -> result.success(BootReceiver.take(app))
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {

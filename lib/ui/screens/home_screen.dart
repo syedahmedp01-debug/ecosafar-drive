@@ -328,7 +328,7 @@ class _Now extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (n.live) ...[PowerBar(n.kw), const SizedBox(height: 18)],
             Figs([
-              Fig('Energy left', n.fromCloud ? '—' : f1(e.usableWh / 1000), unit: 'kWh'),
+              Fig('Energy left', n.fromCloud || n.soc == null ? '—' : f1(e.usableWh / 1000), unit: 'kWh'),
               charging
                   ? Fig('Added', f1(e.chgAh), unit: 'Ah')
                   : (left != null
