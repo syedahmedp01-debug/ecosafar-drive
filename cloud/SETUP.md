@@ -65,10 +65,20 @@ When it is green, both apps on the release page have the link built in.
 
 ## Web dashboard (laptop or any browser)
 
-Open the **Web app URL** itself in a browser. It is the full EcoSafar Fleet control page: live map,
-every car with battery details, routes coloured by speed, daily km / energy / efficiency charts, trips,
-charging, events, customers and keys (add, WhatsApp, activate phones, block, new key), alerts and the
-settings for all cars. It asks for the owner password (the same as EcoSafar Admin).
+Open the **Web app URL** itself in a browser. It asks for the owner password (the same as EcoSafar Admin).
+
+- **Overview, Live map, Cars, Insights**: what every car does now, hour by hour today, savings, carbon, habits.
+- **One car**: live figures, routes coloured by speed with playback, trips, braking loss, whether the capacity
+  and the 100 % are true, every cell at every battery level, daily battery use, health, charging curves, places.
+- **Control, Customers, Alerts, Settings**: switches and BMS settings, phones, keys, corrections, prices, AI key.
+
+Any section can be folded (arrow) or hidden (**Sections**, top right); the browser remembers it. Ctrl+K finds a
+car, customer or page. The page updates by itself. Sections that need a newer script say so.
+The map uses OpenStreetMap, which needs no key.
+
+For the AI analysis paste a Claude API key under **Settings › AI analysis**. It is kept in the script's own
+properties on your server and never in the page or the browser.
+
 Add `?json=1` to the link for the plain server check.
 
 ## Updating the script later
@@ -76,7 +86,7 @@ Add `?json=1` to the link for the plain server check.
 Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
 (Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
-Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard.html`.
+Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard/`.
 Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
 charging sessions, GPS without jumps, charging places, energy, braking and CO2. They are kept in one `derived.json`
 per car in Drive. The raw log files are never changed, and `derived.json` can be deleted at any time: it is made again.
