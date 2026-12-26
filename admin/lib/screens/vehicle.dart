@@ -22,6 +22,7 @@ import 'control_panel.dart';
 import 'health_panel.dart';
 import 'insights_panel.dart';
 import 'route.dart';
+import 'soc_panel.dart';
 
 /// Everything about one car. Opens at once with the last known data, then keeps itself up to date:
 /// the full report every 45 seconds, the live values every 5 seconds.
@@ -207,8 +208,9 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
       Section('capacity', 'Battery health', Icons.battery_charging_full_outlined,
           (_) => HealthPanel(car: c, analysis: a, history: _list('cal_history'), version: _version, onChanged: _load),
           trailing: c.cal.isEmpty ? null : const Pill('adjusted', color: C.blue)),
+      Section('soc', 'Cells by battery %', Icons.stacked_line_chart, (_) => SocMapPanel(vehicle: widget.id, version: _version), open: false),
       Section('energy', 'Energy, brakes and CO₂', Icons.eco_outlined, (_) => _Energy(c, asMap(a?['energy']), _list('daily'))),
-      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(_list('daily'))),
+      Section('daily', 'Daily use', Icons.bar_chart, (_) => _Daily(_list('daily'), dailyPercent(asMaps(a?['soc_daily']), _list('daily'), _packKwh(c)))),
       Section('trips', 'Trips', Icons.directions_car_outlined, (_) => _trips(trips), trailing: Text('${trips.length}', style: tSmall)),
       Section('places', 'Charging places', Icons.place_outlined, (_) => PlacesPanel(asMaps(a?['places']), _version), open: false),
       Section('report', 'Last report', Icons.speed_outlined, (_) => _report(c), open: false),
@@ -248,6 +250,11 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
     ];
   }
 
+  static double? _packKwh(Car c) {
+    final ah = n(c.summary?['real_ah']) ?? n(c.pack?['nominal_ah']), cells = (c.pack?['cells'] as List?)?.length ?? 24;
+    return ah == null ? null : ah * cells * 3.2 / 1000;
+  }
+
   Widget _trips(List<Map<String, dynamic>> trips) => trips.isEmpty
       ? const EmptyNote(Icons.route, 'No trips received yet.')
       : MoreList(
@@ -263,11 +270,12 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(asTime(t['start']) == null ? '—' : dateTimeLabel(asTime(t['start'])!), style: tBody),
-                      Text('${mins(t)} · ${t['soc_start'] ?? '—'}→${t['soc_end'] ?? '—'}% · top ${f0(n(t['max_spd']) ?? 0)} km/h', style: tSmall),
+                      if (asMap(t['clean'])?['note'] != null) Text('${asMap(t['clean'])!['note']}', style: tSmall.copyWith(color: C.warn)),
+                      Text('${mins(t)} · ${t['soc_start'] ?? '—'}→${t['soc_end'] ?? '—'}% · top ${f0(n(asMap(t['clean'])?['max_spd']) ?? n(t['max_spd']) ?? 0)} km/h', style: tSmall),
                     ]),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('${f1(n(t['km']) ?? 0)} km', style: numStyle(16)),
+                    Text('${f1(n(asMap(t['clean'])?['km']) ?? n(t['km']) ?? 0)} km', style: numStyle(16)),
                     Text(whKm(t), style: tSmall),
                   ]),
                 ]),
@@ -344,7 +352,8 @@ class _Hero extends StatelessWidget {
                     builder: (context, x, child) => GaugeRing(value: x, size: 132, color: soc != null && soc <= 20 ? C.danger : null, child: child!),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(soc == null ? '—' : '${f0(soc)}%', style: numStyle(32, weight: FontWeight.w700)),
-                      Text(c.rangeKm == null ? '' : '${f0(c.rangeKm!)} km', style: tSmall),
+                      Text(c.realSoc != null ? 'really ${f0(c.realSoc!)}%' : (c.rangeKm == null ? '' : '${f0(c.rangeKm!)} km'),
+                          style: tSmall.copyWith(color: c.realSoc == null ? null : C.warn)),
                     ]),
                   ),
                 ),
@@ -511,30 +520,20 @@ class _Energy extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('$period · ${f0(km)} km', style: tSmall),
       const SizedBox(height: 10),
+      if ((n(e?['ghost_km']) ?? 0) >= 1) ...[
+        Text('${f0(n(e!['ghost_km'])!)} km of false GPS distance are left out', style: tSmall),
+        const SizedBox(height: 10),
+      ],
       StatGrid([
         Stat('CO₂ avoided', km < 0.5 ? '—' : f1(co2), 'kg', color: C.green),
         Stat('Petrol not burnt', km < 0.5 ? '—' : f1(n(e?['petrol_l']) ?? km / 14), 'L'),
         if (n(e?['saved_rs']) != null) Stat('Money saved', rs(n(e!['saved_rs'])!), '', size: 18),
         Stat('Regenerated', f2(regen / 1000), 'kWh'),
         if (brake != null) Stat('Lost in brakes', f2(brake / 1000), 'kWh', color: C.warn),
-        if (brake != null && brake + regen > 0) Stat('Recovered', f0(regen / (brake + regen) * 100), '%'),
+        if (n(e?['brake_pct']) != null) Stat('Brake loss', f1(n(e!['brake_pct'])!), '% of use'),
       ]),
-      if (brake != null && brake + regen > 0) ...[
-        const SizedBox(height: 12),
-        Text('Braking energy: recovered against lost as heat', style: tSmall),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: SizedBox(
-            height: 10,
-            child: Row(children: [
-              Expanded(flex: (regen * 10).round() + 1, child: const ColoredBox(color: C.green, child: SizedBox.expand())),
-              const SizedBox(width: 2),
-              Expanded(flex: (brake * 10).round() + 1, child: const ColoredBox(color: C.warn, child: SizedBox.expand())),
-            ]),
-          ),
-        ),
-      ],
+      if (brake != null && n(e?['brake_km']) != null)
+        Hint('Brake loss is known for ${f0(n(e!['brake_km'])!)} of ${f0(km)} km, where GPS was good.'),
       if (life != null) ...[
         const SizedBox(height: 10),
         KV('CO₂ avoided since recording began', '${f0(life.co2)} kg'),
@@ -546,7 +545,8 @@ class _Energy extends StatelessWidget {
 
 class _Daily extends StatefulWidget {
   final List<Map<String, dynamic>> rows;
-  const _Daily(this.rows);
+  final Map<String, ({double used, double charged, bool estimate})> percent;
+  const _Daily(this.rows, this.percent);
   @override
   State<_Daily> createState() => _DailyState();
 }
@@ -561,16 +561,19 @@ class _DailyState extends State<_Daily> {
     final list = [for (var i = days - 1; i >= 0; i--) DateTime(now.year, now.month, now.day - i)];
     double v(DateTime d, String k) => n(byDay[dayKey(d)]?[k]) ?? 0;
     double sum(String k) => list.fold(0, (a, d) => a + v(d, k));
+    ({double used, double charged, bool estimate})? pct(DateTime d) => widget.percent[dayKey(d)];
+    final used = [for (final d in list) if ((pct(d)?.used ?? 0) > 0) pct(d)!.used];
+    final estimated = list.any((d) => pct(d)?.estimate == true && pct(d)!.used > 0);
     final values = [
       for (final d in list)
-        switch (what) { 0 => v(d, 'km'), 1 => v(d, 'kwh_out'), 2 => v(d, 'kwh_in'), _ => v(d, 'km') > 0.5 ? v(d, 'kwh_out') * 1000 / v(d, 'km') : 0.0 }
+        switch (what) { 0 => pct(d)?.used ?? 0, 1 => v(d, 'km'), 2 => v(d, 'kwh_out'), 3 => v(d, 'kwh_in'), 4 => pct(d)?.charged ?? 0, _ => v(d, 'km') > 0.5 ? v(d, 'kwh_out') * 1000 / v(d, 'km') : 0.0 }
     ];
     final km = sum('km');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          for (final (i, s) in ['km', 'kWh used', 'kWh charged', 'Wh/km'].indexed)
+          for (final (i, s) in ['Battery % used', 'km', 'kWh used', 'kWh charged', '% charged', 'Wh/km'].indexed)
             Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(label: Text(s), selected: what == i, onSelected: (_) => setState(() => what = i))),
@@ -587,10 +590,12 @@ class _DailyState extends State<_Daily> {
         Stat('Distance', f0(km), 'km'),
         Stat('Energy', f1(sum('kwh_out')), 'kWh'),
         Stat('Average', km > 1 ? f0(sum('kwh_out') * 1000 / km) : '—', 'Wh/km'),
+        Stat('Used a day', used.isEmpty ? '—' : f0(used.reduce((a, b) => a + b) / used.length), '%'),
         Stat('Trips', f0(sum('trips')), ''),
         Stat('Driving', f1(sum('drive_h')), 'h'),
         Stat('Charging', f1(sum('charge_h')), 'h'),
       ]),
+      if ((what == 0 || what == 4) && estimated) const Hint('Some days are worked out from the energy used, because the charge was not counted on them.'),
     ]);
   }
 }

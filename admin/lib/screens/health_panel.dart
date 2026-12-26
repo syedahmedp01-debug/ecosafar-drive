@@ -33,8 +33,8 @@ class HealthPanel extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (rated != null) _bar('Rated when sold', rated, top, C.muted),
       if (bms != null) _bar('Set in the BMS', bms, top, C.muted),
-      if (app != null) _bar('Measured by the customer\'s app', app, top, C.warn),
-      if (real != null) _bar('Real, from recorded charging', real, top, C.green),
+      if (app != null) _bar('The customer\'s app says${cap?['app_wrong'] == true ? ' (wrong)' : ''}', app, top, C.warn),
+      if (real != null) _bar('Really measured', real, top, C.green),
       if (fixed != null) _bar('Corrected by you', fixed.value, top, C.blue),
       if (rated == null && bms == null && app == null && real == null)
         const EmptyNote(Icons.battery_unknown_outlined, 'No capacity known yet.'),
@@ -45,8 +45,8 @@ class HealthPanel extends StatelessWidget {
               [
                 if (rated != null && rated > 0) '${f0(real / rated * 100)}% of the rated capacity',
                 if ('${cap?['basis'] ?? ''}'.isNotEmpty) '${cap!['basis']}',
-                if (n(cap?['sessions']) != null) '${f0(n(cap!['sessions'])!)} charging sessions',
-                if (conf != null) 'confidence ${conf is num ? '${f0(conf <= 1 ? conf * 100 : conf)}%' : conf}',
+                if ((n(cap?['sessions']) ?? 0) > 1) 'measured ${f0(n(cap!['sessions'])!)} times',
+                if (conf != null) 'confidence: $conf',
               ].join(' · '),
               style: tSmall),
         )
@@ -54,11 +54,12 @@ class HealthPanel extends StatelessWidget {
         Hint('${cap?['basis'] ?? cap?['note'] ?? 'The real capacity appears after a deep charge, from about 20% to full.'}')
       else
         const NeedServer('The real capacity'),
+      if ('${cap?['app_note'] ?? ''}'.isNotEmpty) Hint('${cap!['app_note']}', color: C.warn, icon: Icons.warning_amber_rounded),
       if (shown != null && settled != null) ...[
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: Stat('BMS shows', f0(shown), '%', color: (shown - settled).abs() >= 5 ? C.warn : null)),
-          Expanded(child: Stat('Settled value', f0(settled), '%', color: C.green)),
+          Expanded(child: Stat('Really', f0(settled), '%', color: C.green)),
         ]),
         if ('${soc?['note'] ?? ''}'.isNotEmpty) Hint('${soc!['note']}'),
       ],
@@ -83,15 +84,32 @@ class HealthPanel extends StatelessWidget {
   }
 
   Widget _health() {
-    final soh = n(car.status['soh']), fix = car.cal['soh'];
+    final soh = n(car.status['soh']), fix = car.cal['soh'], h = asMap(analysis?['health']);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      KV('Health measured by the app', soh == null ? 'not measured yet' : '${f0(soh)}%'),
+      Text('Health', style: tTitle.copyWith(fontSize: 15)),
+      const SizedBox(height: 6),
+      _pct('The BMS says', n(h?['bms']) ?? n(car.pack?['soh'])),
+      _pct('Expected for its age and use', n(h?['expected'])),
+      _pct('Really measured', n(h?['measured'])),
+      _pct('The customer\'s app says', soh),
+      if ('${h?['basis'] ?? ''}'.isNotEmpty) Hint('Expected: ${h!['basis']}'),
+      if (n(h?['cycles']) != null || n(h?['years_left']) != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: StatGrid([
+            Stat('Full cycles', n(h?['cycles']) == null ? '—' : f0(n(h!['cycles'])!), ''),
+            Stat('Used a day', n(h?['used_per_day']) == null ? '—' : f0(n(h!['used_per_day'])!), '%'),
+            Stat('Years left', n(h?['years_left']) == null ? '—' : f0(n(h!['years_left'])!), 'est.'),
+          ]),
+        ),
       if (fix != null) ...[
         KV('Health corrected by you', '${f0(fix.value)}%', color: C.blue),
         Text('${fix.reason}${fix.at == null ? '' : ' · ${dateTimeLabel(fix.at!)}'}', style: tSmall),
       ],
     ]);
   }
+
+  static Widget _pct(String label, double? v) => KV(label, v == null ? 'not known yet' : '${f0(v)}%');
 
   static Widget _bar(String label, double v, double top, Color c) => Padding(
         padding: const EdgeInsets.only(bottom: 10),

@@ -67,13 +67,17 @@ class Car {
 
   /// The owner's corrected health values by field; the measured ones stay in [status].
   final Map<String, Correction> cal;
-  Car(this.id, this.device, this.status, this.seen, {this.cal = const {}});
+
+  /// Measured by the server: real_ah, soh, app_wrong, soc_settled (v7).
+  final Map<String, dynamic>? summary;
+  Car(this.id, this.device, this.status, this.seen, {this.cal = const {}, this.summary});
 
   factory Car.from(Map<String, dynamic> m) => Car(
         '${m['vehicle']}',
         (m['device'] as Map?)?.cast<String, dynamic>() ?? {},
         (m['status'] as Map?)?.cast<String, dynamic>() ?? {},
         n(m['seen']) == null || n(m['seen'])! <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(n(m['seen'])!.toInt()),
+        summary: asMap(m['summary']),
         cal: {
           for (final e in (m['cal'] is Map ? m['cal'] as Map : const {}).entries)
             if (e.value is Map && n((e.value as Map)['value']) != null)
@@ -93,6 +97,12 @@ class Car {
   bool get carOff => mode == 'Car off';
   String get bms => '${status['bms'] ?? ''}';
   double? get soc => n(status['soc']);
+  /// Battery % from counted charge, when it is clearly not what the BMS shows (a cell spike).
+  double? get realSoc {
+    final r = n(summary?['soc_settled']);
+    return r != null && soc != null && (r - soc!).abs() >= 3 ? r : null;
+  }
+
   double? get rangeKm => n(status['range_km']);
   double? get todayKm => n(status['today_km']);
   double? get odoKm => n(status['odo_km']);
@@ -168,7 +178,7 @@ class Api {
   final http.Client _client = http.Client();
 
   /// Requests that only read can be repeated safely when the connection drops.
-  static const _reads = {'hello', 'fleet', 'vehicle', 'customers', 'track', 'chargeCurve', 'commands', 'logs', 'aiStatus'};
+  static const _reads = {'hello', 'fleet', 'vehicle', 'customers', 'track', 'chargeCurve', 'socMap', 'commands', 'logs', 'aiStatus'};
 
   Future<Map<String, dynamic>> call(String action, [Map<String, Object?> args = const {}, String? pw]) async =>
       (await _call(action, args, pw)).json;
@@ -313,6 +323,9 @@ class Api {
 
   Future<ChargeCurve> chargeCurve(String id, num start, num end) async =>
       ChargeCurve.from(await call('chargeCurve', {'vehicle': id, 'start': start, 'end': end}));
+
+  /// Cells at every percent of charge.
+  Future<SocMap> socMap(String id) async => SocMap.from(await call('socMap', {'vehicle': id}));
 
   /// Corrects a health value ([value] null = remove the correction). The server keeps the measured
   /// value and the history, and tells the customer.

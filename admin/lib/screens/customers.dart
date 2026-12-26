@@ -6,6 +6,7 @@ import '../api.dart';
 import '../book.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../fleet.dart';
 import '../ui/widgets/kit.dart';
 
 const kDriveApk = 'https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk';
@@ -315,14 +316,121 @@ class CustomerPage extends StatelessWidget {
                             },
                             child: Text(p.blocked ? 'Allow' : 'Block'),
                           ),
+                          onLongPress: () => _deletePhone(context, p),
                         ),
+                      const Hint('Press and hold a phone to delete it.'),
                     ]),
+            ),
+            Box(
+              title: 'Delete',
+              accent: C.danger,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Removes the customer, the key and the phones, and takes the car out of the fleet. You choose if the recorded data goes too.',
+                    style: tSmall),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: C.danger),
+                  onPressed: () => deleteCarDialog(context, c.vehicle),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text('Delete ${c.vehicle}'),
+                ),
+              ]),
             ),
           ]),
         );
       },
     );
   }
+}
+
+Future<void> _deletePhone(BuildContext context, Phone p) async {
+  if (!await confirm(context, 'Delete ${p.model.isEmpty ? 'this phone' : p.model}?',
+      'It can send nothing until it registers again. What it recorded stays.', yes: 'Delete', danger: true)) {
+    return;
+  }
+  final e = await Customers.I.change(() => Api.I.deletePhone(p.id));
+  if (context.mounted) toast(context, _old(e) ?? 'Phone deleted');
+}
+
+String? _old(String? e) => e == 'unknown action' ? 'This needs server version 7. Update the script first.' : e;
+
+/// Deletes a car after the owner typed its number. Returns to the first page when done.
+Future<void> deleteCarDialog(BuildContext context, String vehicle) async {
+  final nav = Navigator.of(context);
+  final done = await showDialog<bool>(context: context, builder: (_) => _DeleteCarDialog(vehicle));
+  if (done != true) return;
+  Fleet.I.refresh();
+  nav.popUntil((r) => r.isFirst);
+}
+
+class _DeleteCarDialog extends StatefulWidget {
+  final String vehicle;
+  const _DeleteCarDialog(this.vehicle);
+  @override
+  State<_DeleteCarDialog> createState() => _DeleteCarDialogState();
+}
+
+class _DeleteCarDialogState extends State<_DeleteCarDialog> {
+  final typed = TextEditingController();
+  bool data = false, busy = false;
+  String? err;
+
+  @override
+  void dispose() {
+    typed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    setState(() {
+      busy = true;
+      err = null;
+    });
+    final e = await Customers.I.change(() => Api.I.deleteCar(widget.vehicle, typed.text, data: data));
+    if (!mounted) return;
+    if (e == null) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      busy = false;
+      err = _old(e);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: C.card,
+        title: Text('Delete ${widget.vehicle}?', style: tTitle),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('The customer, the key and the phones are removed for good. The customer\'s app stops sending.', style: tSmall),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: data,
+              onChanged: busy ? null : (v) => setState(() => data = v == true),
+              title: Text('Also delete the recorded data', style: tBody),
+              subtitle: Text('Trips, charging and events cannot be brought back. The files stay in the Google Drive trash for 30 days.', style: tSmall),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: typed,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: 'Type ${widget.vehicle} to confirm'),
+            ),
+            if (err != null) Hint(err!, color: C.danger, icon: Icons.error_outline),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.danger),
+            onPressed: busy || normVid(typed.text) != normVid(widget.vehicle) ? null : _go,
+            child: Text(busy ? 'Deleting…' : 'Delete'),
+          ),
+        ],
+      );
 }
 
 /// Add a customer (the server makes the key) or edit one.

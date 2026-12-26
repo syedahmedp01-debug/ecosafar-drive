@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 
+/// Colours of two lines in one chart, checked for colour-blind eyes on both looks.
+const kLineA = Color(0xFF0099D6), kLineB = Color(0xFFC98500);
+
 class ChartLine {
   final String label;
   final Color color;
@@ -12,7 +15,7 @@ class ChartLine {
   const ChartLine(this.label, this.color, this.parts);
 }
 
-/// Values over time with one axis. Times without data are shaded, never joined. Touch and slide to
+/// Values over time (or another x, with [xText]) with one axis. Times without data are shaded, never joined. Touch and slide to
 /// read the values.
 class TimeChart extends StatefulWidget {
   final List<ChartLine> lines;
@@ -20,10 +23,11 @@ class TimeChart extends StatefulWidget {
   final String unit;
   final int decimals;
   final double height;
-  final double? minY, maxY;
+  final double? minY, maxY, minX, maxX;
+  final String Function(double x)? xText;
   final ValueChanged<double?>? onTime;
   const TimeChart(this.lines,
-      {super.key, this.gaps = const [], required this.unit, this.decimals = 1, this.height = 200, this.minY, this.maxY, this.onTime});
+      {super.key, this.gaps = const [], required this.unit, this.decimals = 1, this.height = 200, this.minY, this.maxY, this.minX, this.maxX, this.xText, this.onTime});
 
   @override
   State<TimeChart> createState() => _TimeChartState();
@@ -51,7 +55,9 @@ class _TimeChartState extends State<TimeChart> {
     if (all.length < 2) {
       return SizedBox(height: 60, child: Center(child: Text('Not enough data for a curve yet', style: tSmall)));
     }
-    final t0 = all.map((p) => p.$1).reduce(math.min), t1 = math.max(t0 + 60000, all.map((p) => p.$1).reduce(math.max));
+    final t0 = widget.minX ?? all.map((p) => p.$1).reduce(math.min);
+    final t1 = widget.maxX ?? math.max(t0 + 60000, all.map((p) => p.$1).reduce(math.max));
+    final xText = widget.xText ?? (x) => hm(DateTime.fromMillisecondsSinceEpoch(x.toInt()));
     var lo = widget.minY ?? all.map((p) => p.$2).reduce(math.min), hi = widget.maxY ?? all.map((p) => p.$2).reduce(math.max);
     final pad = math.max((hi - lo) * 0.08, widget.decimals >= 3 ? 0.005 : 0.5);
     if (widget.minY == null) lo -= pad;
@@ -74,7 +80,7 @@ class _TimeChartState extends State<TimeChart> {
                   ])
                 : Text('${widget.lines.first.label} (${widget.unit})', style: tSmall))
             : Row(children: [
-                Text(hm(DateTime.fromMillisecondsSinceEpoch(when!.toInt())), style: tSmall.copyWith(color: C.text, fontWeight: FontWeight.w600)),
+                Text(xText(when!), style: tSmall.copyWith(color: C.text, fontWeight: FontWeight.w600)),
                 const SizedBox(width: 10),
                 if (gap != null) Flexible(child: Text('No data${gap.why.isEmpty ? '' : ': ${gap.why}'}', style: tSmall, overflow: TextOverflow.ellipsis)),
                 for (final (l, p) in read)
@@ -103,7 +109,7 @@ class _TimeChartState extends State<TimeChart> {
               child: Stack(children: [
                 Positioned.fill(
                     child: RepaintBoundary(
-                        child: CustomPaint(painter: _ChartPainter(widget.lines, widget.gaps, t0, t1, lo, hi, widget.decimals)))),
+                        child: CustomPaint(painter: _ChartPainter(widget.lines, widget.gaps, t0, t1, lo, hi, widget.decimals, xText)))),
                 if (t != null)
                   Positioned(
                     left: _left + ((when ?? t) - t0) / (t1 - t0) * (c.maxWidth - _left),
@@ -141,7 +147,8 @@ class _ChartPainter extends CustomPainter {
   final List<({double from, double to, String why})> gaps;
   final double t0, t1, lo, hi;
   final int decimals;
-  _ChartPainter(this.lines, this.gaps, this.t0, this.t1, this.lo, this.hi, this.decimals);
+  final String Function(double) xText;
+  _ChartPainter(this.lines, this.gaps, this.t0, this.t1, this.lo, this.hi, this.decimals, this.xText);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,7 +173,7 @@ class _ChartPainter extends CustomPainter {
     }
     for (var i = 0; i <= 3; i++) {
       final t = t0 + (t1 - t0) * i / 3;
-      text(hm(DateTime.fromMillisecondsSinceEpoch(t.toInt())), Offset(x(t), area.bottom + 6), centre: true);
+      text(xText(t), Offset(x(t), area.bottom + 6), centre: true);
     }
     canvas.save();
     canvas.clipRect(area);

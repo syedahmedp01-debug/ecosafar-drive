@@ -4,7 +4,6 @@ import 'package:flutter/material.dart' show Color;
 
 import 'api.dart';
 import 'core/format.dart';
-import 'core/theme.dart';
 
 /// Pure calculations for the owner's screens (no widgets, no network): unit tested in test/.
 
@@ -18,12 +17,12 @@ DateTime? asTime(Object? ms) {
 
 // ---------------------------------------------------------------- routes
 
-/// The speed bands of a route's colours, the same in the app and on the web page.
+/// The speed bands of a route's colours: the brand's hues, in steps that stay apart for colour-blind eyes too.
 const kSpeedBands = <(double, Color, String)>[
-  (30, C.teal, '0–30'),
-  (60, C.blue, '30–60'),
-  (90, C.warn, '60–90'),
-  (double.infinity, C.danger, '90+'),
+  (30, Color(0xFF5AA800), '0–30'),
+  (60, Color(0xFF0090C8), '30–60'),
+  (90, Color(0xFFD98A00), '60–90'),
+  (double.infinity, Color(0xFFE5484D), '90+'),
 ];
 
 int speedBand(double kmh) => kSpeedBands.indexWhere((b) => kmh < b.$1).clamp(0, kSpeedBands.length - 1);
@@ -204,9 +203,21 @@ List<Finding> checks(Car c, {Map<String, dynamic>? analysis, List<Car> fleet = c
   if (real != null && claimed != null && claimed > 0) {
     final pct = real / claimed * 100;
     if (pct < 85) {
-      add(Level.watch, 'Less capacity than sold', '${f0(real)} Ah measured against ${f0(claimed)} Ah rated (${f0(pct)}%).',
-          'Confirm with one full charge from below 10% before telling the customer.');
+      add(Level.watch, 'Less capacity than rated', '${f0(real)} Ah measured against ${f0(claimed)} Ah rated (${f0(pct)}%). ${cap?['basis'] ?? ''}'.trim(),
+          cap?['confidence'] == 'high' ? 'Compare the cells below 20% to find the weak one.' : 'Confirm with one more drive from 100% to below 15%.');
     }
+  }
+  if (cap?['app_wrong'] == true || (cap == null && c.summary?['app_wrong'] == true)) {
+    add(Level.watch, 'The app\'s capacity is wrong', '${cap?['app_note'] ?? 'The customer\'s app shows ${f0(n(s['capacity_ah']) ?? 0)} Ah, but more was counted.'}');
+  }
+  final next = asMap(analysis?['next_charge']);
+  if (next != null && n(next['hours']) != null) {
+    add(Level.good, n(next['hours'])! < 1 ? 'Usually charges about now' : 'Next charge in about ${f0(n(next['hours'])!)} h', '${next['note'] ?? ''}');
+  }
+  final link = asMap(analysis?['link']);
+  if ((n(link?['missing_h_7d']) ?? 0) >= 6) {
+    add(Level.watch, 'Recording stops often', '${f0(n(link!['stops_7d']) ?? 0)} stops and ${f0(n(link['missing_h_7d'])!)} h without data in 7 days.',
+        'Check the battery setting of EcoSafar Drive on the customer\'s phone.');
   }
   final soc = asMap(analysis?['soc']);
   final shown = n(soc?['shown']), settled = n(soc?['settled']);
@@ -227,7 +238,7 @@ List<Finding> checks(Car c, {Map<String, dynamic>? analysis, List<Car> fleet = c
     add(Level.watch, 'No data for ${ago(c.seen).replaceAll(' ago', '')}', 'The phone has not sent anything since ${dateTimeLabel(c.seen!)}.',
         'Ask the customer to open EcoSafar Drive once.');
   }
-  if (out.isEmpty) add(Level.good, 'Nothing needs attention', 'No alarms, and the cells, temperature and phone are fine in the last report.');
+  if (out.every((f) => f.level == Level.good)) add(Level.good, 'Nothing needs attention', 'No alarms, and the cells, temperature and phone are fine in the last report.');
   out.sort((a, b) => a.level.index.compareTo(b.level.index));
   return out;
 }
@@ -241,7 +252,7 @@ List<String> sameBattery(Car c, List<Car> fleet) {
 
 // ---------------------------------------------------------------- charging curve
 
-/// One recorded stretch of charging: [t_ms, SOC %, V, A, lowest cell, highest cell, °C] per point,
+/// One charge: [t_ms, real SOC %, V, A, lowest cell, highest cell, °C, SOC the BMS showed] per point,
 /// and the times nothing was recorded (BMS link or phone lost).
 class ChargeCurve {
   final List<List<double?>> points;
@@ -251,7 +262,7 @@ class ChargeCurve {
   factory ChargeCurve.from(Map<String, dynamic> m) => ChargeCurve(
         [
           for (final p in (m['points'] as List? ?? []))
-            if (p is List && p.isNotEmpty && n(p[0]) != null) [for (var i = 0; i < 7; i++) i < p.length ? n(p[i]) : null]
+            if (p is List && p.isNotEmpty && n(p[0]) != null) [for (var i = 0; i < 8; i++) i < p.length ? n(p[i]) : null]
         ],
         [
           for (final g in asMaps(m['gaps']))
@@ -278,5 +289,92 @@ class ChargeCurve {
     return out;
   }
 
+  /// The BMS showed something else than the counted charge.
+  bool get bmsDiffers => points.any((p) => p[1] != null && p[7] != null && (p[1]! - p[7]!).abs() >= 2);
+
   Duration get missing => Duration(milliseconds: gaps.fold(0.0, (a, g) => a + g.to - g.from).round());
+}
+
+// ---------------------------------------------------------------- cells by battery %
+
+/// The newest calm reading at one percent of charge.
+class SocRow {
+  final int soc;
+  final int? shown; // what the BMS said
+  final DateTime? at;
+  final double? amps, temp, lo, hi;
+  final List<double?>? cells, ir;
+  SocRow(this.soc, {this.shown, this.at, this.amps, this.temp, this.lo, this.hi, this.cells, this.ir});
+
+  Iterable<double> get _ir => (ir ?? const []).whereType<double>().where((x) => x > 0);
+  double? get irAvg => _ir.isEmpty ? null : _ir.reduce((a, b) => a + b) / _ir.length;
+  double? get irMax => _ir.isEmpty ? null : _ir.reduce(math.max);
+}
+
+class CellDrift {
+  final int cell;
+  final double? low, high, ir;
+  CellDrift(this.cell, this.low, this.high, this.ir);
+  double get worst => math.max(-(low ?? 0), high ?? 0);
+}
+
+class SocMap {
+  final List<SocRow> rows; // lowest percent first
+  final List<CellDrift> cells;
+  final String note;
+  SocMap(this.rows, this.cells, this.note);
+
+  factory SocMap.from(Map<String, dynamic> m) {
+    List<double?>? list(Object? o) => o is List && o.isNotEmpty ? [for (final x in o) n(x)] : null;
+    return SocMap(
+      [
+        for (final r in asMaps(m['rows']))
+          if (n(r['soc']) != null)
+            SocRow(n(r['soc'])!.round(),
+                shown: n(r['shown'])?.round(),
+                at: asTime(r['t']),
+                amps: n(r['i']),
+                temp: n(r['temp']),
+                lo: n(r['v_lo']),
+                hi: n(r['v_hi']),
+                cells: list(r['cells']),
+                ir: list(r['ir']))
+      ]..sort((a, b) => a.soc.compareTo(b.soc)),
+      [for (final c in asMaps(m['cells'])) CellDrift(n(c['cell'])?.toInt() ?? 0, n(c['low_mv']), n(c['high_mv']), n(c['ir']))],
+      '${m['note'] ?? ''}',
+    );
+  }
+
+  SocRow nearest(int soc) => rows.reduce((a, b) => (b.soc - soc).abs() < (a.soc - soc).abs() ? b : a);
+
+  /// One value over the percent of charge, split where more than 5% has no reading.
+  List<List<(double, double)>> line(double? Function(SocRow) f) {
+    final out = <List<(double, double)>>[];
+    int? last;
+    for (final r in rows) {
+      final v = f(r);
+      if (v == null) continue;
+      if (last == null || r.soc - last > 5) out.add([]);
+      out.last.add((r.soc.toDouble(), v));
+      last = r.soc;
+    }
+    return out;
+  }
+}
+
+/// Percent of the battery used and charged per day. From the server's counted charge, or for days
+/// it has none, from the day's energy against the size of the battery.
+Map<String, ({double used, double charged, bool estimate})> dailyPercent(
+    List<Map<String, dynamic>> socDaily, List<Map<String, dynamic>> daily, double? packKwh) {
+  final out = <String, ({double used, double charged, bool estimate})>{};
+  if (packKwh != null && packKwh > 0) {
+    for (final d in daily) {
+      out['${d['day']}'] =
+          (used: (n(d['kwh_out']) ?? 0) / packKwh * 100, charged: (n(d['kwh_in']) ?? 0) / packKwh * 100, estimate: true);
+    }
+  }
+  for (final d in socDaily) {
+    if (n(d['used']) != null) out['${d['day']}'] = (used: n(d['used'])!, charged: n(d['charged']) ?? 0, estimate: false);
+  }
+  return out;
 }

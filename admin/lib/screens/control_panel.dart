@@ -355,6 +355,18 @@ class _PhonesControlState extends State<PhonesControl> {
     });
   }
 
+  Future<void> _delete(Map<String, dynamic> p) async {
+    final name = '${p['model'] ?? ''}'.isEmpty ? 'this phone' : '${p['model']}';
+    if (!await confirmDialog(context, 'Delete $name?',
+        'The phone is removed from ${widget.vehicle} and can send nothing until it registers again. What it recorded stays.', 'Delete', danger: true)) {
+      return;
+    }
+    await _run('${p['id']}', () async {
+      await Api.I.deletePhone('${p['id']}');
+      widget.onReload();
+    });
+  }
+
   Future<void> _view(Map<String, dynamic> meta) async {
     try {
       final all = await Api.I.logs(widget.vehicle);
@@ -472,6 +484,13 @@ class _PhonesControlState extends State<PhonesControl> {
                 icon: Icon(blocked ? Icons.check_circle_outline : Icons.block, size: 16),
                 label: Text(blocked ? 'Allow' : 'Block'),
               ),
+              if (widget.version >= 7)
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: C.danger),
+                  onPressed: busy != null ? null : () => _delete(p),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Delete'),
+                ),
             ]),
           ),
       ]),

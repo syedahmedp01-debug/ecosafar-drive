@@ -5,6 +5,7 @@ import '../api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../ui/widgets/kit.dart';
+import 'sections.dart';
 
 Color carColor(Car c) {
   if (c.alarms.isNotEmpty) return C.danger;
@@ -45,7 +46,7 @@ class CarCard extends StatelessWidget {
     final col = carColor(c);
     final soc = c.soc;
     return MergeSemantics(
-      child: Box(
+      child: Panel(
         onTap: onTap,
         padding: const EdgeInsets.all(14),
         child: Row(children: [
@@ -68,6 +69,7 @@ class CarCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 [
+                  if (c.realSoc != null) 'Really ${f0(c.realSoc!)}%',
                   if (c.rangeKm != null) 'Range ${f0(c.rangeKm!)} km',
                   if (c.todayKm != null) 'Today ${f1(c.todayKm!)} km',
                   if (c.online && c.seen != null) 'Updated ${ago(c.seen)}',

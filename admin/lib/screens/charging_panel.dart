@@ -36,6 +36,7 @@ class _ChargingPanelState extends State<ChargingPanel> {
     final s = l.firstWhere((x) => x['start'] == selected, orElse: () => l.first);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.version < 7) const NeedServer('The charging curve') else _curve(s),
+      _facts(s),
       const SizedBox(height: 8),
       MoreList(l, (x) => _row(x, x['start'] == s['start']), key: ValueKey(l.length), step: 5),
     ]);
@@ -71,8 +72,9 @@ class _ChargingPanelState extends State<ChargingPanel> {
           const SizedBox(height: 10),
           TimeChart(
             [
-              if (col == 5) ...[ChartLine('Highest cell', C.warn, c.lines(5)), ChartLine('Lowest cell', C.blue, c.lines(4))] else
-                ChartLine(name, C.blue, c.lines(col)),
+              if (col == 5) ...[ChartLine('Highest cell', kLineB, c.lines(5)), ChartLine('Lowest cell', kLineA, c.lines(4))] else
+                ChartLine(col == 1 ? 'Real' : name, kLineA, c.lines(col)),
+              if (col == 1 && c.bmsDiffers) ChartLine('BMS showed', kLineB, c.lines(7)),
             ],
             gaps: c.gaps,
             unit: unit,
@@ -87,6 +89,25 @@ class _ChargingPanelState extends State<ChargingPanel> {
         ]);
       },
     );
+  }
+
+  Widget _facts(Map<String, dynamic> s) {
+    final ff = asMap(s['false_full']), est = n(s['est_ah']) ?? 0;
+    final stats = [
+      if (n(s['max_a']) != null) Stat('Highest current', f0(n(s['max_a'])!), 'A'),
+      if (n(s['max_temp']) != null) Stat('Highest temp.', f0(n(s['max_temp'])!), '°C'),
+      if (n(s['spread_mv']) != null) Stat('Cells apart', f0(n(s['spread_mv'])!), 'mV'),
+      if (n(s['grid_wh']) != null) Stat('From the socket', f1(n(s['grid_wh'])! / 1000), 'kWh'),
+      if ((n(s['cost']) ?? 0) > 0) Stat('Cost', rs(n(s['cost'])!), '', size: 18),
+      if (n(s['soc_real_end']) != null) Stat('Real end', f0(n(s['soc_real_end'])!), '%'),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (stats.isNotEmpty) ...[const SizedBox(height: 12), StatGrid(stats)],
+      if (ff != null)
+        Hint('Not really full: the BMS jumped to ${f0(n(ff['shown']) ?? 100)}% when one cell reached ${f2(n(ff['cell_max']) ?? 0)} V. '
+            'The counted charge was about ${f0(n(ff['real']) ?? 0)}%.', color: C.warn, icon: Icons.warning_amber_rounded),
+      if (est >= 1) Hint('${f0(est)} Ah of this went in while no data came. It is worked out from the battery % before and after.'),
+    ]);
   }
 
   Widget _row(Map<String, dynamic> x, bool on) {
@@ -110,6 +131,7 @@ class _ChargingPanelState extends State<ChargingPanel> {
                     if (start != null && end != null) dur(end.difference(start)),
                     '${x['soc_start'] ?? '—'}→${x['soc_end'] ?? '—'}%',
                     if (full) 'full',
+                    if (x['false_full'] is Map) 'not really full',
                     if (parts > 1) 'joined from ${f0(parts)} recordings, ${dur(Duration(milliseconds: gap.round()))} missing',
                   ].join(' · '),
                   style: tSmall),
@@ -146,6 +168,7 @@ class PlacesPanel extends StatelessWidget {
               [
                 '${f0(n(p['n']) ?? 0)} of ${f0(total)} charges',
                 if (n(p['kwh']) != null) '${f1(n(p['kwh'])!)} kWh',
+                if (n(p['soc_start']) != null) 'usually from ${f0(n(p['soc_start'])!)}%',
                 if (asTime(p['last']) != null) 'last ${ago(asTime(p['last']))}',
               ].join(' · '),
               style: tSmall),
