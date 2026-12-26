@@ -566,6 +566,7 @@ function store_(b, root, ss) {
   res.samples = appendCsv_(vf, dk, 'battery', b.samples || [],
     'time,voltage_v,current_a,soc_pct,cell_min_v,cell_max_v,batt_temp_c,mos_temp_c,speed_kmh,lat,lon',
     r => [ts_(r[0], tz)].concat(r.slice(1).map(v => (v == null ? '' : v))), props, tz);
+  res.cells = saveCells_(vf, dk, b.status, props, tz);
   res.trips = appendRows_(ss, 'Trips', b.trips || [], dk, props, t => {
     const mins = Math.round((t.end - t.start) / 60000);
     return [vid, t.id, ts_(t.start, tz), ts_(t.end, tz), mins, t.km, r2_(t.wh / 1000),
@@ -583,6 +584,27 @@ function store_(b, root, ss) {
   upsertDaily_(ss, vid, b.daily || [], tz, dk);
   upsertVehicle_(ss, dev, b.status || {});
   return res;
+}
+
+/**
+ * Every cell's voltage and resistance, once for each percent of charge (and again when the battery
+ * turns from giving to taking, or the current becomes low). Uses the snapshot in every upload.
+ * The resistance is the app's running figure from load steps, not a new measurement at that percent.
+ */
+function saveCells_(vf, dk, st, props, tz) {
+  const x = st && st.battery;
+  if (!x || !Array.isArray(x.cells) || !x.cells.length || x.soc == null || !(Number(x.t) > 0)) return 0;
+  if (x.cells.some(v => !(v > 1.5 && v < 4.5))) return 0;
+  const i = Number(x.i) || 0;
+  const mark = [Math.round(x.soc), i > 1 ? 'c' : i < -1 ? 'd' : 'r', Math.abs(i) < LOW_AMPS ? 'low' : 'high'].join('|');
+  if (props.getProperty(dk + ':cellmark') === mark) return 0;
+  const n = x.cells.length, ir = (x.health && x.health.cell_ir) || [];
+  const temp = (x.temps || []).filter(v => v != null)[0];
+  const names = k => x.cells.map((v, j) => k + (j + 1)).join(',');
+  const done = appendCsv_(vf, dk, 'cells', [[Number(x.t)]], 'time,soc_pct,current_a,temp_c,cells,' + names('v') + ',' + names('ir_mohm_'),
+    () => [ts_(Number(x.t), tz), x.soc, i, temp == null ? '' : temp, n].concat(x.cells, x.cells.map((v, j) => (ir[j] == null ? '' : ir[j]))), props, tz);
+  if (done) props.setProperty(dk + ':cellmark', mark);
+  return done;
 }
 
 /** Appends rows to one CSV text file per day. Skips rows already stored. */
@@ -814,6 +836,8 @@ function admin_(b) {
       return Object.assign({ ok: true }, track_(root, String(b.vehicle || ''), b, tz));
     case 'chargeCurve':
       return chargeCurve_(ss, root, String(b.vehicle || ''), b, tz);
+    case 'socMap':
+      return socMap_(ss, root, String(b.vehicle || ''), tz);
     case 'customers':
       return customersReply_(ss);
     case 'saveCustomer':
@@ -1191,7 +1215,10 @@ const DERIVE_BUDGET_MS = 20000; // per request; days not reached come with the n
 const GAP_S = 330; // the app samples every 10 s in use and every 5 min parked: longer = data missing
 const MAX_CAR_MS = 36; // 130 km/h: faster than this car can go, so a GPS jump
 // Same figures as the driver app (lib/logic/engine.dart, config.dart), so every screen agrees.
-const PETROL_KM_L = 14, PETROL_CO2 = 2.31, GRID_CO2 = 0.45, CHARGER_EFF = 0.92, PETROL_RS = 265, KWH_RS = 50;
+const PETROL_KM_L = 14, PETROL_CO2 = 2.31, GRID_CO2 = 0.45, CHARGER_EFF = 0.92, PETROL_RS = 265, KWH_RS = 60;
+// expected ageing: the driver app's cell rating (4500 full cycles down to 80 %) and, an assumption, 2 % a year from age alone
+const RATED_CYCLES = 4500, FADE_CYCLES = 20, FADE_YEAR = 2, END_SOH = 80;
+const LOW_AMPS = 45; // below this the cell voltages are close to their resting values
 // Braking estimate: converted Mehran with driver, rolling resistance, drag area (m2). Assumptions, not measured.
 const CAR_KG = 900, CAR_CRR = 0.012, CAR_CDA = 0.65;
 
@@ -1783,10 +1810,13 @@ function analysis_(ss, vf, vid, v, trips, charges, daily, tz) {
   if (ff && settled !== shown) note = 'The BMS jumped to ' + ff.shown + '% when one cell reached ' + ff.cell_max + ' V (lowest ' + ff.cell_min + ' V); counted charge was about ' + ff.real + '%';
   else if (lastFull && lastFull.spread_mv > 50) note = 'At the last full charge the highest cell was ' + lastFull.spread_mv + ' mV above the lowest: the other cells were not quite full';
   cleanTrips_(d, trips);
+  const first = Object.keys(d.days).sort()[0] || '';
+  const socDaily = keepDaily_(vf, socDaily_(d, chk), first);
   const week = stops.filter(x => x.to > Date.now() - 7 * 86400000);
   const out = {
     v: DERIVED_V, pending_days: d.todo.length, capacity: cap,
     soc: { shown: shown, settled: settled, note: note, false_full: ff, soc100_v: b.settings ? b.settings.soc100 : null },
+    soc_daily: socDaily.slice(0, 120), health: health_(b, st, cap, socDaily, c.date),
     sessions: sessions.slice(0, 80), places: places,
     next_charge: nextCharge_(sessions, places, rows, settled, st.mode === 'Charging'),
     energy: energy_(daily, trips, price, set.petrol || PETROL_RS),
@@ -1797,6 +1827,138 @@ function analysis_(ss, vf, vid, v, trips, charges, daily, tz) {
   PropertiesService.getScriptProperties().setProperty('AN:' + normVid_(vid),
     JSON.stringify({ t: Date.now(), off: r2_(chk.now), real_ah: cap.real_ah, soh: cap.soh, app_wrong: cap.app_wrong }));
   return out;
+}
+
+/** Percent used and charged each day, on the corrected SOC. Moves of 1 % back and forth are not counted. */
+function socDaily_(d, chk) {
+  const out = {};
+  let ref = null, dir = 0, off = 0, lastT = 0;
+  Object.keys(d.days).sort().forEach(day => {
+    const rows = d.days[day].rows;
+    if (!rows.length) return;
+    const at = r => r[1] + offAt_(chk.off, r[0]);
+    const pct = x => Math.max(0, Math.min(100, Math.round(x)));
+    const o = { day: day, used: 0, charged: 0, start: pct(at(rows[0])), end: pct(at(rows[rows.length - 1])), min: 100, max: 0 };
+    rows.forEach(r => {
+      const c = at(r), f = c - r[1];
+      if (ref == null || r[0] - lastT > 86400000) { ref = c; dir = 0; }
+      else if (f - off > 0.5) ref += f - off; // the correction ended at an honest 100 %: nothing was charged
+      const cut = f - off < -0.5;
+      off = f;
+      lastT = r[0];
+      const m = c - ref;
+      if (cut) { // a false rise was found: take back what it added, it is not use
+        o.charged = Math.max(0, o.charged + Math.min(0, m));
+        if (m < 0) ref = c;
+        return;
+      }
+      if (m && (Math.sign(m) === dir || Math.abs(m) >= 2)) {
+        if (m > 0) o.charged += m; else o.used -= m;
+        dir = Math.sign(m);
+        ref = c;
+      }
+    });
+    rows.forEach(r => {
+      o.min = Math.min(o.min, pct(at(r)));
+      o.max = Math.max(o.max, pct(at(r)));
+    });
+    const z = rows[rows.length - 1];
+    o.used = Math.round(o.used);
+    o.charged = Math.round(o.charged);
+    o.ah_out = r2_(z[3]);
+    o.ah_in = r2_(z[2]);
+    out[day] = o;
+  });
+  return out;
+}
+
+/** The daily percentages, kept for good in battery_daily.json (derived.json only covers the last days). */
+function keepDaily_(vf, days, oldest) {
+  const it = vf.getFilesByName('battery_daily.json');
+  const file = it.hasNext() ? it.next() : null;
+  const was = file ? file.getBlob().getDataAsString() : '';
+  const all = parse_(was) || {};
+  Object.keys(days).forEach(k => { if (!all[k] || k > oldest) all[k] = days[k]; });
+  const text = JSON.stringify(all);
+  if (text !== was) {
+    if (file) file.setContent(text); else vf.createFile('battery_daily.json', text, 'application/json');
+  }
+  return Object.keys(all).sort().reverse().map(k => all[k]);
+}
+
+/** Battery health: what the BMS says, what the app says, what was counted, and what age and use would give. */
+function health_(b, st, cap, daily, made) {
+  const num = x => (Number(x) > 0 ? Number(x) : null);
+  const cycles = Math.max(Number(b.cycles) || 0, Number((b.health || {}).efc) || 0);
+  const t = made ? Date.parse(made) : NaN;
+  const years = t > 0 && t < Date.now() ? (Date.now() - t) / (365.25 * 86400000) : null;
+  const known = cycles > 0 || years != null;
+  const expected = known ? Math.max(0, 100 - cycles / RATED_CYCLES * FADE_CYCLES - (years || 0) * FADE_YEAR) : null;
+  const full = daily.slice(1, 31); // today is not over
+  const perDay = full.length >= 5 ? full.reduce((a, x) => a + x.used, 0) / full.length : null;
+  const now = cap.soh || expected;
+  const perYear = perDay == null ? null : perDay / 100 * 365.25 / RATED_CYCLES * FADE_CYCLES + FADE_YEAR;
+  return {
+    bms: num(b.soh), app: num(st.soh), measured: cap.soh, expected: expected == null ? null : r1_(expected),
+    cycles: cycles ? r1_(cycles) : null, age_years: years == null ? null : r1_(years), used_per_day: perDay == null ? null : Math.round(perDay),
+    years_left: now && perYear ? r1_(Math.max(0, (now - END_SOH) / perYear)) : null,
+    basis: known ? 'Estimate from ' + Math.round(cycles) + ' full cycles (rating: ' + RATED_CYCLES + ' cycles to ' + END_SOH + '%)' +
+      (years == null ? '; the age is not known, so it is not counted' : ' and ' + r1_(years) + ' years since the conversion (assumed ' + FADE_YEAR + '% a year)') +
+      '. Years left: until ' + END_SOH + '%' : 'Not known yet: no cycle count and no conversion date',
+  };
+}
+
+function r1_(x) {
+  return Math.round(x * 10) / 10;
+}
+
+/**
+ * The cells at every percent of charge: newest reading wins, readings at low current come first.
+ * Percent is the corrected SOC. Days before cells were saved only have the lowest and highest cell (cells: null).
+ */
+function socMap_(ss, root, vid, tz) {
+  const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
+  if (!v) return { ok: false, error: 'no such vehicle' };
+  const vf = folder_(root, clean_(vid)), bt = (v.status || {}).battery || {};
+  const nominal = Number(bt.nominal_ah) || Number((customerOf_(ss, vid) || {}).ah) || 305;
+  const d = derived_(vf, vid, tz), joined = joinRows_(d), off = socCheck_(joined, nominal).off;
+  const by = {}, days = {};
+  const add = x => {
+    if (!(x.soc >= 0 && x.soc <= 100)) return;
+    const o = by[x.soc], low = Math.abs(x.i) < LOW_AMPS;
+    if (!o) { by[x.soc] = Object.assign({ n: 1 }, x); return; }
+    const olow = Math.abs(o.i) < LOW_AMPS;
+    const better = !!x.cells !== !!o.cells ? !!x.cells : low !== olow ? low : x.t > o.t;
+    by[x.soc] = Object.assign({}, better ? x : o, { n: o.n + 1 });
+  };
+  const pct = (soc, t) => Math.round(Math.max(0, Math.min(100, soc + offAt_(off, t))));
+  joined.forEach(r => {
+    if (r[7] > 0 && r[8] > 0) add({ soc: pct(r[1], r[0]), shown: r[1], t: r[0], i: r[6], temp: null, cells: null, ir: null, v_lo: r[7], v_hi: r[8] });
+  });
+  const med = [];
+  daysOf_(Date.now() - 20 * 86400000, Date.now(), tz).forEach(day => {
+    csvRows_(dayFile_(vf, 'cells', day), tz).forEach(r => {
+      const n = r[4], cells = r.slice(5, 5 + n), ir = r.slice(5 + n, 5 + 2 * n);
+      if (!(n > 0) || cells.length !== n) return;
+      days[day] = 1;
+      const x = { soc: pct(r[1], r[0]), shown: r[1], t: r[0], i: r[2], temp: r[3], cells: cells, ir: ir.some(q => q != null) ? ir : null,
+        v_lo: Math.min.apply(null, cells), v_hi: Math.max.apply(null, cells) };
+      add(x);
+      med.push(x);
+    });
+  });
+  const rows = Object.keys(by).map(k => by[k]).sort((a, b) => a.soc - b.soc);
+  // each cell against the middle cell, nearly empty and nearly full: shows weak and early-full cells
+  const n = med.length ? med[med.length - 1].cells.length : 0, cells = [];
+  const dev = (list, j) => {
+    const q = list.filter(x => x.cells.length === n && Math.abs(x.i) < LOW_AMPS).map(x => (x.cells[j] - median_(x.cells)) * 1000);
+    return q.length ? Math.round(median_(q)) : null;
+  };
+  const low = med.filter(x => x.soc <= 20), high = med.filter(x => x.soc >= 95);
+  const irs = med.filter(x => x.ir && x.ir.length === n).sort((a, b) => b.t - a.t)[0];
+  for (let j = 0; j < n; j++) cells.push({ cell: j + 1, low_mv: dev(low, j), high_mv: dev(high, j), ir: irs ? irs.ir[j] : null });
+  return { ok: true, from: rows.length ? Math.min.apply(null, rows.map(x => x.t)) : null, days: Object.keys(days).length, rows: rows, cells: cells,
+    note: 'Resistance is the driver app\'s running figure from load steps at the time of the reading. Rows without cells come from older logs, which only kept the lowest and highest cell.' };
 }
 
 /** One charging session for a graph: [t, cleaned SOC, V, A, lowest cell, highest cell, °C, SOC the BMS showed]. */
