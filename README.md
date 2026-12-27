@@ -41,3 +41,6 @@ screen on narrow and wide phones.
 - `lib/ui/drive/` the look: scene, charts, map; `lib/ui/screens/` the tabs; `lib/ui/pages/` the pages behind them
 - `tool/android/` background service, boot receiver, notifications (Kotlin) and resources
 - `tool/make_icons.py` app icon and splash (`python3 tool/make_icons.py logo.png` for the real logo)
+
+## Inverter
+`inverter/` is a separate project: an ESP32 and app for a Ziewnic solar inverter ([inverter/README.md](inverter/README.md)).
