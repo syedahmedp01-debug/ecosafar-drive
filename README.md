@@ -15,7 +15,8 @@ https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/Ec
 - Joins interrupted charges into one session and marks the times without data in its curves.
 - Colours the route by speed, removes GPS jumps, and splits each trip's energy into tyres, air,
   brakes, standing and the rest.
-- Range by speed and "Can I reach" on the map, savings and CO2 against petrol.
+- Range that learns from the car's own trips and, while driving, from the journey under way. Range by speed and
+  "Can I reach" on the map, savings and CO2 against petrol.
 - Insights: what the car's own readings show, each with the numbers behind it, worked out on the phone.
 - Driving display for the dashboard or mirrored in the windscreen.
 - Shares a trip live, a battery passport for a buyer, and the car itself with any browser (iPhone, computer).
