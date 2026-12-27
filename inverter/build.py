@@ -1,0 +1,52 @@
+"""Puts the app (app/) into one page and hands it to everyone who shows it:
+the ESP32 (EcoInverter/page.h), the server (cloud/EcoInverter.gs) and the phone app (android/.../assets/index.html).
+usage: python3 inverter/build.py          writes them
+       python3 inverter/build.py --check  only looks whether they are up to date (CI)"""
+import base64, gzip, hashlib, pathlib, re, sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+APP = HERE / 'app'
+
+
+def page():
+    font = lambda w: base64.b64encode((APP / 'fonts' / f'Barlow-{w}.woff2').read_bytes()).decode()
+    css = (APP / 'style.css').read_text().replace('%%FONT500%%', font('Medium')).replace('%%FONT600%%', font('SemiBold'))
+    css = re.sub(r'\s*\n\s*', '', re.sub(r'/\*.*?\*/', '', css, flags=re.S))
+    js = '\n'.join(p.read_text() for p in sorted((APP / 'js').glob('*.js')))
+    js = re.sub(r'^\s*//.*\n', '', js, flags=re.M)  # whole-line comments
+    js = re.sub(r'^[ \t]+', '', js, flags=re.M)
+    assert '</script' not in js
+    return (APP / 'index.html').read_text().replace('%%CSS%%', css).replace('%%JS%%', js)
+
+
+def outputs():
+    html = page()
+    packed = gzip.compress(html.encode(), 9, mtime=0)
+    tag = hashlib.sha256(packed).hexdigest()[:12]
+    rows = [','.join(map(str, packed[i:i + 40])) for i in range(0, len(packed), 40)]
+    yield HERE / 'EcoInverter' / 'page.h', (
+        '// Made by ../build.py from ../app: do not edit.\n#pragma once\n#include <pgmspace.h>\n'
+        f'#define PAGE_TAG "\\"{tag}\\""\nstatic const uint8_t PAGE[] PROGMEM = {{\n' + ',\n'.join(rows) + '};\n')
+    script = HERE / 'cloud' / 'EcoInverter.gs'
+    if script.exists():
+        b64 = base64.b64encode(packed).decode()
+        lines = "' +\n  '".join(b64[i:i + 1000] for i in range(0, len(b64), 1000))
+        text = script.read_text()
+        new = re.sub(r"(// PAGE START.*?\n).*?(// PAGE END)", lambda m: m[1] + f"const PAGE = '{lines}';\n" + m[2], text, flags=re.S)
+        yield script, new
+    assets = HERE / 'android' / 'app' / 'src' / 'main' / 'assets'
+    if assets.parent.exists():
+        yield assets / 'index.html', html
+
+
+stale = []
+for path, text in outputs():
+    if path.exists() and path.read_text() == text:
+        continue
+    stale.append(str(path.relative_to(HERE)))
+    if '--check' not in sys.argv:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+print(f'page {len(page()) // 1024} KB, packed {len(gzip.compress(page().encode(), 9)) // 1024} KB;', 'written: ' + ', '.join(stale) if stale else 'all up to date')
+if stale and '--check' in sys.argv:
+    sys.exit('Run python3 inverter/build.py and commit the result.')

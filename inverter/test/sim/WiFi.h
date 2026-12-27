@@ -3,12 +3,31 @@
 #define WL_CONNECTED 3
 #define WIFI_AP_STA 3
 #define WIFI_STA 1
-struct Ip { String toString() const { return "192.168.1.9"; } };
-struct {
-  int state = 0;
+#define WIFI_SCAN_RUNNING (-1)
+#define WIFI_SCAN_FAILED (-2)
+#define WIFI_AUTH_OPEN 0
+struct IPAddress { std::string s; String toString() const { return s; } };
+struct SimWifi {
+  int state = 0, scan = WIFI_SCAN_FAILED;
+  std::string joined;
   int status() { return state; }
-  Ip localIP() { return Ip(); } Ip softAPIP() { return Ip(); }
-  int RSSI() { return -50; } int softAPgetStationNum() { return 0; }
-  void mode(int) {} bool softAP(const char*, const char*) { return true; } void softAPdisconnect(bool) {}
-  void disconnect() {} void begin(const char*, const char*) {} void persistent(bool) {} void setHostname(const char*) {} void setAutoReconnect(bool) {}
-} static WiFi;
+  IPAddress localIP() { return {"127.0.0.1"}; }
+  IPAddress softAPIP() { return {"192.168.4.1"}; }
+  int RSSI() { return -58; }
+  int softAPgetStationNum() { return 0; }
+  void mode(int) {}
+  bool softAP(const char*, const char*) { return true; }
+  void softAPdisconnect(bool) {}
+  void disconnect() { state = 0; }
+  void begin(const char* n, const char* p) { joined = n; state = p && !strcmp(p, "wrongpass") ? 0 : WL_CONNECTED; }
+  void persistent(bool) {}
+  void setHostname(const char*) {}
+  void setAutoReconnect(bool) {}
+  int scanComplete() { return scan; }
+  void scanNetworks(bool) { scan = 3; }
+  void scanDelete() { scan = WIFI_SCAN_FAILED; }
+  String SSID(int i) { static const char* n[] = {"Home", "PTCL-BB", "Neighbour"}; return n[i]; }
+  int RSSI(int i) { return -48 - 14 * i; }
+  int encryptionType(int i) { return i == 2 ? WIFI_AUTH_OPEN : 3; }
+};
+extern SimWifi WiFi;

@@ -1,0 +1,369 @@
+// ---------------------------------------------------------------- screens around the app, and the start
+const TABS = [['now', 'Now', NOW, drawNow], ['energy', 'Energy', ENERGY, drawEnergy], ['set', 'Settings', SETTINGS, drawSettings], ['bell', 'Alerts', ALERTS, drawAlerts], ['more', 'More', MORE, drawMore]];
+const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); } };
+
+function showTab(id) {
+  const fresh = S.tab !== id || !$('#page') || !$('#page').firstChild;
+  S.tab = id;
+  S.screen = '';
+  if (!$('#page')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
+  document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.do === 'tab:' + id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (fresh) { $('#page').className = 'tab-' + id; $('#page').innerHTML = TABS.find(x => x[0] === id)[2](); scrollTo(0, 0); }
+  draw();
+  if (id === 'energy') loadHistory();
+}
+
+// No inverter yet: says what the box feels on its two wires.
+function finder() {
+  const s = S.state, body = $('.tab-now .body');
+  if (!body) return;
+  let box = $('#finder');
+  if (!s || s.ever) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('section'); box.id = 'finder'; body.prepend(box); }
+  const w = s.wires || {}, pins = w.pins || [16, 17], felt = c => c === 'n' ? ['bad', 'nothing felt'] : c === 'h' ? ['good', 'converter board felt'] : ['good', 'wire felt'];
+  const why = w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
+    : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Check the plug in the inverter and the two wires on the box.'
+    : w.a === 'n' || w.b === 'n' ? `The wire on pin ${w.a === 'n' ? pins[0] : pins[1]} is loose or on the wrong contact.`
+    : 'Both wires are felt, but the inverter does not answer. Is it switched on? Is the plug in the port marked RS232 or COM, and not in the one for the battery (BMS)?';
+  paint(box, `<div class="panel"><h2>Looking for the inverter</h2><p>${why}</p><div class="wires">${[w.a, w.b].map((c, i) => `<div class="${felt(c)[0]}"><i></i><b>Pin ${pins[i]}</b><span>${felt(c)[1]}</span></div>`).join('')}</div><p class="dim">The box tries every language and both ways round, again and again. Nothing is changed in the inverter while it looks.</p></div>`);
+}
+
+// ---------- first start: Wi-Fi and PIN ----------
+
+function startSetup() {
+  S.setup = {nets: null, ssid: '', other: false, text: '', done: null};
+  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  drawSetup();
+  scan();
+}
+async function scan() {
+  for (let i = 0; i < 12 && S.screen === 'setup'; i++) {
+    try {
+      const r = await S.link.scan();
+      if (!r.busy) { const seen = {}; S.setup.nets = r.list.filter(n => n[0] && !seen[n[0]] && (seen[n[0]] = 1)).sort((a, b) => b[1] - a[1]); return drawSetup(); }
+    } catch (e) { S.setup.text = ANSWER.nobox; }
+    await wait(1200);
+  }
+}
+function drawSetup() {
+  const u = S.setup, has = S.state && S.state.setup;
+  if (u.done) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1><p>Put this phone back into the Wi-Fi <b>${esc(u.ssid)}</b>. Then open</p><p class="code">http://inverter.local</p><p>or, if that does not open, <b>http://${esc(u.done)}</b></p><p class="dim">Tip: in Chrome choose "Add to Home screen", then it opens like an app.</p><button class="btn main" data-do="setupdone">Go on</button></div>`);
+  const keep = {pass: $('#s-pass') && $('#s-pass').value, pin: $('#s-pin') && $('#s-pin').value, name: $('#s-name') && $('#s-name').value};
+  paint($('#page'), `<div class="center"><h1>${has ? 'Change the Wi-Fi' : 'Put the box into your Wi-Fi'}</h1><p>Choose your home Wi-Fi. The box needs 2.4 GHz.</p>
+<div class="choices">${u.nets ? u.nets.map((n, i) => `<button role="radio" aria-checked="${!u.other && u.ssid === n[0]}" data-do="net:${i}"><span class="grow"><b>${esc(n[0])}</b><small>${n[1] > -60 ? 'strong' : n[1] > -75 ? 'fair' : 'weak'}${n[2] ? '' : ', open'}</small></span>${ic('wifi')}</button>`).join('') + `<button role="radio" aria-checked="${u.other}" data-do="net:other"><span class="grow"><b>Another name</b></span></button>` : '<div class="empty"><span class="spin"></span> Looking for networks</div>'}</div>
+${u.other ? `<label class="field"><span>Name of the Wi-Fi</span><input id="s-name" autocapitalize="none" autocomplete="off" maxlength="32"></label>` : ''}
+<label class="field"><span>Wi-Fi password</span><input id="s-pass" type="text" autocapitalize="none" autocomplete="off" maxlength="63"></label>
+<label class="field"><span>${has ? 'PIN of the box' : 'Choose a PIN for the box'}</span><input id="s-pin" type="text" inputmode="numeric" autocomplete="off" maxlength="12"><small>${has ? '' : '4 to 12 digits. It is asked before every change.'}</small></label>
+${u.text ? `<div class="note ${u.busy ? '' : 'bad'}">${u.busy ? '<span class="spin"></span>' : ic('warn')}<div>${esc(u.text)}</div></div>` : ''}<button class="btn main" data-do="setupsave"${u.busy ? ' disabled' : ''}>Connect</button>${has ? '<button class="btn quiet" data-do="setupdone">Back</button>' : ''}</div>`);
+  for (const k in keep) if (keep[k] && $('#s-' + k)) $('#s-' + k).value = keep[k];
+}
+async function saveSetup() {
+  const u = S.setup, pin = $('#s-pin').value.trim();
+  u.ssid = u.other ? $('#s-name').value.trim() : u.ssid;
+  if (!u.ssid) { u.text = ANSWER.ssid; return drawSetup(); }
+  u.busy = true;
+  u.text = 'The box is joining ' + u.ssid;
+  const pass = $('#s-pass').value;
+  drawSetup();
+  const r = await S.link.setup({ssid: u.ssid, pass}, pin);
+  if (!r.ok) { u.busy = false; u.text = answer(r); return drawSetup(); }
+  keepPin(pin, false);
+  let away = 0;
+  for (let i = 0; i < 20; i++) {
+    await wait(2000);
+    try {
+      const s = await S.link.state();
+      if (s.online && s.ip) { S.state = s; u.done = s.ip; if (Phone) keepPhone({ip: s.ip, id: s.id}); return drawSetup(); }
+      away = 0;
+    } catch (e) { if (++away > 5) break; }
+  }
+  u.busy = false;
+  u.text = away > 5 ? `This phone has lost the box, which is normal when it changes over. Go into the Wi-Fi ${u.ssid} and open http://inverter.local` : `The box could not join ${u.ssid}. Check the password and try again.`;
+  drawSetup();
+}
+
+// ---------- server: signing in ----------
+
+async function startLogin(url) {
+  S.screen = 'login';
+  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  paint($('#page'), '<div class="center"><span class="spin"></span></div>');
+  const h = await new Server(url, '', '').ask({action: 'hello'});
+  S.login = {url, ready: h.ready, text: h.ok ? '' : answer(h)};
+  drawLogin();
+}
+function drawLogin() {
+  const l = S.login;
+  paint($('#page'), `<form class="center" id="login"><h1>${l.ready === false ? 'Create your password' : 'Sign in'}</h1><p>${l.ready === false ? 'It protects your inverter on the internet. At least 8 characters. You need it once on every phone.' : 'The password of your EcoSafar Inverter server.'}</p>
+<label class="field"><span>Password</span><input id="l-pw" type="password" autocomplete="${l.ready === false ? 'new-password' : 'current-password'}"></label>${l.ready === false ? '<label class="field"><span>Once more</span><input id="l-pw2" type="password" autocomplete="new-password"></label>' : ''}
+${l.text ? `<div class="note bad">${ic('warn')}<div>${esc(l.text)}</div></div>` : ''}<button class="btn main"${l.busy ? ' disabled' : ''}>${l.ready === false ? 'Create' : 'Sign in'}</button>${Phone ? '<button type="button" class="btn quiet" data-do="find">Back</button>' : ''}</form>`);
+}
+async function sendLogin() {
+  const l = S.login, pw = $('#l-pw').value, two = $('#l-pw2');
+  if (two && two.value !== pw) { l.text = 'The two are not the same.'; return drawLogin(); }
+  l.busy = true; l.text = '';
+  drawLogin();
+  const r = await new Server(l.url, '', '').ask({action: l.ready === false ? 'create' : 'login', password: pw});
+  l.busy = false;
+  if (!r.ok) { l.text = answer(r); return drawLogin(); }
+  store.set('token', r.token);
+  startServer(l.url, r.token);
+}
+async function startServer(url, token) {
+  const l = new Server(url, token, store.get('box', ''));
+  const r = await l.ask({action: 'list'});
+  if (!r.ok) { if (r.code !== 'login') { S.link = l; S.boxes = []; showTab('now'); run(); } return; }
+  S.boxes = r.boxes;
+  if (!r.boxes.some(b => b.id === l.box)) l.box = r.boxes.length ? r.boxes[0].id : '';
+  if (!l.box) return noBoxes(l);
+  if (Phone) keepPhone({server: url, token, box: l.box});
+  store.set('box', l.box);
+  use(l);
+}
+function noBoxes(l) {
+  S.link = l;
+  S.screen = 'none';
+  $('#app').innerHTML = `<main id="page" class="alone"><div class="center"><h1>Your server is ready</h1><p>Now connect the box to it. At home open <b>http://inverter.local</b>, go to <b>More</b>, <b>Connect to the server</b>, and paste this server's link and your password.</p><button class="btn main" data-do="again">Look again</button><button class="btn quiet" data-do="signout">Sign out</button></div></main>`;
+}
+function signOut() {
+  store.set('token', null);
+  if (Phone) { keepPhone({server: '', token: ''}); if (S.link && S.link.far) return startFind(); return; }
+  if (S.link && S.link.far) startLogin(S.link.url);
+}
+
+// ---------- the phone app: at home or away ----------
+
+const phone = () => store.get('phone', {});
+function keepPhone(o) {
+  const p = Object.assign(phone(), o);
+  store.set('phone', p);
+  if (Phone) Phone.remember(JSON.stringify(Object.assign({alerts: alertsOn(), low: (S.state || {}).low || 20}, p)));
+}
+async function atHome(ip) {  // is our box answering at this address?
+  if (!ip) return null;
+  const b = new Box('http://' + ip);
+  try { const s = await b.get('/api/state', 2500); return s.id ? {link: b, state: s} : null; } catch (e) { return null; }
+}
+async function startPhone() {
+  const p = phone();
+  $('#app').innerHTML = '<main id="page" class="alone"><div class="center"><span class="spin"></span></div></main>';
+  const h = p.ip && await atHome(p.ip);
+  if (h && (!p.id || h.state.id === p.id)) return use(h.link);
+  if (p.server && p.token) return startServer(p.server, p.token);
+  if (p.ip) { const found = (await search()).find(b => b.id === p.id); if (found) { keepPhone({ip: found.ip}); return use(new Box('http://' + found.ip)); } }
+  startFind();
+}
+const search = async () => parse((await native('find', 4000)).text) || [];
+async function startFind() {
+  S.link = null;
+  S.screen = 'find';
+  S.found = null;
+  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  drawFind();
+  const setup = await atHome('192.168.4.1');
+  if (S.screen !== 'find') return;
+  if (setup) { S.found = [{ip: '192.168.4.1', name: 'New box', id: setup.state.id}]; return drawFind(); }
+  S.found = await search();
+  if (S.screen === 'find') drawFind();
+}
+function drawFind() {
+  paint($('#page'), `<div class="center"><h1>Find your inverter</h1>
+<div class="choices">${S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(b.name)}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi.</div>'}</div>
+${S.found && !S.found.length ? '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, come back here and search again.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>' : ''}
+${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
+}
+// While away the app looks now and then whether it is home again, and the other way round.
+let lookedAt = 0;
+async function changeOver() {
+  if (!Phone || S.busy || Date.now() - lookedAt < 25000 || $('#sheet').open) return;
+  const p = phone();
+  lookedAt = Date.now();
+  if (S.link.far && p.ip) { const h = await atHome(p.ip); if (h && h.state.id === p.id) use(h.link); }
+  else if (S.link.kind === 'box' && S.bad > 2) {
+    const f = (await search()).find(b => b.id === p.id);
+    if (f && 'http://' + f.ip !== S.link.base) { keepPhone({ip: f.ip}); use(new Box('http://' + f.ip)); }
+    else if (p.server && p.token) startServer(p.server, p.token);
+  }
+}
+
+// ---------- PIN ----------
+
+function keepPin(pin, always) { S.pin = pin; store.set('pin', always ? pin : null); }
+function forgetPin() { S.pin = ''; store.set('pin', null); }
+let pinAnswer = null;
+function havePin() {
+  if (S.link.far || S.pin) return Promise.resolve(true);
+  return new Promise(r => {
+    pinAnswer = r;
+    const b = $('#pinbox');
+    paint(b, `<form id="pinform"><h2>PIN of the box</h2>${S.link.kind === 'demo' ? '<p class="dim">In this demo it is 1234.</p>' : ''}<input class="big" id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN" required><label class="check"><input type="checkbox" id="pinkeep"${store.get('keeppin', true) ? ' checked' : ''}> Remember it on this phone</label><div class="two"><button type="button" class="btn" data-do="pinno">Cancel</button><button class="btn main">OK</button></div></form>`);
+    $('#pin').value = '';
+    b.showModal();
+    $('#pin').focus();
+  });
+}
+function pinDone(v) {
+  const f = pinAnswer;
+  pinAnswer = null;
+  if (v) { const k = $('#pinkeep').checked; store.set('keeppin', k); keepPin($('#pin').value.trim(), k); }
+  if ($('#pinbox').open) $('#pinbox').close();
+  if (f) f(!!v);
+}
+
+// ---------- sheet and toast ----------
+
+function openSheet() { const d = $('#sheet'); if (!d.open) d.showModal(); d.scrollTop = 0; }
+function closeSheet() { edit = tedit = formed = null; if ($('#sheet').open) $('#sheet').close(); }
+let toastTimer = 0;
+function toast(text, good) {
+  const t = $('#toast');
+  t.innerHTML = `<div class="${good ? 'good' : 'bad'}">${ic(good ? 'check' : 'warn')}<span>${esc(text)}</span></div>`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.innerHTML = ''; }, good ? 3200 : 7000);
+}
+
+// ---------- every button ----------
+
+const DO = {
+  tab: showTab, close: closeSheet, open: openSetting, flip, save: saveSetting, choose: v => editTo(+v),
+  nudge: n => { const x = setting(edit.id), l = numbersOf(x), at = nearest(l, edit.v); editTo(l[Math.max(0, Math.min(l.length - 1, at + +n))]); },
+  timer: openTimer, tsave: () => { const t = tedit, l = readTimers(), n = {on: t.on, days: t.days, minute: minutesOf('#t-time'), id: t.id, v: +$('#t-v').value}; if (t.at < 0) l.push(n); else l[t.at] = n; sendTimers(l, e => { if (tedit) { tedit.text = e; drawTimer(); } }); },
+  tdrop: () => { const l = readTimers(); l.splice(tedit.at, 1); sendTimers(l, e => { if (tedit) { tedit.text = e; drawTimer(); } }); },
+  tday: i => { tedit.minute = minutesOf('#t-time'); tedit.v = +$('#t-v').value; tedit.days ^= 1 << +i; drawTimer(); },
+  timeron: i => { const l = readTimers(); l[+i].on = !l[+i].on; sendTimers(l, e => toast(e, false)); },
+  peak: () => { edit = null; tedit = {peak: true}; drawPeak(); openSheet(); },
+  peaksave: () => { const a = minutesOf('#p-from'), b = minutesOf('#p-to'); sendTimers(readTimers().concat([{on: 1, days: 127, minute: a, id: 'output', v: 2}, {on: 1, days: 127, minute: b, id: 'output', v: 1}]), e => { if (tedit) { tedit.text = e; drawPeak(); } }); },
+  restore: () => openForm('Put the saved settings back?', '<p>Every setting that is different now goes back to the saved value. The home may move between grid and battery while this runs. It takes about a minute.</p>', [], 'Yes, put them back', async () => {
+    if (!(await havePin())) return true;
+    const r = await S.link.copy('restore');
+    if (r.code === 'pin') forgetPin();
+    if (!r.ok) return answer(r);
+    formNote('Putting the settings back');
+    for (let i = 0; i < 60; i++) { await wait(2000); await tick(); if (!S.state || S.state.restore !== 'busy') break; }
+    const left = String((S.state || {}).restore || '').split(' ').slice(1);
+    await freshSettings();
+    draw();
+    if (left.length) return 'Not taken by the inverter: ' + left.map(nameOf).join(', ') + '. The rest is back.';
+    toast('The settings are back', true);
+  }),
+  keep: () => openForm('Save a new copy?', '<p>It replaces the copy from before with the settings as they are now.</p>', [], 'Save', async () => {
+    if (!(await havePin())) return true;
+    const r = await S.link.copy('save');
+    if (r.code === 'pin') forgetPin();
+    if (!r.ok) return answer(r);
+    await freshSettings();
+    draw();
+    toast('Saved', true);
+  }),
+  span: v => { S.span = v; if (v === 'month') S.month = new Date(S.day.getFullYear(), S.day.getMonth(), 1); drawEnergy(); loadHistory(); },
+  step: n => { if (S.span === 'month') S.month = new Date(S.month.getFullYear(), S.month.getMonth() + +n, 1); else S.day = addDays(S.day, +n); drawEnergy(); loadHistory(); },
+  pick: k => { S.day = dayOf(+k); S.span = 'day'; drawEnergy(); loadHistory(); }, table: () => { S.table = !S.table; drawEnergy(); },
+  kind: k => { S.kind = k; drawAlerts(); }, pinno: () => pinDone(false),
+  net: i => { const u = S.setup; u.other = i === 'other'; u.ssid = u.other ? '' : u.nets[+i][0]; u.text = ''; drawSetup(); }, setupsave: saveSetup, setupdone: () => { S.screen = ''; if (Phone && S.setup.done) return startPhone(); showTab('now'); },
+  signout: () => { closeSheet(); const l = S.link; if (l && l.ask) l.ask({action: 'logout'}); signOut(); }, again: () => startServer(S.link.url, S.link.token),
+  usebox: id => { S.link.box = id; store.set('box', id); if (Phone) keepPhone({box: id}); use(S.link); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
+  unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); closeSheet(); },
+  mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
+  notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
+  copytext: async () => { const t = $('#reporttext'); try { if (Phone && Phone.share) Phone.share(t.value); else await navigator.clipboard.writeText(t.value); toast('Copied', true); } catch (e) { t.select(); document.execCommand('copy'); toast('Copied', true); } },
+  find: () => { closeSheet(); startFind(); }, found: i => { const b = S.found[+i]; keepPhone({ip: b.ip === '192.168.4.1' ? '' : b.ip, id: b.id}); use(new Box('http://' + b.ip)); },
+  wifisettings: () => Phone.wifiSettings(), away: () => { const u = $('#srv').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast(ANSWER.address, false); store.set('serverurl', u); startLogin(u); }, demo: () => use(new Demo())
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-do]');
+  if (!b) { if (e.target.id === 'sheet') closeSheet(); return; }
+  if (b.disabled) return;
+  const [name, arg] = b.dataset.do.split(/:(.*)/);
+  if (FORMS[name]) FORMS[name](); else if (DO[name]) DO[name](arg);
+});
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('g[data-do]')) { e.preventDefault(); DO.pick(e.target.dataset.do.split(':')[1]); } });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'pinform') pinDone(true); else if (e.target.id === 'login') sendLogin(); else if (e.target.id === 'form') submitForm(e); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'query') { S.query = t.value; drawSettings(); }
+  if (t.id === 'slide') { t.style.setProperty('--f', t.value / Math.max(1, t.max) * 100 + '%'); edit.v = numbersOf(setting(edit.id))[+t.value]; edit.sure = false; edit.result = null; drawDial(); }
+  if (t.id === 'time') { edit.v = minutesOf('#time'); edit.sure = false; drawDial(); }
+  if (t.id === 't-id') { tedit.minute = minutesOf('#t-time'); tedit.id = t.value; tedit.v = (setting(t.value) || {}).v; drawTimer(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'slide' || e.target.id === 'time') drawEditor(); });
+// while the finger is on the slider only the numbers change, not the slider itself
+function drawDial() {
+  const w = said(edit.id, edit.v)[1].match(/^([\d.:]+)(.*)$/), o = $('.dial output'), x = setting(edit.id), b = $('[data-do=save]');
+  if (o) o.innerHTML = w ? `<b>${esc(w[1])}</b>${esc(w[2])}` : `<b class="word">${esc(said(edit.id, edit.v)[1])}</b>`;
+  const same = ok(x.v) && Math.abs(edit.v - x.v) < .001;
+  b.disabled = same;
+  b.classList.remove('sure');
+  b.textContent = same ? 'No change' : 'Save';
+}
+
+// ---------- keeping up to date ----------
+
+async function freshSettings() {
+  try {
+    if (S.link.far) { S.state = await S.link.state(); S.at = Date.now(); }
+    S.settings = await S.link.settings();
+    S.events = await S.link.events();
+  } catch (e) { return; }
+}
+let ticking = false;
+async function tick() {
+  if (ticking || !S.link) return;
+  ticking = true;
+  const l = S.link;
+  try {
+    const s = await l.state();
+    if (S.link !== l) return;
+    S.state = s;
+    S.at = Date.now();
+    S.bad = 0;
+    if (s.setup === false && l.kind === 'box') { if (S.screen !== 'setup') { S.screen = 'setup'; startSetup(); } return; }
+    if (!S.settings || S.settings.rev !== s.rev || (s.linked && !S.settings.list.length)) S.settings = await l.settings();
+    if (S.sawEvents !== s.events) { S.events = await l.events(); S.sawEvents = s.events; }
+  } catch (e) {
+    if (S.link === l) S.bad++;
+  } finally {
+    ticking = false;
+  }
+  if (S.link === l && !(edit && S.busy)) draw();
+}
+let running = 0;
+async function run() {
+  const mine = ++running;
+  while (mine === running) {
+    if (!document.hidden && S.link && !S.busy && S.screen !== 'setup') {
+      await tick();
+      if (S.tab === 'energy' && !S.screen) loadHistory();
+      changeOver();
+    }
+    await wait(S.link ? (S.bad > 2 ? 5000 : S.link.every) : 1000);
+  }
+}
+function use(link) {
+  S.link = link;
+  S.state = S.settings = S.events = null;
+  S.log = [];
+  S.days = [];
+  S.bad = 0;
+  S.sawEvents = -1;
+  S.historyFor = '';
+  S.pin = store.get('pin', '') || '';
+  if (link.kind === 'box' && Phone) setTimeout(() => S.link === link && S.state && keepPhone({id: S.state.id, ip: link.base.slice(7)}), 6000);
+  showTab('now');
+  run();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+addEventListener('resize', () => { if (S.tab === 'energy' && !S.screen) { [$('#p1'), $('#p2')].forEach(p => p && (p._html = '')); drawEnergy(); } });
+// The back button of the phone: true when the app used it.
+window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(); return true; } if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
+
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.createElement('dialog');
+  box.id = 'pinbox';
+  document.body.append(box);
+  box.addEventListener('cancel', e => { e.preventDefault(); pinDone(false); });
+  $('#sheet').addEventListener('close', () => { edit = tedit = formed = null; });
+  if (window.DEMO || /[?&]demo/.test(location.search)) return use(new Demo());
+  if (Phone) return startPhone();
+  if (window.google && window.google.script) { const t = store.get('token', ''); return t ? startServer('', t) : startLogin(''); }
+  use(new Box(''));
+});
