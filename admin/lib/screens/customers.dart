@@ -179,7 +179,7 @@ class _CustomerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phones = Customers.I.phonesOf(c.vehicle);
-    final active = phones.where((p) => p.active).length;
+    final active = phones.where((p) => p.active && !p.web).length;
     return Box(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerPage(c.vehicle))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

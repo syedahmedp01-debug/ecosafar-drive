@@ -1436,7 +1436,7 @@ const p = pending(), defs = [];
 if (p.length) defs.push({id: 'wait', title: 'Waiting for you to activate', html: () => p.map(x => '<div class="pend"><div class="code">' + esc(x.code) + '</div><div class="grow"><b>' + esc(x.name || 'Unknown') + '</b>, ' + esc(x.phone) + (x.asked ? ', asked for <b>' + esc(x.asked) + '</b>' : '') + '<div class="faint sm-t">' + esc(x.model || '') + ' ' + ago(x.requested) + '</div></div>' + btn('activate', 'Activate', 'primary', arg(x.id)) + btn('reject', 'Reject', 'danger', arg(x.id)) + '</div>').join('')});
 defs.push({id: 'book', title: 'Customers and keys', flush: true, html: customerTable});
 return {
-title: 'Customers', sub: many(S.customers.length, 'customer') + ', ' + many(S.phones.filter(x => x.status === 'active').length, 'registered phone'), key: 'customers' + p.length,
+title: 'Customers', sub: many(S.customers.length, 'customer') + ', ' + many(S.phones.filter(x => x.status === 'active' && x.kind !== 'web').length, 'registered phone'), key: 'customers' + p.length,
 head: '<div class="toolbar"><input id="cq" type="search" aria-label="Search customers" placeholder="Search car, name or phone" style="max-width:320px"><span class="grow"></span>' + (S.ver >= 11 ? btn('go', ic('chat') + ' Enquiries' + (S.leadsNew ? ' (' + S.leadsNew + ')' : ''), '', arg('enquiries')) : '') + btn('messageAll', ic('send') + ' Message all') + btn('addCustomer', ic('plus') + ' Add customer', 'primary') + '</div>',
 defs: defs
 };
@@ -1446,7 +1446,7 @@ function customerTable() {
 const q = S.custQuery.trim().toLowerCase(), list = S.customers.filter(c => !q || (c.vehicle + ' ' + c.name + ' ' + c.phone).toLowerCase().indexOf(q) >= 0);
 if (!list.length) return emptyBox('people', S.customers.length ? 'No match.' : 'No customers yet. "Add customer" gives you a key to send on WhatsApp.');
 return '<div class="tw" style="max-height:none"><table><thead><tr><th>Car</th><th>Customer</th><th>Battery</th><th>Key</th><th>Phones</th><th></th></tr></thead><tbody>' + list.map(c => {
-const ph = phonesOf(c.vehicle), act = ph.filter(x => x.status === 'active').length, open = S.custOpen === c.vehicle;
+const ph = phonesOf(c.vehicle), act = ph.filter(x => x.status === 'active' && x.kind !== 'web').length, open = S.custOpen === c.vehicle;
 return '<tr class="click" tabindex="0" aria-expanded="' + open + '" data-do="customer" ' + arg(c.vehicle) + '><td class="nw"><b>' + esc(c.vehicle) + '</b>' + (c.status === 'disabled' ? ' <span class="pill p-bad">off</span>' : '') + '</td><td>' + esc(c.name) + '<div class="faint sm-t">' + esc(c.phone) + '</div></td><td class="nw">' + esc(c.cells) + 'S ' + esc(c.ah) + ' Ah<div class="faint sm-t">' + esc(c.model || '') + '</div></td><td><span class="key nw">' + esc(c.key) + '</span></td><td>' + (act ? '<span class="pill p-park">' + many(act, 'phone') + '</span>' : '<span class="pill p-warn">Not registered</span>') + '</td><td class="r nw">' + btn('copyKey', ic('copy'), 'sm', arg(c.key) + ' aria-label="Copy key"') + ' <a class="btn sm" target="_blank" rel="noopener" href="' + esc(waKey(c)) + '">' + ic('send') + ' WhatsApp</a></td></tr>' +
 (open ? '<tr class="sub-row"><td colspan="6">' + custDetail(c, ph) + '</td></tr>' : '');
 }).join('') + '</tbody></table></div><p class="note" style="padding:0 18px 16px">The customer types the car number and the key in EcoSafar Drive. Only registered phones can send data. A customer who can\'t taps "Ask EcoSafar to activate" and shows up here with a 4-digit code.</p>';
