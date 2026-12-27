@@ -6,6 +6,7 @@ VIEWS.settings = () => {
     title: 'Settings', sub: 'For all cars',
     defs: [
       {id: 'price', title: 'Prices for the savings', w: 6, html: () => '<div class="row2"><label class="f"><span>Petrol, Rs per litre</span><input id="pp" type="number" value="' + esc(s.petrol) + '" placeholder="each car keeps its own"></label><label class="f"><span>Electricity, Rs per unit</span><input id="pk" type="number" value="' + esc(s.kwh) + '" placeholder="each car keeps its own"></label></div><label class="f"><span>EcoSafar support number, shown in the customer app</span><input id="ps2" type="tel" value="' + esc(s.support || '') + '" placeholder="each car keeps its own"></label>' + btn('savePrices', 'Save for all cars', 'primary') + '<p class="note">' + basis() + '</p>'},
+      siteSection(s),
       {id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? 'key saved' : ''), html: () => {
         const a = S.ai;
         if (!a) return loading();

@@ -601,6 +601,7 @@ List<ChargeSession> buildSessions(List<DayDerived> days, List<BatRow> rows, SocC
 
   final out = <ChargeSession>[];
   final ends = <double>[]; // exact ends of the sessions in [out]
+  double? rec; // where the last session's last recorded piece ended
   for (final p in parts) {
     final c = out.isEmpty ? null : out.last;
     if (c != null && p.s - ends.last <= 25 * 60000 && p.s1 >= c.socEnd - 1 && outAh(ends.last, p.s) < 1.5) {
@@ -613,7 +614,11 @@ List<ChargeSession> buildSessions(List<DayDerived> days, List<BatRow> rows, SocC
       c.ah += p.ah;
       c.wh += p.wh;
       if (!p.real) c.estAh += p.ah;
-      if (p.real) c.parts++;
+      if (p.real) {
+        // a recording that only goes on after midnight is the same piece
+        if (rec == null || p.s - rec > 60000) c.parts++;
+        rec = p.e;
+      }
       c.maxA = math.max(c.maxA, p.a);
       if (p.t != null) c.maxTemp = math.max(c.maxTemp ?? -99, p.t!);
       if (p.hi >= c.hi) {
@@ -629,6 +634,7 @@ List<ChargeSession> buildSessions(List<DayDerived> days, List<BatRow> rows, SocC
     out.add(ChargeSession(p.s.round(), p.e.round(), p.s0, p.s1, p.ah, p.wh, p.real ? 0 : p.ah, p.real ? 1 : 0, p.a, p.t, p.hi,
         p.lo, p.lat, p.lon, p.real ? [] : [Gap(p.s.round(), p.e.round())]));
     ends.add(p.e);
+    rec = p.real ? p.e : null;
   }
   final list = [for (final c in out) if (c.ah >= 1) c];
   for (final c in list) {

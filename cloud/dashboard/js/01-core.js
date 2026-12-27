@@ -32,6 +32,8 @@ const ICON = {
   chart: '<path d="M4 4v16h16"/><path d="M8 15l3-4 3 2 5-7"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   spark: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'
@@ -62,8 +64,8 @@ const agoText = ms => {
 // kept fresh by a timer, so a page does not have to be drawn again only because a minute has passed
 const ago = ms => (ms ? '<time data-ago="' + Number(ms) + '">' + agoText(ms) + '</time>' : 'never');
 const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60) + ' min'; };
-const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return; } };
-const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const store = (k, v) => { if (window.ES_DEMO) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return; } };
+const load = k => { try { return window.ES_DEMO ? null : localStorage.getItem(k); } catch (e) { return null; } };
 const waNum = p => { let d = String(p || '').replace(/[^0-9]/g, ''); if (d.charAt(0) === '0') d = '92' + d.slice(1); return d; };
 const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const mapUrl = (la, lo) => 'https://maps.google.com/?q=' + Number(la) + ',' + Number(lo);
@@ -77,7 +79,7 @@ const arg = v => 'data-arg="' + esc(v) + '"';
 
 const DRIVE_APK = 'https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk';
 const S = {
-  pw: load('es_pw') || '', remember: !!load('es_pw'), ver: 0,
+  pw: window.ES_DEMO ? 'demo' : load('es_pw') || '', remember: !!load('es_pw'), ver: 0,
   view: 'overview', car: null, tab: 'now', cars: [], alerts: [], customers: [], phones: [], settings: {esp: 'off'},
   updated: 0, sheet: '', folder: '', hist: {}, histAt: {}, live: {}, trail: {}, maps: {}, busy: false, failing: '',
   liveAsked: 0, sort: ['seen', -1], filter: '', carMode: 'all', custOpen: null, custQuery: '', alertType: 'all', timers: []
@@ -88,7 +90,9 @@ const applyTheme = () => { document.documentElement.setAttribute('data-theme', U
 applyTheme();
 
 function api(action, args) {
-  const body = Object.assign({action: action, password: S.pw}, args || {});
+  // trust: this browser's own secret from the server, so wrong passwords typed by strangers can't lock it out
+  const trust = load('es_trust'), body = Object.assign({action: action, password: S.pw}, trust ? {trust: trust} : {}, args || {});
+  if (window.EcoApi) return EcoApi.call(body); // on the EcoSafar website: through its own door to the server
   return new Promise((resolve, reject) => {
     const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); reject(e); };
     if (window.google && google.script && google.script.run) {

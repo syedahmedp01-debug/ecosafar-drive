@@ -1,0 +1,1619 @@
+(function () {
+'use strict';
+const LOGO = 'data:image/png;base64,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';
+const JK = {"params": [{"key": "ovp", "label": "Cell OVP", "group": "Voltage protection", "unit": "V", "min": 3.4, "max": 3.65, "dec": 3, "ro": false, "help": "Charging stops if any cell goes above this."}, {"key": "ovpr", "label": "Cell OVPR", "group": "Voltage protection", "unit": "V", "min": 3.3, "max": 3.6, "dec": 3, "ro": false, "help": "Charging is allowed again below this. Must be lower than OVP."}, {"key": "soc100", "label": "SOC-100% voltage", "group": "Voltage protection", "unit": "V", "min": 3.3, "max": 3.6, "dec": 3, "ro": false, "help": "SOC is reset to 100% at this cell voltage."}, {"key": "rcv", "label": "Cell RCV", "group": "Voltage protection", "unit": "V", "min": 3.3, "max": 3.65, "dec": 3, "ro": false, "help": "Charge voltage requested from a connected inverter."}, {"key": "rfv", "label": "Cell RFV", "group": "Voltage protection", "unit": "V", "min": 3.3, "max": 3.5, "dec": 3, "ro": false, "help": "Float voltage requested from a connected inverter."}, {"key": "uvpr", "label": "Cell UVPR", "group": "Voltage protection", "unit": "V", "min": 2.8, "max": 3.3, "dec": 3, "ro": false, "help": "Discharge is allowed again above this. Must be higher than UVP."}, {"key": "soc0", "label": "SOC-0% voltage", "group": "Voltage protection", "unit": "V", "min": 2.6, "max": 3.2, "dec": 3, "ro": false, "help": "SOC is reset to 0% here. Keep it above UVP."}, {"key": "uvp", "label": "Cell UVP", "group": "Voltage protection", "unit": "V", "min": 2.5, "max": 3.2, "dec": 3, "ro": false, "help": "Discharge stops if any cell drops below this."}, {"key": "pwroff", "label": "Power-off voltage", "group": "Voltage protection", "unit": "V", "min": 2.4, "max": 3.0, "dec": 3, "ro": false, "help": "The BMS switches itself off below this. Keep it below UVP."}, {"key": "sleepv", "label": "Smart-sleep voltage", "group": "Voltage protection", "unit": "V", "min": 2.5, "max": 3.4, "dec": 3, "ro": false, "help": ""}, {"key": "balstart", "label": "Start balance voltage", "group": "Balancer", "unit": "V", "min": 3.0, "max": 3.5, "dec": 3, "ro": false, "help": "Balancing only runs above this cell voltage. 3.40 V is good for LiFePO4."}, {"key": "baltrig", "label": "Balance trigger \u0394", "group": "Balancer", "unit": "V", "min": 0.003, "max": 0.1, "dec": 3, "ro": false, "help": "Balancing starts when cells differ by more than this."}, {"key": "balmax", "label": "Max balance current", "group": "Balancer", "unit": "A", "min": 0.1, "max": 10.0, "dec": 1, "ro": false, "help": ""}, {"key": "maxchg", "label": "Max charge current", "group": "Current protection", "unit": "A", "min": 1.0, "max": 600.0, "dec": 1, "ro": false, "help": "For 305 Ah cells, 150 A (0.5C) or less."}, {"key": "chgdly", "label": "Charge OCP delay", "group": "Current protection", "unit": "s", "min": 1.0, "max": 600.0, "dec": 0, "ro": false, "help": ""}, {"key": "chgocpr", "label": "Charge OCP recovery", "group": "Current protection", "unit": "s", "min": 1.0, "max": 600.0, "dec": 0, "ro": false, "help": ""}, {"key": "maxdsg", "label": "Max discharge current", "group": "Current protection", "unit": "A", "min": 1.0, "max": 600.0, "dec": 1, "ro": false, "help": ""}, {"key": "dsgdly", "label": "Discharge OCP delay", "group": "Current protection", "unit": "s", "min": 1.0, "max": 600.0, "dec": 0, "ro": false, "help": "30 to 60 s is enough. Long delays heat cables."}, {"key": "dsgocpr", "label": "Discharge OCP recovery", "group": "Current protection", "unit": "s", "min": 1.0, "max": 600.0, "dec": 0, "ro": false, "help": ""}, {"key": "scpdly", "label": "Short-circuit delay", "group": "Current protection", "unit": "\u00b5s", "min": 1.0, "max": 1500.0, "dec": 0, "ro": true, "help": "Factory value. Not editable here."}, {"key": "scpr", "label": "Short-circuit recovery", "group": "Current protection", "unit": "s", "min": 1.0, "max": 600.0, "dec": 0, "ro": false, "help": ""}, {"key": "chgotp", "label": "Charge OTP", "group": "Temperature protection", "unit": "\u00b0C", "min": 30.0, "max": 80.0, "dec": 1, "ro": false, "help": "50 \u00b0C keeps the cells healthy."}, {"key": "chgotpr", "label": "Charge OTPR", "group": "Temperature protection", "unit": "\u00b0C", "min": 25.0, "max": 75.0, "dec": 1, "ro": false, "help": ""}, {"key": "chgutp", "label": "Charge UTP", "group": "Temperature protection", "unit": "\u00b0C", "min": -20.0, "max": 15.0, "dec": 1, "ro": false, "help": "Never charge LiFePO4 below 0 \u00b0C. 2 \u00b0C is safe."}, {"key": "chgutpr", "label": "Charge UTPR", "group": "Temperature protection", "unit": "\u00b0C", "min": -15.0, "max": 20.0, "dec": 1, "ro": false, "help": ""}, {"key": "dsgotp", "label": "Discharge OTP", "group": "Temperature protection", "unit": "\u00b0C", "min": 40.0, "max": 80.0, "dec": 1, "ro": false, "help": ""}, {"key": "dsgotpr", "label": "Discharge OTPR", "group": "Temperature protection", "unit": "\u00b0C", "min": 35.0, "max": 75.0, "dec": 1, "ro": false, "help": ""}, {"key": "dsgutp", "label": "Discharge UTP", "group": "Temperature protection", "unit": "\u00b0C", "min": -40.0, "max": 10.0, "dec": 0, "ro": false, "help": ""}, {"key": "dsgutpr", "label": "Discharge UTPR", "group": "Temperature protection", "unit": "\u00b0C", "min": -35.0, "max": 15.0, "dec": 0, "ro": false, "help": ""}, {"key": "mosotp", "label": "MOSFET OTP", "group": "Temperature protection", "unit": "\u00b0C", "min": 50.0, "max": 110.0, "dec": 1, "ro": false, "help": ""}, {"key": "mosotpr", "label": "MOSFET OTPR", "group": "Temperature protection", "unit": "\u00b0C", "min": 45.0, "max": 100.0, "dec": 1, "ro": false, "help": ""}, {"key": "capacity", "label": "Battery capacity", "group": "Battery", "unit": "Ah", "min": 10.0, "max": 2000.0, "dec": 1, "ro": false, "help": "Used by the BMS for SOC. 305 for AESC 305 Ah cells."}], "switches": [{"key": "charge", "label": "Charge MOSFET", "help": "Off = the battery cannot be charged."}, {"key": "discharge", "label": "Discharge MOSFET", "help": "Off = the car gets no power."}, {"key": "balancer", "label": "Balancer", "help": ""}, {"key": "notemp", "label": "Disable battery temperature", "help": "Only for a broken sensor, and only for a short time."}, {"key": "ocp2", "label": "Discharge OCP 2", "help": ""}, {"key": "float", "label": "Charging float mode", "help": ""}, {"key": "sleep", "label": "Smart sleep", "help": "Keep off for EV use."}, {"key": "display", "label": "Display always on", "help": ""}, {"key": "alarmint", "label": "Intermittent alarm", "help": ""}, {"key": "heating", "label": "Heating", "help": ""}]};
+const ICON = {
+home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+car: '<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="13" r="1"/><circle cx="16.5" cy="13" r="1"/>',
+people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>',
+bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>',
+gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+refresh: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
+bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+play: '<path d="M7 4l13 8-13 8z"/>',
+stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/>',
+send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+plus: '<path d="M12 5v14M5 12h14"/>',
+out: '<path d="M15 4h4v16h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
+info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/>',
+route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7"/>',
+sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
+back: '<path d="M15 18l-6-6 6-6"/>',
+leaf: '<path d="M5 19c0-9 5-14 15-15 0 10-5 15-13 15-1.5 0-2-.5-2-1"/><path d="M5 21c1-5 4-8 9-11"/>',
+search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>',
+sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+down: '<path d="M6 9l6 6 6-6"/>',
+chart: '<path d="M4 4v16h16"/><path d="M8 15l3-4 3 2 5-7"/>',
+trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+spark: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',
+chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>',
+globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+pause: '<path d="M8 5v14M16 5v14"/>',
+chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'
+};
+const ic = (n, s) => '<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (s || 1.8) + '" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const n = v => { const x = typeof v === 'number' ? v : parseFloat(v); return isFinite(x) ? x : null; };
+const f = (v, d, unit) => { const x = n(v); if (x == null) return '—'; return x.toLocaleString('en-PK', {maximumFractionDigits: d || 0, minimumFractionDigits: d || 0}) + (unit ? '<small>' + unit + '</small>' : ''); };
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+const pad = x => (x < 10 ? '0' : '') + x;
+const sum = (a, g) => a.reduce((t, x) => t + (n(g ? g(x) : x) || 0), 0);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const median = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? (b[(b.length - 1) >> 1] + b[b.length >> 1]) / 2 : null; };
+const many = (k, one, more) => k + ' ' + (k === 1 ? one : (more || one + 's'));
+const day = ms => new Date(ms).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dt = ms => (ms ? day(ms) + ' ' + hm(ms) : '—');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const agoText = ms => {
+if (!ms) return 'never';
+const s = (Date.now() - ms) / 1000;
+if (s < 60) return 'just now';
+if (s < 3600) return Math.floor(s / 60) + ' min ago';
+if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+return Math.floor(s / 86400) + ' d ago';
+};
+const ago = ms => (ms ? '<time data-ago="' + Number(ms) + '">' + agoText(ms) + '</time>' : 'never');
+const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60) + ' min'; };
+const store = (k, v) => { if (window.ES_DEMO) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return; } };
+const load = k => { try { return window.ES_DEMO ? null : localStorage.getItem(k); } catch (e) { return null; } };
+const waNum = p => { let d = String(p || '').replace(/[^0-9]/g, ''); if (d.charAt(0) === '0') d = '92' + d.slice(1); return d; };
+const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const mapUrl = (la, lo) => 'https://maps.google.com/?q=' + Number(la) + ',' + Number(lo);
+const out = (href, text) => '<a target="_blank" rel="noopener" href="' + esc(href) + '">' + text + '</a>';
+const kv = (k, v) => '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>';
+const stat = (l, v, u, col) => '<div class="stat"><div class="l">' + l + '</div><div class="v"' + (col ? ' style="color:' + col + '"' : '') + '>' + v + (u ? '<small>' + u + '</small>' : '') + '</div></div>';
+const emptyBox = (icon, text) => '<div class="empty">' + ic(icon) + esc(text) + '</div>';
+const loading = () => '<div class="loading"><span class="spin"></span></div>';
+const btn = (act, label, cls, attrs) => '<button type="button" class="btn ' + (cls || '') + '" data-do="' + act + '" ' + (attrs || '') + '>' + label + '</button>';
+const arg = v => 'data-arg="' + esc(v) + '"';
+const DRIVE_APK = 'https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk';
+const S = {
+pw: window.ES_DEMO ? 'demo' : load('es_pw') || '', remember: !!load('es_pw'), ver: 0,
+view: 'overview', car: null, tab: 'now', cars: [], alerts: [], customers: [], phones: [], settings: {esp: 'off'},
+updated: 0, sheet: '', folder: '', hist: {}, histAt: {}, live: {}, trail: {}, maps: {}, busy: false, failing: '',
+liveAsked: 0, sort: ['seen', -1], filter: '', carMode: 'all', custOpen: null, custQuery: '', alertType: 'all', timers: []
+};
+const UI = Object.assign({hidden: {}, shut: {}, theme: 'dark', cards: 0}, (() => { try { return JSON.parse(load('es_ui')) || {}; } catch (e) { return {}; } })());
+const saveUI = () => store('es_ui', JSON.stringify(UI));
+const applyTheme = () => { document.documentElement.setAttribute('data-theme', UI.theme === 'light' ? 'light' : 'dark'); };
+applyTheme();
+function api(action, args) {
+const trust = load('es_trust'), body = Object.assign({action: action, password: S.pw}, trust ? {trust: trust} : {}, args || {});
+if (window.EcoApi) return EcoApi.call(body); // on the EcoSafar website: through its own door to the server
+return new Promise((resolve, reject) => {
+const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); reject(e); };
+if (window.google && google.script && google.script.run) {
+google.script.run.withSuccessHandler(done).withFailureHandler(e => reject(new Error(e && e.message ? e.message : String(e)))).dashboardCall(body);
+} else {
+fetch(window.ECOSAFAR_API || 'exec', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(body)})
+.then(r => r.json()).then(done, reject);
+}
+});
+}
+function toast(msg) {
+$$('.toast').forEach(t => t.remove());
+const t = document.createElement('div');
+t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t);
+setTimeout(() => t.remove(), 3200);
+}
+const oops = e => toast(e.message);
+function copy(text, what) {
+const ok = () => toast((what || 'Text') + ' copied');
+const fallback = () => { const a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('Copy: ' + text); } a.remove(); };
+if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+}
+function saveCsv(name, head, rows) {
+const cell = v => { let s = String(v == null ? '' : v); if (/^[=+@]/.test(s) || /^-[^0-9.]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const a = document.createElement('a');
+a.href = URL.createObjectURL(new Blob([[head].concat(rows).map(r => r.map(cell).join(',')).join('\n')], {type: 'text/csv'}));
+a.download = name + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function modal(html, onReady, cls) {
+const back = document.activeElement, d = document.createElement('div');
+d.className = 'modal'; d.innerHTML = '<div class="box ' + (cls || '') + '" role="dialog" aria-modal="true">' + html + '</div>';
+document.body.appendChild(d);
+const close = () => { if (!d.isConnected) return; d.remove(); document.removeEventListener('keydown', key); if (d.onclosed) d.onclosed(); if (back && back.isConnected) back.focus(); };
+const key = e => {
+if (e.key === 'Escape') { close(); return; }
+if (e.key !== 'Tab') return;
+const all = $$('button,input,select,textarea,a[href]', d).filter(x => !x.disabled), a = all[0], z = all[all.length - 1];
+if (!a) return;
+if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+};
+document.addEventListener('keydown', key);
+d.addEventListener('mousedown', e => { if (e.target === d) close(); });
+$$('[data-close]', d).forEach(b => b.addEventListener('click', close));
+if (onReady) onReady(d, close);
+const first = $('input,select,textarea,button', d); if (first) first.focus();
+return d;
+}
+function ask(text, yes, danger) {
+const parts = text.split('\n\n');
+return new Promise(resolve => {
+let answer = false;
+const d = modal('<h2>' + esc(parts[0]) + '</h2>' + (parts[1] ? '<p class="muted">' + esc(parts.slice(1).join(' ')) + '</p>' : '') +
+'<div class="acts"><button class="btn" data-close>Cancel</button><button class="btn ' + (danger ? 'danger' : 'primary') + '" id="ay">' + esc(yes || 'Yes') + '</button></div>',
+(m, close) => $('#ay', m).addEventListener('click', () => { answer = true; close(); }));
+d.onclosed = () => resolve(answer);
+});
+}
+const ACT = {};
+document.addEventListener('click', e => {
+const b = e.target.closest('[data-do]');
+if (!b || b.disabled) return;
+if (e.target.closest('a[href]') && !e.target.closest('a[data-do]')) return;
+if (b.tagName === 'A') e.preventDefault();
+const fn = ACT[b.getAttribute('data-do')];
+if (fn) fn(b.getAttribute('data-arg'), b);
+});
+document.addEventListener('keydown', e => {
+if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-do],th[data-do]')) { e.preventDefault(); e.target.click(); }
+});
+function sectionHtml(view, d) {
+const shut = !!UI.shut[view + '.' + d.id];
+return '<section class="card sec w' + (d.w || 12) + (d.flush ? ' flush' : '') + (d.tall ? ' tall' : '') + (shut ? ' shut' : '') + '" data-sec="' + d.id + '"><header>' +
+'<button type="button" class="fold" data-do="fold" ' + arg(d.id) + ' aria-expanded="' + !shut + '" aria-label="Show or hide ' + esc(d.title) + '">' + ic('down', 2.2) + '</button>' +
+'<h2>' + esc(d.title) + '</h2><span class="meta"></span><span class="grow"></span>' + (d.right || '') + '</header><div class="bd"></div></section>';
+}
+let BOARD = {view: '', defs: []};
+function fillSection(d, soft) {
+const el = $('#board [data-sec="' + d.id + '"]');
+if (!el) return;
+const m = $('.meta', el), meta = d.meta ? d.meta() : '';
+if (m._h !== meta) { m.innerHTML = meta; m._h = meta; }
+if (el.classList.contains('shut')) return; // drawn when it is opened
+const bd = $('.bd', el);
+if (soft && bd._h !== undefined && d.update) { d.update(bd); return; }
+const h = d.html();
+if (bd._h === h) return;
+if (soft && (bd.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $$('textarea', bd).some(t => t.value))) return;
+const sc = $('.tw,.scroll', bd), top = sc ? sc.scrollTop : 0;
+bd.innerHTML = h; bd._h = h;
+const s2 = $('.tw,.scroll', bd); if (s2 && top) s2.scrollTop = top;
+if (d.after) d.after(bd);
+}
+function drawBoard(view, defs, soft) {
+const el = $('#board');
+const shown = defs.filter(d => !(UI.hidden[view] || {})[d.id]);
+const key = view + '|' + shown.map(d => d.id).join();
+if (!soft || el._key !== key) {
+killMaps();
+el._key = key; soft = false;
+el.innerHTML = shown.map(d => sectionHtml(view, d)).join('') || '<div class="card w12">' + emptyBox('sliders', 'Every section of this page is hidden. Use "Sections" at the top to bring them back.') + '</div>';
+}
+BOARD = {view: view, defs: defs};
+shown.forEach(d => fillSection(d, soft));
+}
+ACT.fold = (id, b) => {
+const el = b.closest('[data-sec]'), k = BOARD.view + '.' + id, shut = !el.classList.contains('shut');
+el.classList.toggle('shut', shut); b.setAttribute('aria-expanded', String(!shut));
+if (shut) UI.shut[k] = 1; else delete UI.shut[k];
+saveUI();
+const d = BOARD.defs.find(x => x.id === id);
+if (!shut && d) fillSection(d, true);
+window.dispatchEvent(new Event('resize'));
+};
+ACT.sections = () => {
+const v = BOARD.view, hid = UI.hidden[v] = UI.hidden[v] || {};
+modal('<h2>Sections on this page</h2><p class="muted" style="margin-bottom:12px">Untick what you don\'t need. This computer remembers it.</p>' +
+BOARD.defs.map(d => '<label class="ctl" style="cursor:pointer"><input type="checkbox" data-s="' + d.id + '"' + (hid[d.id] ? '' : ' checked') + '><span class="h">' + esc(d.title) + '</span></label>').join('') +
+'<div class="acts"><button class="btn" id="sall">Show all</button><button class="btn primary" data-close>Done</button></div>',
+d => {
+const set = c => { if (c.checked) delete hid[c.dataset.s]; else hid[c.dataset.s] = 1; };
+d.addEventListener('change', e => { set(e.target); saveUI(); render(); });
+$('#sall', d).addEventListener('click', () => { $$('[data-s]', d).forEach(c => { c.checked = true; set(c); }); saveUI(); render(); });
+});
+};
+setInterval(() => { if (!document.hidden) $$('[data-ago]').forEach(t => { const x = agoText(+t.dataset.ago); if (t.textContent !== x) t.textContent = x; }); }, 20000);
+const LIVE_FRESH = 120000;
+function liveOf(c) { const p = S.live[norm(c.vehicle)]; return p && Date.now() - p.at < LIVE_FRESH ? p : null; }
+function st(c) {
+const s = Object.assign({}, c.status || {}), p = liveOf(c);
+if (p && p.at > (c.seen || 0) - 60000) {
+[['soc', 'soc'], ['voltage', 'v'], ['current', 'i'], ['lat', 'lat'], ['lon', 'lon'], ['mode', 'mode']].forEach(k => { if (p[k[1]] != null && p[k[1]] !== '') s[k[0]] = p[k[1]]; });
+if (p.lat != null) s.gps_t = p.at;
+s.spd = p.spd; s.kw = p.kw;
+}
+return s;
+}
+const lastSeen = c => { const p = liveOf(c); return Math.max(c.seen || 0, p ? p.at : 0); };
+const online = c => Date.now() - lastSeen(c) < 20 * 60000;
+const STATES = {
+drive: ['Driving', 'p-drive live', '#00b5e2'], charge: ['Charging', 'p-charge live', '#2ccb9a'], on: ['Car on', 'p-on', '#a394ff'],
+caroff: ['Car off', 'p-off', '#8ba1ab'], park: ['Parked', 'p-park', '#6abf00'], off: ['Offline', 'p-off', '#8ba1ab']
+};
+function stateKey(c) {
+if (!online(c)) return 'off';
+return {Driving: 'drive', Charging: 'charge', 'Car on': 'on', 'Car off': 'caroff'}[st(c).mode] || 'park';
+}
+function pill(c) { const k = stateKey(c), x = STATES[k]; return '<span class="pill ' + x[1] + '"><span class="dot"></span>' + (k === 'off' && !c.seen ? 'Never seen' : x[0]) + '</span>'; }
+const socCol = s => (s == null ? 'var(--faint)' : s <= 20 ? 'var(--danger)' : s <= 40 ? 'var(--warn)' : 'var(--green)');
+function socBar(v) {
+const x = n(v);
+return '<div class="socbar"><div class="b"><i style="width:' + (x == null ? 0 : clamp(x, 2, 100)) + '%;background:' + socCol(x) + '"></i></div><span class="n">' + (x == null ? '—' : Math.round(x) + '%') + '</span></div>';
+}
+function realSoc(c) {
+const r = hist(c.vehicle), a = r && r.analysis && r.analysis.soc, u = c.summary, s = n(st(c).soc);
+const off = a && n(a.settled) != null && n(a.shown) != null ? a.settled - a.shown : u && n(u.soc_settled) != null && n((c.status || {}).soc) != null ? u.soc_settled - c.status.soc : 0;
+return s == null ? null : clamp(Math.round(s + off), 0, 100);
+}
+function rangeOf(c) {
+const s = st(c), km = n(s.range_km), real = realSoc(c), shown = n(s.soc);
+return km == null ? null : real != null && shown > 0 && shown - real >= 3 ? km * real / shown : km;
+}
+const realNote = c => { const r = realSoc(c), s = n(st(c).soc); return r != null && s - r >= 3 ? '<div class="sm-t" style="color:var(--warn)">really about ' + r + '%</div>' : ''; };
+const problem = c => { const s = st(c); return !!s.alarms || (n(s.soc) != null && n(s.soc) <= 20); };
+const hasLoc = c => { const s = st(c); return n(s.lat) != null && n(s.lon) != null && n(s.lat) !== 0; };
+const custOf = c => S.customers.find(x => norm(x.vehicle) === norm(c.vehicle)) || {};
+const cust = c => (c.device && c.device.customer) || custOf(c).name || '';
+const carBy = v => S.cars.find(c => c.vehicle === v) || {vehicle: v || '', status: {}, device: {}};
+const packOf = c => st(c).battery || null;
+const seriesOf = c => { const b = packOf(c); return (b && b.cells && b.cells.length) || n(custOf(c).cells) || 24; };
+function health(c, key) {
+const s = c.status || {}, cal = (c.cal || {})[key], m = n(s[key]);
+return cal && n(cal.value) != null ? {value: n(cal.value), measured: n(cal.measured) != null ? n(cal.measured) : m, adjusted: true, reason: cal.reason || '', t: cal.t} : {value: m, measured: m, adjusted: false};
+}
+const adjTag = h => (h.adjusted ? ' <span class="pill p-on" title="' + esc('Measured ' + f(h.measured) + (h.reason ? '. ' + h.reason : '')) + '">adjusted</span>' : '');
+const REF = {petrol: 265, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};
+const prices = () => ({petrol: n(S.settings.petrol) || REF.petrol, kwh: n(S.settings.kwh) || REF.kwh, own: n(S.settings.petrol) != null && n(S.settings.kwh) != null});
+function saving(km, kwhOut) {
+const p = prices(), grid = kwhOut / REF.eff;
+return {petrol: km / REF.kmL * p.petrol, power: grid * p.kwh, rs: km / REF.kmL * p.petrol - grid * p.kwh, litres: km / REF.kmL, co2: km / REF.kmL * REF.co2L - grid * REF.co2Kwh};
+}
+const basis = () => { const p = prices(); return 'Compared with a petrol Mehran at ' + REF.kmL + ' km per litre, petrol Rs ' + f(p.petrol) + ', electricity Rs ' + f(p.kwh) + ' per unit' + (p.own ? '' : ' (app defaults, set yours in Settings)') + '. Carbon: ' + REF.co2L + ' kg per litre burnt, ' + REF.co2Kwh + ' kg per grid unit.'; };
+let fails = 0, nextTry = 0;
+function refresh(quiet) {
+if (S.busy || (quiet && Date.now() < nextTry)) return Promise.resolve();
+S.busy = true; spinning(true);
+return Promise.all([api('fleet'), api('customers')]).then(r => {
+S.cars = (r[0].vehicles || []).sort((a, b) => (b.seen || 0) - (a.seen || 0));
+S.alerts = r[0].alerts || []; S.ver = r[0].version || S.ver; leadsSeen(r[0].leads_new);
+takeBook(r[1]);
+S.updated = Date.now(); S.failing = ''; fails = 0; nextTry = 0;
+S.busy = false; spinning(false);
+render(true);
+if (S.view === 'car' && quiet) loadCar(S.car);
+loadHistories();
+}, e => {
+S.busy = false; spinning(false);
+if (/wrong password|Too many/i.test(e.message)) { logout(e.message); return; }
+fails++; nextTry = Date.now() + Math.min(300000, 20000 * Math.pow(2, fails));
+S.failing = e.message; chrome();
+if (!quiet) oops(e);
+});
+}
+function takeBook(r) {
+S.customers = (r.customers || []).sort((a, b) => String(a.vehicle).localeCompare(String(b.vehicle)));
+S.phones = (r.phones || []).sort((a, b) => (b.requested || 0) - (a.requested || 0));
+S.settings = r.settings || {esp: 'off'};
+}
+const pending = () => S.phones.filter(p => p.status === 'pending');
+function loadCar(v) {
+return api('vehicle', {vehicle: v}).then(r => {
+S.ver = r.version || S.ver;
+S.hist[v] = r; S.histAt[v] = Date.now();
+if (r.vehicle) { const i = S.cars.findIndex(c => c.vehicle === v); if (i >= 0 && (r.vehicle.seen || 0) >= (S.cars[i].seen || 0)) S.cars[i] = Object.assign({}, S.cars[i], r.vehicle); }
+if (S.view === 'car' && S.car === v) render(true);
+return r;
+});
+}
+let filling = false;
+const HIST_MAX = 25, HIST_AGE = 10 * 60000;
+function loadHistories() {
+if (filling) return;
+const todo = S.cars.slice(0, HIST_MAX).filter(c => Date.now() - (S.histAt[c.vehicle] || 0) > HIST_AGE).map(c => c.vehicle);
+if (!todo.length) return;
+filling = true;
+const next = () => {
+const v = todo.shift();
+if (!v || !S.pw) { filling = false; if (S.view !== 'car') render(true); return; }
+loadCar(v).then(next, () => { S.histAt[v] = Date.now() - HIST_AGE + 60000; next(); });
+};
+next();
+}
+const hist = v => S.hist[v] || null;
+let liveBusy = false, liveLast = 0;
+function liveTick() {
+if (document.hidden || !S.pw || liveBusy) return;
+const close = S.view === 'map' || S.view === 'car';
+if (Date.now() - liveLast < (close ? 4500 : 14500)) return;
+liveBusy = true; liveLast = Date.now();
+if (!S.liveAsked) S.liveAsked = liveLast;
+api('live', S.view === 'car' ? {vehicle: S.car} : {}).then(r => {
+liveBusy = false;
+const skew = Date.now() - (n(r.now) || Date.now());
+let changed = false;
+(r.live || []).forEach(p => {
+p.at = n(p.at) + skew;
+const old = S.live[p.vehicle];
+if (old && Math.abs(old.at - p.at) < 1500) return;
+S.live[p.vehicle] = p; changed = true;
+if (n(p.lat) != null) {
+const tr = S.trail[p.vehicle] = S.trail[p.vehicle] || [], z = tr[tr.length - 1];
+if (z && hav(z, [p.at, p.lat, p.lon]) / Math.max(1, p.at - z[0]) * 3600000 > MAX_KMH) tr.length = 0;
+tr.push([p.at, n(p.lat), n(p.lon), n(p.spd) || 0]);
+if (tr.length > 240) tr.shift();
+}
+});
+if (changed) render(true); else liveChrome();
+}, () => { liveBusy = false; });
+}
+const byStart = (a, b) => (b.start || 0) - (a.start || 0);
+function sessionsOf(r) {
+if (!r) return [];
+if (r.analysis && r.analysis.sessions) return r.analysis.sessions.slice().sort(byStart);
+const res = [];
+(r.charges || []).slice().sort((a, b) => a.start - b.start).forEach(c => {
+const p = res[res.length - 1];
+if (p && c.start - p.end < 45 * 60000 && n(c.soc_start) >= n(p.soc_end) - 1) {
+if (c.end <= p.end) return; // the same charge seen by a second phone
+p.gap_ms += Math.max(0, c.start - p.end); p.end = c.end; p.soc_end = c.soc_end; p.ah += n(c.ah) || 0; p.wh += n(c.wh) || 0;
+p.max_a = Math.max(p.max_a, n(c.max_a) || 0); p.full = p.full || c.full; p.cost += n(c.cost) || 0; p.parts++;
+} else {
+res.push({start: c.start, end: c.end, soc_start: c.soc_start, soc_end: c.soc_end, ah: n(c.ah) || 0, wh: n(c.wh) || 0, max_a: n(c.max_a) || 0, cost: n(c.cost) || 0, full: c.full, parts: 1, gap_ms: 0});
+}
+});
+return res.sort(byStart);
+}
+function capacityOf(c, r) {
+const rated = n(custOf(c).ah) || 305, claimed = n((c.status || {}).capacity_ah), a = r && r.analysis && r.analysis.capacity;
+const ss = sessionsOf(r), most = ss.reduce((m, s) => (s.ah > (m ? m.ah : 0) ? s : m), null);
+const o = {rated: rated, claimed: claimed, most: most, real: null, basis: '', n: 0, server: !!a, wrong: !!(claimed && most && most.ah > claimed * 1.03), note: ''};
+if (a) {
+o.rated = n(a.claimed_ah) || rated; o.claimed = n(a.app_ah) != null ? n(a.app_ah) : claimed; o.real = n(a.real_ah); o.basis = a.basis || ''; o.n = n(a.sessions) || 0;
+o.conf = a.confidence; o.kwh = n(a.kwh); o.soh = n(a.soh); o.wrong = o.wrong || !!a.app_wrong; o.note = a.app_note || ''; o.min = n(a.min_ah);
+return o;
+}
+const est = ss.filter(s => s.soc_end - s.soc_start >= 30 && s.soc_end < 97).map(s => s.ah / (s.soc_end - s.soc_start) * 100);
+if (est.length >= 2) { o.real = median(est); o.n = est.length; o.basis = 'charge put in per percent gained, middle of ' + est.length + ' long charges'; }
+return o;
+}
+function placesOf(r) {
+if (!r) return [];
+if (r.analysis && r.analysis.places) return r.analysis.places;
+const res = [];
+(r.events || []).filter(e => e.type === 'charge_start' && n(e.lat)).forEach(e => {
+const p = res.find(x => hav([0, x.lat, x.lon], [0, e.lat, e.lon]) < 0.15);
+if (p) { p.n++; p.last = Math.max(p.last, e.t); } else res.push({lat: n(e.lat), lon: n(e.lon), n: 1, last: e.t});
+});
+return res.sort((a, b) => b.n - a.n);
+}
+function findings(c) {
+const s = st(c), b = packOf(c), r = hist(c.vehicle), res = [];
+const add = (lvl, t, d, tab) => res.push({lvl: lvl, t: t, d: d, tab: tab, car: c.vehicle});
+if (s.alarms) add(3, 'BMS alarm', s.alarms, 'battery');
+if (n(s.soc) != null && s.soc <= 20) add(2, 'Battery low', Math.round(s.soc) + '% left, about ' + f(rangeOf(c)) + ' km', 'now');
+if (n(s.batt_temp) >= 50) add(3, 'Battery hot', f(s.batt_temp, 1) + ' °C', 'battery');
+if (b && b.cells && b.cells.length) {
+const v = b.cells.map(n), hi = Math.max.apply(null, v), lo = Math.min.apply(null, v), mv = Math.round((hi - lo) * 1000), at = v.indexOf(hi) + 1, low = v.indexOf(lo) + 1;
+if (hi >= 3.55 && mv > 50) add(2, 'Full too early', 'Cell ' + at + ' is already at ' + hi.toFixed(3) + ' V while cell ' + low + ' is at ' + lo.toFixed(3) + ' V. The charge can stop here before the other cells are full, so 100% is not a true 100% until the pack balances.', 'battery');
+else if (mv > 50) add(2, 'Cells are apart', mv + ' mV between cell ' + low + ' (lowest) and cell ' + at + ' (highest)', 'battery');
+if (n(b.wire_warn)) add(2, 'Balance wire warning', 'The BMS reports a bad connection on ' + many(v.filter((x, i) => (b.wire_warn >> i) & 1).length, 'cell wire'), 'battery');
+}
+if (r) {
+const k = capacityOf(c, r);
+if (k.wrong) add(2, 'Capacity figure is wrong', 'The app says ' + f(k.claimed) + ' Ah. ' + (k.real ? 'Measured: ' + f(k.real) + ' Ah.' : k.min > k.claimed ? 'The charging data shows at least ' + f(k.min) + ' Ah.' : !(k.most && k.most.ah > k.claimed) ? k.note + '.' : 'It took in ' + f(k.most.ah) + ' Ah (' + f(k.most.wh / 1000, 1) + ' units) in one charge on ' + day(k.most.start) + '.'), 'battery');
+const q = r.analysis && r.analysis.soc;
+if (q && n(q.shown) != null && n(q.settled) != null && q.shown - q.settled >= 5) add(2, 'Battery % reads too high', 'Shows ' + f(q.shown) + '%, but settles at about ' + f(q.settled) + '%.' + (q.note ? ' ' + q.note : ''), 'battery');
+const broken = sessionsOf(r).slice(0, 10).filter(x => x.parts > 1 || x.gap_ms > 600000).length;
+if (broken >= 3) add(1, 'Charging data keeps breaking off', broken + ' of the last 10 charges have gaps. The phone probably goes out of Bluetooth reach while the car charges.', 'charging');
+const ds = (r.daily || []).filter(d => d.km > 5), wk = ds.slice(0, 7), old = ds.slice(7, 37), e = l => sum(l, d => d.kwh_out) * 1000 / sum(l, d => d.km);
+if (wk.length >= 3 && old.length >= 7 && e(wk) > e(old) * 1.2) add(1, 'Using more energy than before', Math.round(e(wk)) + ' Wh/km lately against ' + Math.round(e(old)) + ' before. Check tyre pressure and brakes first.', 'drive');
+(r.phones || []).filter(p => p.status === 'active' && p.st && (p.st.phone || p.st.gps)).slice(0, 2).forEach(p => add(1, 'Phone needs a fix', (p.model || 'Phone') + ': ' + (p.st.phone || p.st.gps), 'control'));
+}
+const lk = r && r.analysis && r.analysis.link;
+if (lk && n(lk.missing_h_7d) >= 12) add(1, 'The phone keeps switching the app off', f(lk.missing_h_7d) + ' hours without recording in the last 7 days, ' + many(n(lk.stops_7d) || 0, 'stop') + '. Check battery saving on that phone.', 'control');
+if (c.seen && Date.now() - lastSeen(c) > 2 * 86400000) add(1, 'No data', 'Last heard from this car ' + agoText(lastSeen(c)), 'control');
+return res.sort((x, y) => y.lvl - x.lvl);
+}
+const LVL = {3: ['var(--danger)', 'warn'], 2: ['var(--warn)', 'warn'], 1: ['var(--blue)', 'info']};
+function findingRows(list, withCar) {
+return '<div class="list">' + list.map(x => '<button type="button" class="row" data-do="open" ' + arg(x.car + '|' + x.tab) + '><span class="ic" style="--c:' + LVL[x.lvl][0] + '">' + ic(LVL[x.lvl][1]) + '</span><span><span class="t">' + (withCar ? esc(x.car) + ' · ' : '') + esc(x.t) + '</span><br><span class="d">' + esc(x.d) + '</span></span></button>').join('') + '</div>';
+}
+function niceTicks(a, b, k) {
+const span = b - a || 1, raw = span / k, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+const step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p, res = [];
+for (let t = Math.ceil(a / step - 1e-9) * step; t <= b + step * 1e-6; t += step) res.push(Math.abs(t) < step * 1e-9 ? 0 : t);
+return res;
+}
+function chart(el, panels, opt) {
+opt = opt || {};
+el.classList.add('chart');
+const draw = () => {
+const W = el.clientWidth;
+if (!W || el._w === W) return;
+el._w = W;
+const L = 46, R = 14, H = opt.h || 170, GAP = 34, TOP = 22, PH = H - TOP, total = panels.length * H + (panels.length - 1) * (GAP - TOP) + 24;
+const xs = [].concat.apply([], panels.map(p => [].concat.apply([], p.series.map(s => s.pts.map(q => q[0])))));
+const cat = !!opt.labels, x0 = cat ? -0.5 : Math.min.apply(null, xs), x1 = cat ? opt.labels.length - 0.5 : Math.max(Math.max.apply(null, xs), x0 + 1);
+const X = v => L + (v - x0) / (x1 - x0) * (W - L - R);
+let g = '';
+panels.forEach((p, i) => {
+const y0 = i * (H + GAP - TOP) + TOP, ys = [].concat.apply([], p.series.map(s => s.pts.map(q => q[1]).filter(v => v != null)));
+let lo = p.min != null ? p.min : Math.min.apply(null, ys), hi = p.max != null ? p.max : Math.max.apply(null, ys);
+if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+if (hi - lo < 1e-9) hi = lo + 1;
+const tk = niceTicks(lo, hi, 3);
+if (p.max == null && tk.length > 1) { const s = tk[1] - tk[0]; if (hi > tk[tk.length - 1] + s * 0.05) { tk.push(tk[tk.length - 1] + s); } hi = Math.max(hi, tk[tk.length - 1]); }
+const Y = v => y0 + PH - (v - lo) / (hi - lo) * PH;
+p._Y = Y;
+if (p.cap) g += '<text class="cap" x="0" y="' + (y0 - 9) + '">' + esc(p.cap) + '</text>';
+tk.forEach(t => { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="var(--line)"/><text x="' + (L - 8) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + f(t, tk[1] - tk[0] < 0.1 ? 2 : tk[1] - tk[0] < 1 ? 1 : 0) + '</text>'; });
+(opt.gaps || []).forEach(q => { const a = X(clamp(q.from, x0, x1)), b = X(clamp(q.to, x0, x1)); g += '<rect x="' + a + '" y="' + y0 + '" width="' + Math.max(2, b - a) + '" height="' + PH + '" fill="var(--muted)" opacity=".14"/>'; });
+const inGap = (a, b) => (opt.gaps || []).some(q => q.from < b && q.to > a);
+p.series.forEach((s, si) => {
+if (p.bars) {
+const slot = (W - L - R) / opt.labels.length, bw = clamp(slot / p.series.length - 3, 2, 22), base = Y(Math.max(0, lo));
+s.pts.forEach(q => {
+if (!q[1]) return;
+const cx = X(q[0]) + (si - (p.series.length - 1) / 2) * (bw + 2), t = Y(q[1]), r = Math.min(4, bw / 2, base - t);
+g += '<path d="M' + (cx - bw / 2) + ' ' + base + 'V' + (t + r) + 'q0 ' + -r + ' ' + r + ' ' + -r + 'h' + (bw - 2 * r) + 'q' + r + ' 0 ' + r + ' ' + r + 'V' + base + 'z" fill="' + s.col + '"/>';
+});
+return;
+}
+let d = '', pen = false, prev = null;
+s.pts.forEach(q => {
+if (q[1] == null) { pen = false; return; }
+if (prev != null && inGap(prev, q[0])) pen = false;
+d += (pen ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1); pen = true; prev = q[0];
+});
+g += '<path d="' + d + '" fill="none" stroke="' + s.col + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+if (s.pts.length < 40 && cat) s.pts.forEach(q => { if (q[1] != null) g += '<circle cx="' + X(q[0]) + '" cy="' + Y(q[1]) + '" r="3.5" fill="' + s.col + '" stroke="var(--card)" stroke-width="2"/>'; });
+});
+(p.marks || []).forEach(m => { if (m.y > hi || m.y < lo) return; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(m.y) + '" y2="' + Y(m.y) + '" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="' + (W - R) + '" y="' + (Y(m.y) - 5) + '" text-anchor="end">' + esc(m.t) + '</text>'; });
+});
+const by = total - 6;
+if (cat) { const every = Math.ceil(opt.labels.length / Math.max(2, Math.floor((W - L) / 58))); opt.labels.forEach((t, i) => { if ((opt.labels.length - 1 - i) % every === 0) g += '<text x="' + X(i) + '" y="' + by + '" text-anchor="middle">' + esc(t) + '</text>'; }); }
+else {
+const k = Math.max(2, Math.floor((W - L) / 90)), mins = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].find(m => (x1 - x0) / 60000 / m <= k) || 1440, step = mins * 60000, off = new Date(x0).getTimezoneOffset() * 60000;
+for (let t = Math.ceil((x0 - off) / step) * step + off; t <= x1; t += step) if (X(t) > L + 12 && X(t) < W - R - 12) g += '<text x="' + X(t) + '" y="' + by + '" text-anchor="middle">' + hm(t) + '</text>';
+}
+el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + total + '" height="' + total + '" role="img" aria-label="' + esc(opt.label || panels.map(p => p.cap).join(', ')) + '">' + g + '<g class="cur"></g></svg><div class="tip hidden"></div>';
+const svg = $('svg', el), cur = $('.cur', el), tip = $('.tip', el);
+const at = v => {
+let xv = v;
+if (cat) xv = clamp(Math.round(v), 0, opt.labels.length - 1);
+let c = '<line x1="' + X(xv) + '" x2="' + X(xv) + '" y1="' + TOP + '" y2="' + (total - 24) + '" stroke="var(--muted)"/>', t = '<b>' + (cat ? esc(opt.labels[xv]) : hm(xv)) + '</b>';
+const gap = (opt.gaps || []).find(q => xv > q.from && xv < q.to);
+if (gap) t += '<br>No data: ' + esc(gap.why || 'connection lost');
+else panels.forEach(p => p.series.forEach(s => {
+const q = nearest(s.pts, xv, cat);
+if (!q || q[1] == null) return;
+if (!p.bars) c += '<circle cx="' + X(q[0]) + '" cy="' + p._Y(q[1]) + '" r="4.5" fill="' + s.col + '" stroke="var(--card)" stroke-width="2"/>';
+t += '<br><i style="background:' + s.col + '"></i>' + esc(s.name) + ' <b>' + f(q[1], p.dec || 0) + '</b> ' + esc(p.unit || '');
+}));
+cur.innerHTML = c; tip.innerHTML = t; tip.classList.remove('hidden');
+tip.style.left = clamp(X(xv) + 12, 0, Math.max(0, W - tip.offsetWidth)) + 'px';
+if (X(xv) + 12 + tip.offsetWidth > W) tip.style.left = Math.max(0, X(xv) - tip.offsetWidth - 12) + 'px';
+tip.style.top = TOP + 'px';
+};
+const off = () => { cur.innerHTML = ''; tip.classList.add('hidden'); };
+svg.addEventListener('pointermove', e => { const b = svg.getBoundingClientRect(), v = clamp(x0 + (e.clientX - b.left - L) / (W - L - R) * (x1 - x0), x0, x1); at(v); if (opt.hover) opt.hover(v); });
+svg.addEventListener('pointerleave', () => { off(); if (opt.hover) opt.hover(null); });
+el.setCursor = v => (v == null ? off() : at(v));
+};
+el._w = 0; draw();
+if (el._ro) el._ro.disconnect();
+el._ro = new ResizeObserver(() => requestAnimationFrame(draw)); el._ro.observe(el);
+}
+function nearest(pts, x, exact) {
+if (!pts.length) return null;
+let a = 0, b = pts.length - 1;
+while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] < x) a = m; else b = m; }
+const q = Math.abs(pts[a][0] - x) <= Math.abs(pts[b][0] - x) ? pts[a] : pts[b];
+return exact && q[0] !== x ? null : q;
+}
+const legend = list => '<div class="legend">' + list.map(x => '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + '</span>').join('') + '</div>';
+const dayLabel = d => { const p = String(d).split('-'); return +p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+p[1] - 1]; };
+function lastDays(rows, k) {
+const by = {}; rows.forEach(r => { by[r.day] = r; });
+const res = [];
+for (let i = k - 1; i >= 0; i--) { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - i); const key = ymd(d); res.push(by[key] || {day: key, km: 0, kwh_out: 0, kwh_in: 0, kwh_regen: 0}); }
+while (res.length > 7 && !res[0].km && !res[0].kwh_in) res.shift();
+return res;
+}
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const MAX_KMH = 130; // faster than this car can go, so a GPS mistake (the server uses the same limit)
+const BANDS = [[30, '#5aa800', '0–30 km/h'], [60, '#0090c8', '30–60'], [90, '#d98a00', '60–90'], [1e9, '#e5484d', '90+']];
+const bandOf = v => BANDS.findIndex(b => v < b[0]);
+const speedLegend = () => legend(BANDS.map(b => [b[2], b[1]]));
+function hav(a, b) { const r = Math.PI / 180, dla = (b[1] - a[1]) * r, dlo = (b[2] - a[2]) * r, x = Math.pow(Math.sin(dla / 2), 2) + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.pow(Math.sin(dlo / 2), 2); return 12742 * Math.asin(Math.sqrt(Math.min(1, x))); }
+function killMaps() { Object.keys(S.maps).forEach(k => { try { S.maps[k].remove(); } catch (e) { return; } }); S.maps = {}; }
+function baseMap(el, key) {
+if (!window.L) { el.innerHTML = emptyBox('map', 'The map could not load. Check the internet connection and reload the page.'); return null; }
+const m = L.map(el, {preferCanvas: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90}).setView([33.6844, 73.0479], 11);
+const layer = L.tileLayer(TILES, {maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(m);
+let bad = 0, msg = null;
+layer.on('tileerror', () => { if (++bad === 4 && !msg) { msg = document.createElement('div'); msg.className = 'mapmsg'; msg.textContent = 'The street pictures are not loading. Cars and routes are still in the right place.'; el.appendChild(msg); } });
+layer.on('tileload', () => { bad = 0; if (msg) { msg.remove(); msg = null; } });
+const ro = new ResizeObserver(() => { if (el.isConnected) m.invalidateSize(false); });
+ro.observe(el); m.on('unload', () => ro.disconnect());
+m.on('dragstart', () => { m._follow = null; });
+S.maps[key] = m;
+return m;
+}
+function fitTo(m, pts, opt) {
+requestAnimationFrame(() => {
+if (!m.getContainer().isConnected) return;
+const fit = () => { m.invalidateSize(false); m.fitBounds(L.latLngBounds(pts), Object.assign({animate: false}, opt)); };
+if (m._animatingZoom) m.once('zoomend', fit); else fit();
+});
+}
+function pinIcon(c) {
+const s = n(st(c).soc);
+return L.divIcon({className: '', iconSize: [36, 36], iconAnchor: [18, 18], html: '<div class="carpin" style="background:' + STATES[stateKey(c)][2] + '">' + (s == null ? '' : Math.round(s)) + '</div>'});
+}
+function glide(mk, to) {
+const a = mk.getLatLng(), t0 = performance.now(), far = hav([0, a.lat, a.lng], [0, to[0], to[1]]) > 1;
+cancelAnimationFrame(mk._raf);
+if (far || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) { mk.setLatLng(to); return; }
+const step = t => { const k = Math.min(1, (t - t0) / 1200); if (!mk._map) return; mk.setLatLng([a.lat + (to[0] - a.lat) * k, a.lng + (to[1] - a.lng) * k]); if (k < 1) mk._raf = requestAnimationFrame(step); };
+mk._raf = requestAnimationFrame(step);
+}
+function popupHtml(c) {
+const s = st(c);
+return '<b style="font-size:16px">' + esc(c.vehicle) + '</b> ' + pill(c) + '<br>' + esc(cust(c)) + '<br>Battery <b>' + f(s.soc) + '%</b>, range <b>' + f(rangeOf(c)) + ' km</b>' + (s.spd != null ? ', <b>' + f(s.spd) + ' km/h</b>' : '') +
+'<br><span class="muted">Location ' + ago(s.gps_t || c.seen) + '</span><br><a href="#" data-do="open" ' + arg(c.vehicle) + '>Open this car</a>';
+}
+function drawCars(m, cars, fit) {
+if (!m) return;
+m._cars = m._cars || {};
+const pts = [], seen = {};
+cars.filter(hasLoc).forEach(c => {
+const s = st(c), ll = [n(s.lat), n(s.lon)], k = c.vehicle, look = stateKey(c) + '|' + Math.round(n(s.soc));
+pts.push(ll); seen[k] = 1;
+let mk = m._cars[k];
+if (!mk) { mk = m._cars[k] = L.marker(ll, {icon: pinIcon(c), title: k, alt: k}).addTo(m).bindPopup(() => popupHtml(carBy(k))); }
+else { const o = mk.getLatLng(); if (o.lat !== ll[0] || o.lng !== ll[1]) glide(mk, ll); if (mk._look !== look) mk.setIcon(pinIcon(c)); }
+mk._look = look;
+const p = liveOf(c), tip = p && n(p.spd) > 2 ? k + ' · ' + Math.round(p.spd) + ' km/h' : k;
+if (mk._tip !== tip) { mk.unbindTooltip(); mk.bindTooltip(esc(tip), {permanent: true, direction: 'top', offset: [0, -18], className: 'lv'}); mk._tip = tip; }
+const tr = S.trail[norm(k)];
+if (tr && tr.length > 1) { if (mk._tr) mk._tr.remove(); mk._tr = L.layerGroup(runs(tr, []).map(line)).addTo(m); }
+if (m._follow === k) m.panTo(ll);
+});
+Object.keys(m._cars).forEach(k => { if (!seen[k]) { m._cars[k].remove(); if (m._cars[k]._tr) m._cars[k]._tr.remove(); delete m._cars[k]; } });
+if (fit && pts.length) fitTo(m, pts, {padding: [60, 60], maxZoom: 14});
+}
+function cleanTrack(points, breaks) {
+const p = (points || []).filter(x => n(x[1]) && n(x[2])), br = {}, res = [];
+const kmh = (a, b) => hav(a, b) / Math.max(1, b[0] - a[0]) * 3600000;
+if (breaks) { breaks.forEach(i => { br[i] = 1; }); return {pts: p, br: br, dropped: 0}; }
+let dropped = 0;
+p.forEach((q, i) => {
+const z = res[res.length - 1];
+if (!z) { res.push(q); return; }
+if (q[0] <= z[0]) return;
+if (hav(z, q) > 0.08 && kmh(z, q) > MAX_KMH) {
+const nx = p[i + 1], nn = p[i + 2];
+if (nx && nn && kmh(q, nx) < MAX_KMH && kmh(nx, nn) < MAX_KMH && kmh(z, nx) > MAX_KMH) { br[res.length] = 1; res.push(q); } else dropped++;
+return;
+}
+if (q[0] - z[0] > 5 * 60000) br[res.length] = 1;
+res.push(q);
+});
+return {pts: res, br: br, dropped: dropped};
+}
+function runs(p, br) {
+const res = [];
+let cur = null;
+for (let i = 1; i < p.length; i++) {
+if (br[i]) { cur = null; continue; }
+const b = bandOf((p[i - 1][3] + p[i][3]) / 2 || 0);
+if (!cur || cur.b !== b) { cur = {b: b, ll: [[p[i - 1][1], p[i - 1][2]]]}; res.push(cur); }
+cur.ll.push([p[i][1], p[i][2]]);
+}
+return res;
+}
+const line = r => L.polyline(r.ll, {color: BANDS[r.b][1], weight: 5, opacity: 0.95, smoothFactor: 1.2, interactive: false});
+function routeStats(t) {
+const p = t.pts, share = [0, 0, 0, 0];
+let km = 0, move = 0, top = 0;
+for (let i = 1; i < p.length; i++) {
+if (t.br[i]) continue;
+const d = hav(p[i - 1], p[i]), v = p[i][3] || 0;
+km += d; if (v > 2) move += p[i][0] - p[i - 1][0];
+if (v > 2) share[bandOf(v)] += d;
+top = Math.max(top, v);
+}
+return {km: km, move: move, top: top, share: share};
+}
+function loginView(hasPw, err) {
+const creating = hasPw === false;
+$('#root').innerHTML =
+'<div class="login"><div class="login-card"><div class="brandrow"><img src="' + LOGO + '" alt=""><div><div class="wordmark" style="font-size:34px"><span class="e">Eco</span><span class="s">Safar</span></div>' +
+'<div class="muted sm-t" style="margin-top:4px">Fleet control, owner only</div></div></div>' +
+(hasPw == null ? loading() :
+'<h2>' + (creating ? 'Create the owner password' : 'Owner password') + '</h2>' +
+'<p>' + (creating ? 'Set once, it cannot be changed. 8+ characters. Write it down somewhere safe.' : 'The same password as the EcoSafar Admin app.') + '</p>' +
+'<form id="lf"><label class="f"><span>' + (creating ? 'New owner password' : 'Password') + '</span><input id="pw1" type="password" autocomplete="current-password"></label>' +
+(creating ? '<label class="f"><span>Repeat password</span><input id="pw2" type="password"></label>' : '') +
+'<label class="chk"><input id="rem" type="checkbox"' + (S.remember ? ' checked' : '') + '> Remember on this computer</label>' +
+'<button class="btn primary wide" id="lb" type="submit">' + (creating ? 'Create and open' : 'Open dashboard') + '</button>' +
+'<div class="err" id="le" role="alert">' + esc(err || '') + '</div></form>') + '</div></div>';
+if (hasPw == null) return;
+$('#pw1').focus();
+$('#lf').addEventListener('submit', ev => {
+ev.preventDefault();
+const p = $('#pw1').value, le = $('#le'), lb = $('#lb');
+if (creating) {
+if (p.length < 8) { le.textContent = 'Use at least 8 characters'; return; }
+if (p !== $('#pw2').value) { le.textContent = 'The two passwords are different'; return; }
+}
+lb.disabled = true; lb.innerHTML = '<span class="spin"></span>';
+S.pw = p; S.remember = $('#rem').checked;
+(creating ? api('setup') : Promise.resolve()).then(() => api('login', {device: 1})).then(r => {
+S.sheet = r.sheet || ''; S.folder = r.folder || ''; if (r.trust) store('es_trust', r.trust);
+store('es_pw', S.remember ? p : null);
+start();
+}, e => {
+S.pw = ''; lb.disabled = false; lb.textContent = creating ? 'Create and open' : 'Open dashboard';
+le.textContent = /wrong password/i.test(e.message) ? 'Wrong password' : e.message;
+});
+});
+}
+function logout(msg) {
+S.timers.forEach(clearInterval); S.timers = [];
+killMaps();
+S.pw = ''; S.cars = []; S.customers = []; S.phones = []; S.alerts = []; S.hist = {}; S.histAt = {}; S.live = {}; S.trail = {}; S.updated = 0; AI.data = {};
+store('es_pw', null);
+boot(msg);
+}
+function boot(msg) {
+loginView(null);
+api('hello').then(r => {
+S.ver = r.version || 0;
+if (S.pw && r.hasPassword) api('login', {device: 1}).then(x => { S.sheet = x.sheet || ''; S.folder = x.folder || ''; if (x.trust) store('es_trust', x.trust); start(); }, e => { if (/wrong password/i.test(e.message)) { S.pw = ''; store('es_pw', null); } loginView(true, msg || (/wrong/i.test(e.message) ? '' : e.message)); });
+else loginView(!!r.hasPassword, msg);
+}, e => (e.setup && window.EcoApi ? serverView(e.message) : loginView(true, 'Server: ' + e.message)));
+}
+function start() {
+shell();
+go(S.view);
+refresh();
+S.timers.push(setInterval(() => { if (!document.hidden) refresh(true); }, 60000), setInterval(liveTick, 1000));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pw && S.updated && Date.now() - S.updated > 45000) refresh(true); });
+const NAV = [['overview', 'Overview', 'home'], ['map', 'Live map', 'map'], ['cars', 'Cars', 'car'], ['insights', 'Insights', 'chart'], ['customers', 'Customers', 'people'], ['enquiries', 'Enquiries', 'chat'], ['alerts', 'Alerts', 'bell'], ['settings', 'Settings', 'gear']];
+function shell() {
+const navs = small => NAV.filter(x => !small || (x[0] !== 'settings' && x[0] !== 'enquiries')).map(x => '<button type="button" class="nav" data-do="go" ' + arg(x[0]) + '>' + ic(x[2]) + '<span>' + (small && x[0] === 'map' ? 'Map' : x[1]) + '</span><span class="badge hidden" data-b="' + x[0] + '"></span></button>').join('');
+$('#root').innerHTML =
+'<div class="app"><aside class="side"><div class="brandrow"><img src="' + LOGO + '" alt=""><div><div class="wordmark" style="font-size:24px"><span class="e">Eco</span><span class="s">Safar</span></div><div class="faint sm-t">Fleet control</div></div></div>' +
+'<nav aria-label="Main">' + navs() + '</nav><div class="foot"><div id="upd"></div>' + btn('logout', ic('out') + ' Sign out', 'sm link') + '</div></aside>' +
+'<main><div class="top"><div><h1 id="tt"></h1><div class="sub" id="ts"></div></div><div class="grow"></div>' +
+'<button type="button" class="find" data-do="find" aria-label="Find a car, customer or page">' + ic('search') + '<span>Find</span><kbd>Ctrl K</kbd></button>' +
+'<button type="button" class="btn narrow-only" data-do="go" data-arg="settings" aria-label="Settings">' + ic('gear') + '</button><button type="button" class="btn" id="secb" data-do="sections" aria-label="Choose sections">' + ic('sliders') + '<span class="wide-only">Sections</span></button>' +
+'<button type="button" class="btn icon" data-do="theme" aria-label="Light or dark">' + ic('sun') + '</button>' +
+'<button type="button" class="btn icon" id="rf" data-do="refresh" aria-label="Refresh now">' + ic('refresh') + '</button></div>' +
+'<div id="bar"></div><div class="page"><div id="head"></div><div class="board" id="board"></div></div></main></div><nav class="mnav" aria-label="Main">' + navs(true) + '</nav>';
+}
+function spinning(on) { const e = $('#rf'); if (e) e.innerHTML = on ? '<span class="spin"></span>' : ic('refresh'); }
+function liveChrome() {
+const u = $('#upd'); if (!u) return;
+const k = S.cars.filter(liveOf).length;
+const h = (k ? '<span class="pill p-charge live"><span class="dot"></span>' + many(k, 'car') + ' live</span><br>' : '') + (S.updated ? 'Updated ' + ago(S.updated) : 'Loading');
+if (u._h !== h) { u.innerHTML = h; u._h = h; }
+}
+function chrome() {
+$$('.nav').forEach(b => { const on = b.dataset.arg === (S.view === 'car' ? 'cars' : S.view); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+const set = (v, k) => $$('[data-b=' + v + ']').forEach(e => { e.textContent = k; e.classList.toggle('hidden', !k); });
+set('customers', pending().length); set('enquiries', S.leadsNew || 0); set('alerts', S.cars.filter(problem).length);
+const bar = $('#bar');
+if (bar) bar.innerHTML = S.failing ? '<div class="bar" role="status">' + ic('warn') + '<span>The server is not answering (' + esc(S.failing) + '). You see data from ' + (S.updated ? hm(S.updated) : 'before') + '; trying again by itself.</span></div>' : '';
+liveChrome();
+}
+function title(t, s) { const a = $('#tt'), b = $('#ts'); if (a.textContent !== t) a.textContent = t; if (b.textContent !== (s || '')) b.textContent = s || ''; }
+function setHead(h) { const e = $('#head'); if (e._h !== h) { e.innerHTML = h; e._h = h; } }
+const VIEWS = {};
+function render(soft) {
+if (!$('#board')) return;
+chrome();
+if (!S.updated) { title(NAV.find(x => x[0] === S.view) ? NAV.find(x => x[0] === S.view)[1] : 'Loading', ''); setHead(loading()); return; }
+const v = (VIEWS[S.view] || VIEWS.overview)();
+title(v.title, v.sub); setHead(v.head || '');
+$('#secb').classList.toggle('hidden', v.defs.length < 2);
+drawBoard(v.key || S.view, v.defs, soft);
+}
+function go(v) { S.view = v; S.liveAsked = 0; liveLast = 0; render(); window.scrollTo(0, 0); }
+function openCar(id, tab) { S.car = id; S.tab = tab || 'now'; S.route = null; S.curve = null; go('car'); loadCar(id).catch(oops); }
+ACT.go = v => go(v);
+ACT.open = a => { const p = a.split('|'); $$('.modal').forEach(m => m.remove()); openCar(p[0], p[1]); };
+ACT.refresh = () => { nextTry = 0; refresh(); if (S.view === 'car') loadCar(S.car).catch(oops); };
+ACT.logout = () => logout();
+ACT.theme = () => { UI.theme = UI.theme === 'light' ? 'dark' : 'light'; saveUI(); applyTheme(); };
+ACT.find = () => {
+if ($('.modal')) return;
+const all = NAV.map(x => [x[2], x[1], 'Page', () => go(x[0])])
+.concat(S.cars.map(c => ['car', c.vehicle + (cust(c) ? ' · ' + cust(c) : ''), 'Car', () => openCar(c.vehicle)]))
+.concat([].concat.apply([], S.cars.map(c => [['route', c.vehicle + ' routes and trips', 'Car', () => openCar(c.vehicle, 'drive')], ['bolt', c.vehicle + ' charging curve', 'Car', () => openCar(c.vehicle, 'charging')], ['chip', c.vehicle + ' control', 'Car', () => openCar(c.vehicle, 'control')]])))
+.concat(S.customers.map(c => ['people', c.name + ' · ' + c.phone, 'Customer', () => { S.custOpen = c.vehicle; S.custQuery = ''; go('customers'); }]))
+.concat([['plus', 'Add customer', 'Do', () => { go('customers'); custForm(null); }], ['send', 'Message all customers', 'Do', () => ACT.messageAll()], ['sun', 'Light or dark', 'Do', () => ACT.theme()]]);
+modal('<input id="pq" placeholder="Car, customer, page" aria-label="Find" autocomplete="off"><div class="pal" id="pl" style="margin-top:10px"></div>', (d, close) => {
+let hits = [], at = 0;
+const draw = () => {
+const text = $('#pq', d).value.trim().toLowerCase(), q = text.split(/\s+/), whole = x => (x[1].toLowerCase().indexOf(text) >= 0 ? 0 : 1);
+hits = all.filter(x => q.every(w => (x[1] + ' ' + x[2]).toLowerCase().indexOf(w) >= 0)).sort((a, b) => whole(a) - whole(b)).slice(0, 9); at = clamp(at, 0, Math.max(0, hits.length - 1));
+$('#pl', d).innerHTML = hits.map((x, i) => '<button type="button" class="hit' + (i === at ? ' on' : '') + '" data-i="' + i + '">' + ic(x[0]) + '<span>' + esc(x[1]) + '</span><span class="grow"></span><span class="faint sm-t">' + x[2] + '</span></button>').join('') || '<div class="empty">Nothing found</div>';
+};
+const pick = i => { if (hits[i]) { close(); hits[i][3](); } };
+$('#pq', d).addEventListener('input', () => { at = 0; draw(); });
+$('#pq', d).addEventListener('keydown', e => { if (e.key === 'ArrowDown') { at++; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { at--; draw(); e.preventDefault(); } else if (e.key === 'Enter') { e.preventDefault(); pick(at); } });
+$('#pl', d).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
+draw();
+});
+};
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.pw && $('#board')) { e.preventDefault(); ACT.find(); } });
+const fig = (l, v, u, d) => '<div class="fig"><div class="l">' + l + '</div><div class="v">' + v + (u ? '<small>' + u + '</small>' : '') + '</div>' + (d ? '<div class="d">' + d + '</div>' : '') + '</div>';
+function fleetDays(k) {
+const by = {};
+S.cars.forEach(c => { const r = hist(c.vehicle); (r && r.daily || []).forEach(d => { const o = by[d.day] = by[d.day] || {day: d.day, km: 0, kwh_out: 0, kwh_in: 0, kwh_regen: 0}; ['km', 'kwh_out', 'kwh_in', 'kwh_regen'].forEach(x => { o[x] += n(d[x]) || 0; }); }); });
+return lastDays(Object.keys(by).map(x => by[x]), k);
+}
+const histCount = () => S.cars.filter(c => hist(c.vehicle)).length;
+const allFindings = () => [].concat.apply([], S.cars.map(findings)).sort((a, b) => b.lvl - a.lvl);
+const kmToday = c => { const t = ymd(new Date()); return c.seen && ymd(new Date(c.seen)) === t ? n((c.status || {}).today_km) || 0 : 0; };
+VIEWS.overview = () => {
+const cars = S.cars, p = pending(), by = k => cars.filter(c => stateKey(c) === k).length, on = cars.filter(online).length;
+const m = saving(sum(fleetDays(30), d => d.km), sum(fleetDays(30), d => d.kwh_out)), ready = histCount() > 0, fs = allFindings();
+return {
+title: 'Overview', sub: many(cars.length, 'car') + ', ' + many(S.customers.length, 'customer'),
+head: (p.length ? '<div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="color:var(--warn)">' + ic('phone') + '</span><b>' + many(p.length, 'phone is', 'phones are') + ' waiting for you to activate</b><span class="grow"></span>' + btn('go', 'Open Customers', 'sm', arg('customers')) + '</div>' : '') +
+'<div class="figs" style="margin-bottom:16px">' + fig('Online now', on, 'of ' + cars.length, '') + fig('Driving', by('drive')) + fig('Charging', by('charge')) + fig('Driven today', f(sum(cars, kmToday), 1), 'km') +
+fig('Saved, 30 days', ready ? f(m.rs) : '—', 'Rs', 'against petrol') + fig('Carbon avoided', ready ? f(m.co2) : '—', 'kg', '30 days') + '</div>',
+defs: [
+{id: 'map', title: 'Where the cars are', w: 8, flush: true, right: btn('go', 'Full map', 'sm link', arg('map')), html: () => '<div class="map" id="om"></div>',
+after: () => drawCars(baseMap($('#om'), 'om'), S.cars, true), update: () => drawCars(S.maps.om, S.cars)},
+{id: 'find', title: 'Needs a look', w: 4, flush: true, meta: () => (fs.length ? many(fs.length, 'point') : ''), html: () => (fs.length ? '<div class="scroll" style="max-height:440px">' + findingRows(fs.slice(0, 20), true) + '</div>' : emptyBox('bolt', 'Nothing stands out. All cars look fine.'))},
+{id: 'fleet', title: 'Fleet', flush: true, html: () => fleetTable()},
+{id: 'day', title: 'Today, hour by hour', meta: () => stripKey(), html: () => fleetStrip()},
+{id: 'km', title: 'Distance per day', w: 6, meta: histMeta, html: () => dayChartHtml('dkm', 30), after: () => dayChart('dkm', [['Distance', 'km', 'var(--c1)']], 'km', 1)},
+{id: 'kwh', title: 'Energy per day', w: 6, meta: histMeta, html: () => dayChartHtml('dkwh', 30, [['Used', 'var(--c1)'], ['Charged', 'var(--c2)']]), after: () => dayChart('dkwh', [['Used', 'kwh_out', 'var(--c1)'], ['Charged', 'kwh_in', 'var(--c2)']], 'kWh', 1)},
+{id: 'alerts', title: 'Latest alerts', flush: true, right: btn('go', 'All alerts', 'sm link', arg('alerts')), html: () => '<div class="scroll">' + eventList(S.alerts.slice(0, 12), true) + '</div>'}
+]
+};
+};
+const histMeta = () => { const k = histCount(), t = Math.min(S.cars.length, HIST_MAX); return k < t ? 'reading car ' + (k + 1) + ' of ' + t : S.cars.length > HIST_MAX ? 'the ' + HIST_MAX + ' most recent cars' : ''; };
+function dayChartHtml(id, k, lg) { const d = fleetDays(k); return d.some(x => x.km || x.kwh_in) ? (lg ? legend(lg) : '') + '<div id="' + id + '" data-n="' + sum(d, x => x.km + x.kwh_in + x.kwh_out).toFixed(2) + '"></div>' : emptyBox('chart', histCount() ? 'No driving in the last 30 days.' : 'Reading the history of each car.'); }
+function dayChart(id, ss, unit, dec, rows) {
+const el = $('#' + id); if (!el) return;
+const d = rows || fleetDays(30);
+chart(el, [{cap: unit, unit: unit, dec: dec, bars: true, min: 0, series: ss.map(s => ({name: s[0], col: s[2], pts: d.map((x, i) => [i, n(x[s[1]]) || 0])}))}], {labels: d.map(x => dayLabel(x.day)), h: 190});
+}
+const COLS = [['vehicle', 'Car', c => c.vehicle], ['state', 'State', c => Object.keys(STATES).indexOf(stateKey(c))], ['soc', 'Battery', c => n(st(c).soc)], ['range', 'Range km', rangeOf], ['today', 'Today km', kmToday],
+['odo', 'Odometer', c => n(st(c).odo_km)], ['wh', 'Wh/km', c => n(st(c).wh_km)], ['soh', 'Health %', c => health(c, 'soh').value], ['delta', 'Cells apart mV', c => n(st(c).delta_mv)], ['temp', 'Temp °C', c => n(st(c).batt_temp)], ['seen', 'Last heard', lastSeen]];
+function sortedCars(list) {
+const col = COLS.find(x => x[0] === S.sort[0]) || COLS[10], g = col[2];
+return list.slice().sort((a, b) => { const x = g(a), y = g(b); if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y, undefined, {numeric: true}) : x - y) * S.sort[1]; });
+}
+function fleetTable(list) {
+if (!S.cars.length) return emptyBox('car', 'No cars yet. A car appears a few minutes after its customer registers in EcoSafar Drive.');
+return '<div class="tw"><table><thead><tr>' + COLS.map((h, i) => '<th class="s' + (i > 2 && i < 10 ? ' r' : '') + '" tabindex="0" data-do="sort" ' + arg(h[0]) + (S.sort[0] === h[0] ? ' aria-sort="' + (S.sort[1] > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + h[1] + (S.sort[0] === h[0] ? (S.sort[1] > 0 ? ' ↑' : ' ↓') : '') + '</th>').join('') + '</tr></thead><tbody>' +
+sortedCars(list || S.cars).map(c => {
+const s = st(c), h = health(c, 'soh'), warn = (v, t) => (n(v) > t ? ' style="color:var(--warn)"' : '');
+return '<tr class="click" tabindex="0" data-do="open" ' + arg(c.vehicle) + '><td class="nw"><b>' + esc(c.vehicle) + '</b><div class="faint sm-t">' + esc(cust(c)) + '</div></td><td>' + pill(c) + (s.alarms ? '<div class="alarm sm-t">' + esc(s.alarms) + '</div>' : '') + '</td><td>' + socBar(s.soc) + realNote(c) + '</td>' +
+'<td class="r num">' + f(rangeOf(c)) + '</td><td class="r num">' + f(kmToday(c), 1) + '</td><td class="r num">' + f(s.odo_km) + '</td><td class="r num">' + f(s.wh_km) + '</td><td class="r num">' + f(h.value) + adjTag(h) + '</td>' +
+'<td class="r num"' + warn(s.delta_mv, 50) + '>' + f(s.delta_mv) + '</td><td class="r num"' + warn(s.batt_temp, 45) + '>' + f(s.batt_temp, 1) + '</td><td class="faint nw">' + ago(lastSeen(c)) + '</td></tr>';
+}).join('') + '</tbody></table></div>';
+}
+ACT.sort = k => { S.sort = [k, S.sort[0] === k ? -S.sort[1] : (k === 'vehicle' ? 1 : -1)]; render(true); };
+VIEWS.map = () => {
+const lv = S.cars.filter(liveOf).length;
+return {
+title: 'Live map', sub: many(S.cars.filter(hasLoc).length, 'car') + ' with a location',
+defs: [
+{id: 'big', title: 'Map', w: 8, flush: true, meta: () => (lv ? '<span class="pill p-charge live"><span class="dot"></span>' + many(lv, 'car') + ' sending now</span>' : Date.now() - S.liveAsked < 70000 ? 'asking the cars' : 'no car is sending right now'),
+right: btn('fit', 'Show all cars', 'sm'), html: () => '<div class="map xl" id="bm"></div>', after: () => drawCars(baseMap($('#bm'), 'big'), S.cars, true), update: () => drawCars(S.maps.big, S.cars)},
+{id: 'list', title: 'Cars', w: 4, flush: true, meta: () => 'click to follow', html: () => (S.cars.length ? '<div class="scroll" style="max-height:calc(100vh - 190px)"><div class="list">' + S.cars.map(c => {
+const s = st(c), p = liveOf(c);
+return '<button type="button" class="row" data-do="follow" ' + arg(c.vehicle) + ' style="flex-wrap:wrap"><span class="t" style="font-size:17px">' + esc(c.vehicle) + '</span>' + pill(c) + (p ? '<span class="w num" style="color:var(--text)">' + f(p.spd) + ' km/h</span>' : '<span class="w">' + (hasLoc(c) ? ago(s.gps_t || c.seen) : 'no location yet') + '</span>') +
+'<span style="flex-basis:100%">' + socBar(s.soc) + '</span><span class="d">' + esc(cust(c)) + (rangeOf(c) != null ? ' · ' + f(rangeOf(c)) + ' km range' : '') + '</span></button>';
+}).join('') + '</div></div>' : emptyBox('map', 'No cars yet.'))}
+]
+};
+};
+ACT.follow = v => {
+const m = S.maps.big, c = carBy(v);
+if (!m || !hasLoc(c)) { openCar(v); return; }
+m._follow = v; const s = st(c);
+m.setView([n(s.lat), n(s.lon)], Math.max(15, m.getZoom()));
+if (m._cars[v]) m._cars[v].openPopup();
+};
+ACT.fit = () => { const m = S.maps.big; if (m) { m._follow = null; drawCars(m, S.cars, true); } };
+VIEWS.cars = () => {
+const modes = [['all', 'All'], ['drive', 'Driving'], ['charge', 'Charging'], ['park', 'Parked'], ['off', 'Offline'], ['bad', 'Needs a look']];
+const is = (c, k) => k === 'all' || (k === 'bad' ? findings(c).some(x => x.lvl > 1) : k === 'park' ? ['park', 'on', 'caroff'].indexOf(stateKey(c)) >= 0 : stateKey(c) === k);
+const list = S.cars.filter(c => is(c, S.carMode));
+return {
+title: 'Cars', sub: many(S.cars.length, 'car'), key: 'cars' + (UI.cards ? 'c' : ''),
+head: '<div class="toolbar"><div class="seg">' + modes.map(m => '<button type="button" class="' + (S.carMode === m[0] ? 'on' : '') + '" data-do="carMode" ' + arg(m[0]) + '>' + m[1] + ' ' + S.cars.filter(c => is(c, m[0])).length + '</button>').join('') + '</div><span class="grow"></span><div class="seg">' +
+'<button type="button" class="' + (UI.cards ? '' : 'on') + '" data-do="cards" data-arg="0">Table</button><button type="button" class="' + (UI.cards ? 'on' : '') + '" data-do="cards" data-arg="1">Cards</button></div></div>',
+defs: [
+{id: 'list', title: UI.cards ? 'Cards' : 'All figures', flush: true, right: btn('csvCars', ic('dl') + ' CSV', 'sm link'), html: () => (!list.length ? emptyBox('car', 'No car in this group.') : UI.cards ? '<div class="carcards" style="padding:0 18px 18px">' + sortedCars(list).map(carCard).join('') + '</div>' : fleetTable(list))},
+{id: 'cmp', title: 'Side by side', meta: () => (S.cars.length > 1 ? 'best figure in each row is marked' : ''), html: () => compareHtml(sortedCars(list).slice(0, 5))}
+]
+};
+};
+ACT.carMode = k => { S.carMode = k; render(); };
+ACT.cards = k => { UI.cards = +k; saveUI(); render(); };
+ACT.csvCars = () => saveCsv('ecosafar-cars-' + ymd(new Date()), ['Car', 'Customer', 'State', 'Battery %', 'Range km', 'Odometer km', 'Wh/km', 'Health %', 'Health measured %', 'Capacity Ah', 'Cells apart mV', 'Battery C', 'Cycles', 'Last heard'],
+S.cars.map(c => { const s = st(c), h = health(c, 'soh'); return [c.vehicle, cust(c), STATES[stateKey(c)][0], s.soc, rangeOf(c), s.odo_km, s.wh_km, h.value, h.measured, health(c, 'capacity_ah').value, s.delta_mv, s.batt_temp, s.cycles, lastSeen(c) ? new Date(lastSeen(c)).toISOString() : '']; }));
+function carCard(c) {
+const s = st(c), h = health(c, 'soh');
+return '<button type="button" class="carcard" data-do="open" ' + arg(c.vehicle) + '><div class="h"><span class="id">' + esc(c.vehicle) + '</span>' + pill(c) + '<span class="grow"></span><span class="faint sm-t">' + ago(lastSeen(c)) + '</span></div>' +
+'<div class="muted" style="margin:2px 0 10px">' + esc(cust(c)) + '</div>' + socBar(s.soc) + realNote(c) + '<div class="trio"><div>Range<b>' + f(rangeOf(c)) + ' km</b></div><div>Today<b>' + f(kmToday(c), 1) + ' km</b></div><div>Odometer<b>' + f(s.odo_km) + '</b></div>' +
+'<div>Health<b>' + f(h.value) + '%</b></div><div>Wh/km<b>' + f(s.wh_km) + '</b></div><div>Cells apart<b>' + f(s.delta_mv) + ' mV</b></div></div>' + (s.alarms ? '<div class="alarm" style="margin-top:10px">' + esc(s.alarms) + '</div>' : '') + '</button>';
+}
+function compareHtml(cars) {
+if (cars.length < 2) return emptyBox('car', 'Two or more cars are needed to compare.');
+const w = c => { const r = hist(c.vehicle), d = lastDays((r && r.daily) || [], 30); return {km: sum(d, x => x.km), out: sum(d, x => x.kwh_out), re: sum(d, x => x.kwh_regen)}; };
+const rows = [['Energy use, 30 days', c => { const x = w(c); return x.km > 5 ? x.out * 1000 / x.km : null; }, 0, 'Wh/km', -1], ['Distance, 30 days', c => w(c).km || null, 0, 'km', 1], ['Regained when slowing', c => { const x = w(c); return x.out > 0.5 ? x.re / x.out * 100 : null; }, 1, '%', 1],
+['Battery health', c => health(c, 'soh').value, 1, '%', 1], ['Cells apart', c => n(st(c).delta_mv), 0, 'mV', -1], ['Pack resistance', c => n(st(c).ir_mohm), 1, 'mΩ', -1], ['Battery temperature', c => n(st(c).batt_temp), 1, '°C', 0], ['Charge cycles', c => n(st(c).cycles), 0, '', 0]];
+return '<div class="tw"><table><thead><tr><th></th>' + cars.map(c => '<th class="r">' + esc(c.vehicle) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => {
+const v = cars.map(r[1]), ok = v.filter(x => x != null), best = r[4] && ok.length > 1 && Math.max.apply(null, ok) > Math.min.apply(null, ok) ? (r[4] > 0 ? Math.max.apply(null, ok) : Math.min.apply(null, ok)) : null;
+return '<tr><td class="muted">' + r[0] + '</td>' + v.map(x => '<td class="r num"' + (x != null && x === best ? ' style="color:var(--green)"' : '') + '>' + (x != null && x === best ? '✓ ' : '') + f(x, r[2]) + (x == null ? '' : ' <span class="faint">' + r[3] + '</span>') + '</td>').join('') + '</tr>';
+}).join('') + '</tbody></table></div>';
+}
+VIEWS.insights = () => {
+const life = S.cars.map(c => ({km: n(st(c).odo_km) || 0, out: n(st(c).energy_kwh) || 0})), t = saving(sum(life, x => x.km), sum(life, x => x.out)), d30 = fleetDays(30), m = saving(sum(d30, d => d.km), sum(d30, d => d.kwh_out));
+return {
+title: 'Insights', sub: 'Money, carbon and energy for all cars',
+head: '<div class="figs" style="margin-bottom:16px">' + fig('Saved so far', f(t.rs), 'Rs') + fig('Saved, 30 days', f(m.rs), 'Rs') + fig('Petrol not burnt', f(t.litres), 'L') + fig('Carbon avoided', f(t.co2), 'kg') + fig('Driven on electricity', f(sum(life, x => x.km)), 'km') + fig('Regained, 30 days', f(sum(d30, d => d.kwh_regen), 1), 'kWh', 'by motor braking') + '</div>',
+defs: [
+{id: 'cost', title: 'Running cost, last 30 days', w: 5, html: () => (m.petrol < 1 ? emptyBox('chart', 'No driving in the last 30 days.') : bars([['Petrol would cost', m.petrol, 'Rs ' + f(m.petrol), 'var(--muted)'], ['Electricity cost', m.power, 'Rs ' + f(m.power), 'var(--c1)']]) + '<p class="note">' + basis() + '</p>')},
+{id: 'cum', title: 'Savings adding up', w: 7, meta: () => 'Rs, last 30 days', html: () => (d30.some(d => d.km) ? '<div id="cum" data-n="' + m.rs.toFixed(0) + '"></div>' : emptyBox('chart', 'No driving in the last 30 days.')),
+after: () => { let a = 0; const el = $('#cum'); if (el) chart(el, [{cap: 'Rs', unit: 'Rs', min: 0, series: [{name: 'Saved', col: 'var(--c1)', pts: d30.map((d, i) => [i, a += saving(d.km, d.kwh_out).rs])}]}], {labels: d30.map(d => dayLabel(d.day)), h: 200}); }},
+{id: 'cars', title: 'Each car, last 30 days', flush: true, html: () => '<div class="tw"><table><thead><tr><th>Car</th><th class="r">km</th><th class="r">Wh/km</th><th class="r">Regained</th><th class="r">Electricity Rs</th><th class="r">Petrol Rs</th><th class="r">Saved Rs</th><th class="r">Carbon kg</th></tr></thead><tbody>' + S.cars.map(c => {
+const r = hist(c.vehicle), d = lastDays((r && r.daily) || [], 30), km = sum(d, x => x.km), o = sum(d, x => x.kwh_out), re = sum(d, x => x.kwh_regen), s = saving(km, o);
+return '<tr class="click" tabindex="0" data-do="open" ' + arg(c.vehicle + '|drive') + '><td><b>' + esc(c.vehicle) + '</b></td><td class="r num">' + f(km) + '</td><td class="r num">' + (km > 5 ? f(o * 1000 / km) : '—') + '</td><td class="r num">' + (o > 0.5 ? f(re / o * 100, 1) + '%' : '—') + '</td><td class="r num">' + f(s.power) + '</td><td class="r num">' + f(s.petrol) + '</td><td class="r num ok">' + f(s.rs) + '</td><td class="r num">' + f(s.co2, 1) + '</td></tr>';
+}).join('') + '</tbody></table></div>'},
+{id: 'hours', title: 'When charging starts', w: 6, meta: () => 'all cars, by hour of the day', html: () => hoursHtml([].concat.apply([], S.cars.map(c => sessionsOf(hist(c.vehicle)))))},
+{id: 'soc', title: 'Battery level when charging starts', w: 6, html: () => socStartHtml([].concat.apply([], S.cars.map(c => sessionsOf(hist(c.vehicle)))))},
+{id: 'find', title: 'Everything that needs a look', flush: true, html: () => { const l = allFindings(); return l.length ? findingRows(l, true) : emptyBox('bolt', 'Nothing stands out.'); }}
+]
+};
+};
+function bars(rows, max) { const top = max || Math.max.apply(null, rows.map(r => r[1] || 0)) || 1; return '<div class="truth">' + rows.map(r => '<div class="ln"><span class="muted">' + r[0] + '</span><div class="trk"><i style="width:' + (r[1] ? clamp(r[1] / top * 100, 1, 100) : 0) + '%;background:' + r[3] + '"></i></div><b class="num r">' + r[2] + '</b></div>').join('') + '</div>'; }
+function hoursHtml(ss) {
+if (!ss.length) return emptyBox('bolt', 'No charging recorded yet.');
+const h = new Array(24).fill(0); ss.forEach(s => { h[new Date(s.start).getHours()]++; });
+const top = Math.max.apply(null, h); let at = 0, best = -1;
+for (let i = 0; i < 24; i++) { const v = h[i] + h[(i + 1) % 24] + h[(i + 2) % 24]; if (v > best) { best = v; at = i; } }
+return '<div class="hours">' + h.map((v, i) => '<div title="' + pad(i) + ':00, ' + many(v, 'charge') + '"' + (v ? ' style="background:color-mix(in srgb,var(--c1) ' + Math.round(25 + v / top * 75) + '%,var(--card2))"' : '') + '></div>').join('') + '</div><div class="hours lab">' + h.map((v, i) => '<div>' + (i % 6 ? '' : pad(i)) + '</div>').join('') + '</div>' +
+'<p class="note">' + (ss.length >= 4 ? 'Most likely between <b>' + pad(at) + ':00 and ' + pad((at + 3) % 24) + ':00</b>: ' + best + ' of ' + ss.length + ' charges started then.' : 'Only ' + many(ss.length, 'charge') + ' so far, too few to see a habit.') + '</p>';
+}
+function socStartHtml(ss) {
+const l = ss.filter(s => n(s.soc_start) != null); if (!l.length) return emptyBox('bolt', 'No charging recorded yet.');
+const g = [['Below 20%', 0, 20], ['20 to 40%', 20, 40], ['40 to 60%', 40, 60], ['60 to 80%', 60, 80], ['Above 80%', 80, 101]].map(b => { const k = l.filter(s => s.soc_start >= b[1] && s.soc_start < b[2]).length; return [b[0], k, many(k, 'charge'), 'var(--c1)']; });
+return bars(g) + '<p class="note">Usually plugged in at about <b>' + f(median(l.map(s => n(s.soc_start)))) + '%</b>.</p>';
+}
+const EVT = {
+alert: ['warn', 'var(--danger)', 'Alert'], app_crash: ['warn', 'var(--danger)', 'App crashed'], app_error: ['warn', 'var(--warn)', 'App error'], bms_setting: ['chip', 'var(--violet)', 'BMS setting changed'], bms_disconnected: ['chip', 'var(--warn)', 'BMS disconnected'],
+trip_start: ['play', 'var(--blue)', 'Trip started'], trip_end: ['stop', 'var(--blue)', 'Trip ended'], charge_start: ['bolt', 'var(--teal)', 'Charging started'], charge_end: ['bolt', 'var(--teal)', 'Charging finished'],
+ignition_on: ['car', 'var(--violet)', 'Car switched on'], ignition_off: ['car', 'var(--muted)', 'Car switched off'], app_start: ['phone', 'var(--muted)', 'App started'], capacity: ['info', 'var(--green)', 'Capacity measured'], app_stopped: ['warn', 'var(--warn)', 'App stopped by the phone'],
+phone_setup: ['phone', 'var(--warn)', 'Phone settings'], gps_problem: ['map', 'var(--warn)', 'Location problem'], remote_command: ['send', 'var(--blue)', 'Remote command'], car_off: ['car', 'var(--muted)', 'Car off']
+};
+const evt = t => EVT[t] || ['info', 'var(--muted)', t];
+function squeeze(evs) { const res = []; evs.forEach(e => { const p = res[res.length - 1]; if (p && p.e.type === e.type && p.e.vehicle === e.vehicle && (p.e.detail || '') === (e.detail || '')) p.k++; else res.push({e: e, k: 1}); }); return res; }
+function eventList(evs, withCar) {
+if (!evs.length) return emptyBox('bell', withCar ? 'No alerts. All cars are fine.' : 'No events yet.');
+return '<div class="list">' + squeeze(evs).map(q => {
+const e = q.e, k = evt(e.type);
+return '<div class="row"><span class="ic" style="--c:' + k[1] + '">' + ic(k[0]) + '</span><div><div class="t">' + (withCar ? '<a href="#" data-do="open" ' + arg(e.vehicle) + '>' + esc(e.vehicle) + '</a> · ' : '') + esc(k[2]) + (q.k > 1 ? ' <span class="faint">' + q.k + ' times</span>' : '') + '</div><div class="d">' + esc(e.detail || '') + (n(e.lat) ? ' ' + out(mapUrl(e.lat, e.lon), 'map') : '') + '</div></div><div class="w">' + dt(e.t) + '</div></div>';
+}).join('') + '</div>';
+}
+VIEWS.alerts = () => {
+const now = S.cars.filter(problem), types = [...new Set(S.alerts.map(e => e.type))], list = S.alerts.filter(e => S.alertType === 'all' || e.type === S.alertType);
+return {
+title: 'Alerts', sub: now.length ? many(now.length, 'car needs', 'cars need') + ' attention' : 'All cars are fine',
+head: types.length > 1 ? '<div class="toolbar"><div class="seg">' + ['all'].concat(types).map(t => '<button type="button" class="' + (S.alertType === t ? 'on' : '') + '" data-do="alertType" ' + arg(t) + '>' + (t === 'all' ? 'All' : esc(evt(t)[2])) + '</button>').join('') + '</div></div>' : '',
+defs: [
+{id: 'now', title: 'Right now', w: 5, flush: true, html: () => { const l = allFindings().filter(x => x.lvl > 1); return l.length ? findingRows(l, true) : emptyBox('bolt', 'No BMS alarm and no low battery.'); }},
+{id: 'log', title: 'History', w: 7, flush: true, html: () => eventList(list, true)}
+]
+};
+};
+ACT.alertType = t => { S.alertType = t; render(); };
+const stripKey = () => '<i class="key" style="background:var(--c1)"></i>driving <i class="key" style="background:var(--teal)"></i>charging';
+function stripRow(name, from, trips, ses, side, go) {
+const end = from + 86400000, now = Date.now();
+const part = (s, e, col, t) => {
+const a = Math.max(s, from), b = Math.min(e, end);
+return b <= a ? '' : '<i style="left:' + ((a - from) / 864000).toFixed(2) + '%;width:' + Math.max(0.35, (b - a) / 864000).toFixed(2) + '%;background:' + col + '" title="' + esc(t) + '"></i>';
+};
+return '<div class="hs"' + (go ? ' data-do="open" ' + arg(go) + ' style="cursor:pointer"' : '') + '><b>' + name + '</b><div class="tr">' +
+ses.map(x => part(x.start, x.end, 'var(--teal)', 'Charging ' + hm(x.start) + ' to ' + hm(x.end) + ', ' + f(x.wh / 1000, 1) + ' units')).join('') +
+trips.map(x => part(x.start, x.end, 'var(--c1)', 'Driving ' + hm(x.start) + ' to ' + hm(x.end) + ', ' + f(x.km, 1) + ' km')).join('') +
+(now > from && now < end ? '<u style="left:' + ((now - from) / 864000).toFixed(1) + '%"></u>' : '') + '</div><span class="num">' + side + '</span></div>';
+}
+const stripAxis = '<div class="hs ax"><b></b><div class="tr">' + [0, 6, 12, 18, 24].map(h => '<span style="left:' + h / 24 * 100 + '%">' + pad(h) + '</span>').join('') + '</div><span></span></div>';
+const midnight = back => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (back || 0)); return d.getTime(); };
+const realKm = t => (t.clean ? (t.clean.ghost ? 0 : n(t.clean.km) != null ? t.clean.km : n(t.km) || 0) : n(t.km) || 0);
+function stripDay(name, from, r, go) {
+const hit = x => x.end > from && x.start < from + 86400000, trips = (r.trips || []).filter(hit), ses = sessionsOf(r).filter(hit);
+const km = sum(trips.filter(t => t.start >= from), realKm);
+return stripRow(name, from, trips, ses, km ? f(km) + ' km' : '—', go);
+}
+function fleetStrip() {
+const l = S.cars.filter(c => hist(c.vehicle)); if (!l.length) return histCount() < S.cars.length ? loading() : emptyBox('car', 'No cars yet.');
+return l.map(c => stripDay(esc(c.vehicle), midnight(), hist(c.vehicle), c.vehicle + '|drive')).join('') + stripAxis;
+}
+function carStrip(r) {
+let h = ''; for (let i = 0; i < 14; i++) h += stripDay(dayLabel(ymd(new Date(midnight(i)))), midnight(i), r);
+return h + stripAxis;
+}
+const TABS = [['now', 'Now'], ['drive', 'Driving'], ['battery', 'Battery'], ['charging', 'Charging'], ['control', 'Control'], ['history', 'History']];
+VIEWS.car = () => {
+const c = carBy(S.car), r = hist(S.car), d = c.device || {};
+const defs = {now: nowTab, drive: driveTab, battery: batteryTab, charging: chargingTab, control: controlTab, history: historyTab}[S.tab] || nowTab;
+return {
+title: c.vehicle, sub: [cust(c), d.model].filter(Boolean).join(', '), key: 'car.' + S.tab,
+head: '<div class="toolbar" style="margin-bottom:8px">' + btn('go', ic('back') + ' All cars', 'sm link', arg('cars')) + pill(c) + '<span class="faint sm-t">last heard ' + ago(lastSeen(c)) + '</span><span class="grow"></span>' + (d.phone ? out('https://wa.me/' + waNum(d.phone), 'WhatsApp ' + esc(cust(c) || 'customer')) : '') + '</div>' +
+'<div class="tabs" role="tablist">' + TABS.map(t => '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" class="' + (S.tab === t[0] ? 'on' : '') + '" data-do="tab" ' + arg(t[0]) + '>' + t[1] + '</button>').join('') + '</div>' + (S.tab === 'now' ? stageHtml(c) : ''),
+defs: defs(c, r)
+};
+};
+ACT.tab = t => { S.tab = t; render(); };
+const wait = (r, h) => (r ? h() : loading());
+function carSvg(c) {
+const s = st(c), k = stateKey(c), b = packOf(c), cells = b && b.cells ? b.cells.map(n) : [], N = cells.length || seriesOf(c), col = STATES[k][2], cur = n(s.current) || 0;
+const px = x => 90 + x * 460, py = y => 214 - y * 156, P = (x, y) => px(x).toFixed(1) + ' ' + py(y).toFixed(1);
+const shell = 'M' + P(0.015, 0.06) + 'L' + P(0, 0.4) + 'Q' + P(0, 0.53) + ' ' + P(0.05, 0.56) + 'L' + P(0.16, 0.6) + 'Q' + P(0.19, 0.63) + ' ' + P(0.21, 0.72) + 'L' + P(0.25, 0.95) + 'Q' + P(0.26, 1) + ' ' + P(0.31, 1) + 'L' + P(0.6, 1) + 'Q' + P(0.645, 1) + ' ' + P(0.665, 0.95) + 'L' + P(0.765, 0.63) + 'Q' + P(0.78, 0.6) + ' ' + P(0.83, 0.59) + 'L' + P(0.965, 0.55) + 'Q' + P(1, 0.54) + ' ' + P(1, 0.44) + 'L' + P(0.99, 0.06) + 'Z';
+const win = 'M' + P(0.235, 0.66) + 'L' + P(0.27, 0.93) + 'L' + P(0.44, 0.93) + 'L' + P(0.44, 0.66) + 'ZM' + P(0.47, 0.66) + 'L' + P(0.47, 0.93) + 'L' + P(0.62, 0.93) + 'L' + P(0.725, 0.66) + 'Z';
+const lo = Math.min.apply(null, cells), hi = Math.max.apply(null, cells), full = n(s.soc) == null ? 0 : s.soc / 100;
+const bx = px(0.31), bw = px(0.69) - bx, cw = bw / N, by = py(0.35), bh = 34;
+let pack = '';
+for (let i = 0; i < N; i++) {
+const on = (i + 1) / N <= full + 0.5 / N, edge = cells.length && hi - lo > 0.05 && (cells[i] === lo || cells[i] === hi);
+pack += '<rect x="' + (bx + i * cw + 1).toFixed(1) + '" y="' + by + '" width="' + (cw - 2).toFixed(1) + '" height="' + bh + '" rx="1.5" fill="' + (on ? socCol(n(s.soc)) : 'var(--line2)') + '"' + (edge ? ' stroke="var(--warn)" stroke-width="2"' : '') + '><title>Cell ' + (i + 1) + (cells.length ? ': ' + cells[i].toFixed(3) + ' V' : '') + '</title></rect>';
+}
+const wheel = x => '<circle cx="' + px(x) + '" cy="215" r="31" fill="var(--ink)" stroke="var(--line2)" stroke-width="7"/><circle cx="' + px(x) + '" cy="215" r="13" fill="var(--body1)"/>';
+const flowing = Math.abs(cur) > 1 && k !== 'off', into = cur > 0;
+return '<svg viewBox="0 0 640 268" role="img" aria-label="' + esc(c.vehicle + ', ' + STATES[k][0] + ', battery ' + f(s.soc) + ' percent') + '"><defs><linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--body1)"/><stop offset="1" stop-color="var(--body2)"/></linearGradient>' +
+'<mask id="cm2"><rect width="640" height="268" fill="#fff"/><circle cx="' + px(0.205) + '" cy="215" r="41" fill="#000"/><circle cx="' + px(0.8) + '" cy="215" r="41" fill="#000"/></mask></defs>' +
+'<line x1="0" x2="640" y1="248" y2="248" stroke="var(--road)" stroke-width="3"/>' +
+(k === 'charge' ? '<rect x="22" y="112" width="30" height="136" rx="6" fill="var(--line2)"/><rect x="28" y="122" width="18" height="11" rx="2" fill="' + col + '"/><path d="M52 160C74 238 66 128 ' + P(0.005, 0.5) + '" fill="none" stroke="var(--line2)" stroke-width="6"/><path class="flow" d="M52 160C74 238 66 128 ' + P(0.005, 0.5) + '" fill="none" stroke="' + col + '" stroke-width="3" style="animation-direction:reverse"/>' : '') +
+'<g mask="url(#cm2)"><path d="' + shell + '" fill="url(#cb)" stroke="' + (k === 'off' ? 'var(--line2)' : col) + '" stroke-width="2"/></g><path d="' + win + '" fill="var(--glass)"/><path d="M' + P(0.455, 0.62) + 'L' + P(0.455, 0.41) + '" stroke="var(--line2)"/>' +
+'<rect x="' + (bx - 5) + '" y="' + (by - 5) + '" width="' + (bw + 10) + '" height="' + (bh + 10) + '" rx="6" fill="var(--bg)" stroke="var(--line2)"/>' + pack +
+(flowing ? '<path class="flow' + (into ? '' : ' back') + '" d="M' + px(0.7) + ' ' + (by + bh / 2) + 'L' + px(0.86) + ' ' + (by + bh / 2) + '" stroke="' + (into ? 'var(--teal)' : 'var(--warn)') + '" stroke-width="4" fill="none"/>' : '') +
+wheel(0.205) + wheel(0.8) + (k !== 'off' && k !== 'park' && k !== 'caroff' ? '<rect x="' + (px(1) - 9) + '" y="' + py(0.5) + '" width="8" height="15" rx="3" fill="#fff3c4"/>' : '') +
+'</svg>';
+}
+const powerOf = s => (n(s.kw) != null ? n(s.kw) : n(s.voltage) != null && n(s.current) != null ? s.voltage * s.current / 1000 : null);
+function stageHtml(c) {
+const s = st(c), p = liveOf(c), kw = powerOf(s), real = realSoc(c), pv = (l, v, u) => '<div><div class="l">' + l + '</div><div class="v">' + v + (u ? '<small>' + u + '</small>' : '') + '</div></div>';
+const word = kw == null || Math.abs(kw) < 0.1 ? 'Power' : kw > 0 ? (stateKey(c) === 'drive' ? 'Regaining' : 'Into battery') : 'Using';
+return '<div class="stage"><div class="pic">' + carSvg(c) + '<p class="note" style="margin:6px 0 8px">' + seriesOf(c) + ' cells under the floor, filled to the battery level.' + (packOf(c) ? ' Point at one for its voltage.' : '') + '</p></div><div class="side2">' +
+'<div><div class="big">' + f(s.soc) + '<small>%</small></div>' + (real != null && Math.abs(real - s.soc) >= 3 ? '<div style="color:var(--warn);font-weight:600">Really about ' + real + '%: the BMS figure is off</div>' : '') + '<div class="muted">about ' + f(rangeOf(c)) + ' km of range</div></div><div class="pair">' +
+pv('Speed', p ? f(p.spd) : '—', 'km/h') + pv(word, kw == null ? '—' : f(Math.abs(kw), 1), 'kW') + pv('Voltage', f(s.voltage, 1), 'V') + pv('Current', s.current == null ? '—' : f(Math.abs(s.current), 1), 'A') + pv('Battery', f(s.batt_temp, 1), '°C') + pv('Today', f(kmToday(c), 1), 'km') + '</div>' +
+'<div class="sm-t muted">' + (p ? '<span class="pill p-charge live"><span class="dot"></span>Live, ' + ago(p.at) + '</span>' : Date.now() - S.liveAsked < 70000 ? 'Asking the car for live data. It answers within about a minute when its phone is connected.' : 'Not live: the car is off, or no phone with EcoSafar Drive 2.8 is with it.') + '</div></div></div>';
+}
+function nowTab(c, r) {
+const s = st(c), d = c.device || {}, fs = findings(c), h = health(c, 'soh'), cap = health(c, 'capacity_ah');
+return twinDefs(c).concat([
+{id: 'find', title: 'Needs a look', w: 6, flush: true, html: () => (fs.length ? findingRows(fs) : r ? emptyBox('bolt', 'Nothing stands out in this car\'s data.') : loading())},
+aiDef(c),
+{id: 'days', title: 'Last 14 days, hour by hour', meta: () => stripKey(), html: () => wait(r, () => carStrip(r))},
+{id: 'where', title: 'Where it is', w: 6, flush: true, meta: () => (hasLoc(c) ? ago(s.gps_t || c.seen) : ''), right: hasLoc(c) ? out(mapUrl(s.lat, s.lon), 'Google Maps') + '&nbsp;&nbsp;' : '', html: () => '<div class="map" id="wm" style="height:330px"></div>', after: () => drawCars(baseMap($('#wm'), 'wm'), [carBy(S.car)], true), update: () => drawCars(S.maps.wm, [carBy(S.car)])},
+{id: 'facts', title: 'Figures', w: 6, html: () => '<div class="stats">' + stat('Odometer', f(s.odo_km), 'km') + stat('Energy use', f(s.wh_km), 'Wh/km') + stat('Per Ah', f(s.km_ah, 2), 'km') + stat('Energy used', f(s.energy_kwh, 1), 'kWh') + stat('Health', f(h.value) + adjTag(h), '%') + stat('Capacity', f(cap.value) + adjTag(cap), 'Ah') + stat('Pack resistance', f(s.ir_mohm, 1), 'mΩ') + stat('Charge cycles', f(s.cycles)) + '</div>' +
+'<div style="margin-top:14px">' + kv('Customer', esc(cust(c) || '—')) + kv('Phone', d.phone ? '<a href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '—') + kv('Battery', esc(d.battery || '—')) + kv('BMS', esc(s.bms || '—') + (d.bms ? ', ' + esc(d.bms) : '')) + kv('App', esc(d.app || '—') + (d.phone_model ? ', ' + esc(d.phone_model) : '')) + '</div>'}
+]);
+}
+function driveTab(c, r) {
+const days = lastDays((r && r.daily) || [], 30), sig = sum(days, d => d.km + d.kwh_out).toFixed(2), trips = ((r && r.trips) || []).slice().sort(byStart);
+const R = S.route || (S.route = {sel: 'today', args: {day: ymd(new Date())}});
+return [
+{id: 'route', title: 'Route', w: 8, tall: true, flush: true, html: () => '<div class="toolbar pad"><div class="seg">' + [['today', 'Today'], ['yesterday', 'Yesterday']].map(x => '<button type="button" data-do="routeDay" ' + arg(x[0]) + '>' + x[1] + '</button>').join('') + '</div><input type="date" id="rd" aria-label="Day" value="' + ymd(new Date()) + '" max="' + ymd(new Date()) + '"><span id="ri" class="muted sm-t"></span><span class="grow"></span>' + speedLegend() + '</div>' +
+'<div class="map" id="cm" style="border-radius:0"></div><div style="padding:12px 18px 16px"><div class="toolbar" style="margin:0">' + btn('play', ic('play') + ' Play', 'sm', 'id="pb"') + '<input type="range" id="ps" min="0" max="1000" value="0" aria-label="Time along the route" style="flex:1"><b class="num" id="pt" style="min-width:150px;text-align:right"></b></div><div id="sp" style="margin-top:12px"></div></div>',
+after: () => { const m = baseMap($('#cm'), 'cm'); if (m && hasLoc(c)) { const s = st(c); m.setView([n(s.lat), n(s.lon)], 14, {animate: false}); } $('#rd').addEventListener('change', e => { if (e.target.value) loadRoute({day: e.target.value}, 'date'); }); $('#ps').addEventListener('input', e => { stopPlay(); routeAt(+e.target.value / 1000); }); loadRoute(R.args, R.sel); },
+update: () => { if (S.route.sel === 'today' && Date.now() - (S.route.at || 0) > 120000 && !PLAY.t) loadRoute({day: ymd(new Date())}, 'today', true); }},
+{id: 'mix', title: 'Speed on this route', w: 4, html: () => '<div id="mixb">' + (R.t ? mixHtml(R.t) : '') + '</div>', update: () => {}},
+{id: 'brake', title: 'Braking', w: 4, html: () => wait(r, () => brakeHtml(c, r))},
+{id: 'trips', title: 'Trips', flush: true, meta: () => (trips.length ? many(trips.length, 'trip') : ''), right: trips.length ? btn('csvTrips', ic('dl') + ' CSV', 'sm link') : '', html: () => wait(r, () => (trips.length ? tripTable(trips) : emptyBox('car', 'No trips yet.')))},
+{id: 'dkm', title: 'Distance per day', w: 6, html: () => wait(r, () => (days.some(d => d.km) ? '<div id="ckm" data-n="' + sig + '"></div>' : emptyBox('chart', 'No driving in the last 30 days.'))), after: () => dayChart('ckm', [['Distance', 'km', 'var(--c1)']], 'km', 1, days)},
+{id: 'dwh', title: 'Energy use per km', w: 6, html: () => wait(r, () => (days.some(d => d.km > 2) ? '<div id="cwh" data-n="' + sig + '"></div>' : emptyBox('chart', 'Too little driving for a figure.'))),
+after: () => { const el = $('#cwh'), d = days.filter(x => x.km > 2); if (el) chart(el, [{cap: 'Wh/km', unit: 'Wh/km', min: 0, series: [{name: 'Used', col: 'var(--c1)', pts: d.map((x, i) => [i, x.kwh_out * 1000 / x.km])}]}], {labels: d.map(x => dayLabel(x.day)), h: 190}); }}
+];
+}
+function tripTable(trips) {
+return '<div class="tw" style="max-height:460px"><table><thead><tr><th>Start</th><th class="r">Time</th><th class="r">km</th><th class="r">Wh/km</th><th class="r">Average / top km/h</th><th class="r">Battery</th><th class="r">Regained</th><th class="r">Lost in brakes</th><th class="r">Top kW</th><th class="r">Saved Rs</th><th class="r">Carbon kg</th><th></th></tr></thead><tbody>' + trips.map(t => {
+const q = t.clean || {}, km = q.ghost ? 0 : n(q.km) != null ? q.km : n(t.km) || 0, top = n(q.max_spd) || t.max_spd, s = saving(km, (n(t.wh) || 0) / 1000), long = km > 0.2;
+return '<tr' + (S.route && S.route.sel === 'trip' && S.route.args.start === t.start ? ' class="sel"' : '') + '><td class="nw">' + dt(t.start) + '</td><td class="r num nw">' + dur(t.end - t.start) + '</td><td class="r num">' + (q.ghost ? '<span style="color:var(--warn)" title="' + esc(q.note) + '">GPS error</span>' : f(km, 1)) + '</td><td class="r num">' + (long ? f(t.wh / km) : '—') + '</td><td class="r num nw">' + f(t.avg_spd) + ' / ' + f(top) + '</td><td class="r num nw">' + f(t.soc_start) + ' → ' + f(t.soc_end) + '%</td>' +
+'<td class="r num">' + (n(t.wh) > 50 ? f((n(t.regen_wh) || 0) / t.wh * 100, 1) + '%' : '—') + '</td><td class="r num">' + (n(q.brake_wh) != null && !q.ghost && !q.partial ? f(q.brake_wh) + ' Wh' : '—') + '</td><td class="r num">' + f(t.max_kw, 1) + '</td><td class="r num">' + (long ? f(s.rs) : '—') + '</td><td class="r num">' + (long ? f(s.co2, 1) : '—') + '</td><td>' + btn('trip', ic('route') + ' Route', 'sm', arg(t.start)) + '</td></tr>';
+}).join('') + '</tbody></table></div>';
+}
+ACT.csvTrips = () => saveCsv(S.car + '-trips', ['Start', 'End', 'km', 'Wh', 'Regained Wh', 'Average km/h', 'Top km/h', 'Battery start %', 'Battery end %', 'Top kW'], (hist(S.car).trips || []).map(t => [new Date(t.start).toISOString(), new Date(t.end).toISOString(), t.km, t.wh, t.regen_wh, t.avg_spd, t.max_spd, t.soc_start, t.soc_end, t.max_kw]));
+ACT.trip = start => {
+const t = hist(S.car).trips.find(x => String(x.start) === start);
+if (!$('#cm')) { S.route = {sel: 'trip', args: {trip: t.id, start: t.start, end: t.end}}; toast('Open the Route section to see it on the map'); return; }
+loadRoute({trip: t.id, start: t.start, end: t.end}, 'trip');
+$('#cm').scrollIntoView({behavior: 'smooth', block: 'center'});
+};
+ACT.routeDay = k => { const d = new Date(); if (k === 'yesterday') d.setDate(d.getDate() - 1); loadRoute({day: ymd(d)}, k); };
+function loadRoute(args, sel, quiet) {
+const v = S.car, q = S.route = {sel: sel, args: args, at: Date.now(), t: quiet && S.route ? S.route.t : null};
+stopPlay();
+$$('[data-do=routeDay]').forEach(b => b.classList.toggle('on', b.dataset.arg === sel));
+if (args.day && $('#rd')) $('#rd').value = args.day;
+const info = $('#ri'); if (info && !quiet) info.innerHTML = '<span class="spin"></span>';
+api('track', Object.assign({vehicle: v}, args)).then(r => {
+const m = S.maps.cm;
+if (S.route !== q || S.car !== v || !m || !$('#ri')) return;
+q.t = cleanTrack(r.points, r.breaks);
+if (r.dropped != null) q.t.dropped = r.dropped;
+drawRoute(m, q.t, quiet);
+const p = q.t.pts, x = p.length ? routeStats(q.t) : null;
+$('#ri').innerHTML = !x ? 'No GPS points ' + (args.day ? 'on ' + dayLabel(args.day) : 'for this trip') : '<b style="color:var(--text)">' + f(x.km, 1) + ' km</b>, ' + hm(p[0][0]) + ' to ' + hm(p[p.length - 1][0]) + ', top ' + f(x.top) + ' km/h' + (q.t.dropped ? ', ' + many(q.t.dropped, 'GPS jump') + ' removed' : '');
+if ($('#mixb')) $('#mixb').innerHTML = mixHtml(q.t);
+const sp = $('#sp');
+if (!x) { sp.innerHTML = ''; return; }
+const step = Math.max(1, Math.floor(p.length / 700)), pts = p.filter((a, i) => i % step === 0).map(a => [a[0], a[3] || 0]), gaps = [];
+for (let i = 1; i < p.length; i++) if (q.t.br[i] && p[i][0] - p[i - 1][0] > 120000) gaps.push({from: p[i - 1][0], to: p[i][0], why: 'car parked or no GPS'});
+chart(sp, [{cap: 'Speed, km/h', unit: 'km/h', min: 0, series: [{name: 'Speed', col: 'var(--c1)', pts: pts}]}], {h: 120, gaps: gaps, hover: t => { if (t != null) { stopPlay(); routeMark(nearestPoint(t)); } }});
+routeAt(0);
+}, e => { const i = $('#ri'); if (i && S.route === q) i.textContent = e.message; });
+}
+function drawRoute(m, t, keep) {
+if (m._rt) m._rt.remove();
+m._mk = null;
+const p = t.pts, g = m._rt = L.layerGroup().addTo(m);
+if (!p.length) return;
+runs(p, t.br).forEach(r => line(r).addTo(g));
+const end = (q, col, tx) => L.circleMarker([q[1], q[2]], {radius: 8, color: '#061015', weight: 3, fillColor: col, fillOpacity: 1}).bindTooltip(tx).addTo(g);
+end(p[0], '#6abf00', 'Start ' + hm(p[0][0])); end(p[p.length - 1], '#ff5a5f', 'End ' + hm(p[p.length - 1][0]));
+m._mk = L.circleMarker([p[0][1], p[0][2]], {radius: 9, color: '#061015', weight: 3, fillColor: '#ffffff', fillOpacity: 1}).addTo(g);
+if (!keep) fitTo(m, p.map(x => [x[1], x[2]]), {padding: [30, 30]});
+}
+const nearestPoint = t => nearest(S.route.t.pts, t);
+function routeMark(p) {
+const m = S.maps.cm; if (!p || !m || !m._mk) return;
+m._mk.setLatLng([p[1], p[2]]);
+$('#pt').textContent = hm(p[0]) + ', ' + Math.round(p[3] || 0) + ' km/h';
+const a = S.route.t.pts; $('#ps').value = Math.round((p[0] - a[0][0]) / Math.max(1, a[a.length - 1][0] - a[0][0]) * 1000);
+}
+function routeAt(k) { const a = S.route && S.route.t && S.route.t.pts; if (!a || !a.length) return; routeMark(nearestPoint(a[0][0] + k * (a[a.length - 1][0] - a[0][0]))); }
+const PLAY = {t: 0};
+function stopPlay() { cancelAnimationFrame(PLAY.t); PLAY.t = 0; const b = $('#pb'); if (b) b.innerHTML = ic('play') + ' Play'; }
+ACT.play = () => {
+if (PLAY.t) { stopPlay(); return; }
+const q = S.route && S.route.t; if (!q || q.pts.length < 2) { toast('No route on this day'); return; }
+const p = q.pts; let i = +$('#ps').value >= 995 ? 0 : p.indexOf(nearestPoint(p[0][0] + $('#ps').value / 1000 * (p[p.length - 1][0] - p[0][0]))), at = p[i][0], last = performance.now();
+$('#pb').innerHTML = ic('pause') + ' Pause';
+let total = 0; for (let j = 1; j < p.length; j++) if (!q.br[j]) total += p[j][0] - p[j - 1][0];
+const rate = Math.max(10, total / 30000);
+const step = now => {
+if (!$('#pb')) { PLAY.t = 0; return; }
+at += (now - last) * rate; last = now;
+while (i < p.length - 1 && p[i + 1][0] <= at) { i++; if (q.br[i]) at = p[i][0]; }
+if (i < p.length - 1 && q.br[i + 1]) at = p[i + 1][0];
+routeMark(p[i]);
+if (i >= p.length - 1) { stopPlay(); return; }
+PLAY.t = requestAnimationFrame(step);
+};
+PLAY.t = requestAnimationFrame(step);
+};
+function mixHtml(t) {
+if (!t.pts.length) return emptyBox('route', 'No route to show.');
+const x = routeStats(t), all = sum(x.share) || 1;
+return '<div class="stats" style="margin-bottom:16px">' + stat('Distance', f(x.km, 1), 'km') + stat('Moving', dur(x.move)) + stat('Average, moving', x.move > 60000 ? f(x.km / (x.move / 3600000)) : '—', 'km/h') + stat('Top speed', f(x.top), 'km/h') + '</div>' + bars(BANDS.map((b, i) => [b[2] + (i ? ' km/h' : ''), x.share[i] / all, f(x.share[i], 1) + ' km', b[1]]));
+}
+function brakeHtml(c, r) {
+const e = r.analysis && r.analysis.energy;
+if (e && n(e.km) >= 1) {
+const lost = n(e.brake_loss_wh), lk = (lost || 0) / 1000, p = prices();
+return bars([['Used to drive', e.kwh_used, f(e.kwh_used, 1) + ' kWh', 'var(--c1)'], ['Regained', e.regen_wh / 1000, f(e.regen_wh / 1000, 2) + ' kWh', 'var(--teal)']].concat(lost == null ? [] : [['Lost in brakes', lk, f(lk, 2) + ' kWh', 'var(--c2)']])) +
+'<p class="note">' + (lost == null ? '' : 'The brakes turned about ' + f(lk, 1) + ' kWh into heat over ' + f(e.brake_km) + ' km, worth Rs ' + f(lk / REF.eff * p.kwh) + ' of charging' + (n(e.brake_pct) != null ? ' and ' + f(e.brake_pct) + '% of the energy of those trips' : '') + '. Slowing down earlier and letting the motor brake wins part of it back. ') + '</p><p class="note faint">Last ' + many(e.days, 'day') + ' with data. ' + esc(e.note || '') + (n(e.ghost_km) > 1 ? ' ' + f(e.ghost_km) + ' false GPS km are left out.' : '') + '</p>';
+}
+const d = lastDays(r.daily || [], 30), used = sum(d, x => x.kwh_out), back = sum(d, x => x.kwh_regen);
+if (sum(d, x => x.km) < 1) return emptyBox('car', 'No driving in the last 30 days.');
+return bars([['Used to drive', used, f(used, 1) + ' kWh', 'var(--c1)'], ['Regained', back, f(back, 2) + ' kWh', 'var(--teal)']]) + '<p class="note">Motor braking gave back ' + f(used ? back / used * 100 : 0, 1) + '% of the energy used in 30 days. The loss in the friction brakes appears here once your server script is updated.</p>';
+}
+function batteryTab(c, r) {
+return [
+{id: 'cap', title: 'Is the capacity figure right?', w: 6, html: () => wait(r, () => capHtml(c, r))},
+{id: 'soc', title: 'Is 100% really full?', w: 6, html: () => wait(r, () => socHtml(c, r))},
+{id: 'map', title: 'Every cell at every battery level', right: socMapToggle(), html: () => wait(r, () => socMapHtml(c)), after: () => socMapDraw(c)},
+{id: 'use', title: 'Battery used per day', w: 6, html: () => wait(r, () => useHtml(r)), after: () => useDraw(r)},
+{id: 'health', title: 'Health: BMS, app and expected', w: 6, right: btn('calibrate', 'Correct a value', 'sm') + '&nbsp;&nbsp;', html: () => healthHtml(c, r)},
+passSection(c, r),
+{id: 'cells', title: 'Cells now', meta: () => { const b = packOf(c); return b ? 'read ' + ago(b.t) : ''; }, html: () => cellsHtml(packOf(c))},
+{id: 'bms', title: 'What the BMS reports', html: () => bmsHtml(packOf(c))}
+];
+}
+function capHtml(c, r) {
+const k = capacityOf(c, r), rows = [['Cells are rated', k.rated, f(k.rated) + ' Ah', 'var(--muted)']];
+if (k.claimed) rows.push(['App says now', k.claimed, f(k.claimed) + ' Ah', 'var(--c1)']);
+if (k.most) rows.push(['Most in one charge', k.most.ah, f(k.most.ah) + ' Ah', 'var(--teal)']);
+if (k.min && !k.real) rows.push(['At least', k.min, f(k.min) + ' Ah', 'var(--c2)']);
+if (k.real) rows.push(['Worked out', k.real, f(k.real) + ' Ah', 'var(--c2)']);
+let t = '';
+if (k.wrong && k.real) t = '<b class="alarm">The app\'s ' + f(k.claimed) + ' Ah is wrong.</b> ' + esc(k.note ? k.note + '.' : '') + ' The battery really holds about <b>' + f(k.real) + ' Ah</b>' + (k.kwh ? ' and gave ' + f(k.kwh, 1) + ' units in one run' : '') + '.';
+else if (k.wrong && k.min > k.claimed) t = '<b class="alarm">The app\'s ' + f(k.claimed) + ' Ah is wrong.</b> ' + esc(k.note ? k.note + '.' : '') + ' What went in during charging, against the percent gained, shows a battery of at least <b>' + f(k.min) + ' Ah</b>.';
+else if (k.wrong && k.most && k.most.ah > k.claimed) t = '<b class="alarm">The app\'s ' + f(k.claimed) + ' Ah cannot be right.</b> On ' + day(k.most.start) + ' the battery took in ' + f(k.most.ah) + ' Ah, ' + f(k.most.wh / 1000, 1) + ' units, in one charge. A battery cannot take in more than it holds.';
+else if (k.wrong) t = '<b class="alarm">The app\'s ' + f(k.claimed) + ' Ah looks wrong.</b> ' + esc(k.note ? k.note + '.' : '');
+else if (k.claimed && k.real) t = Math.abs(k.claimed - k.real) / k.real < 0.08 ? 'The app\'s figure agrees with the charging data.' : 'The app\'s figure is ' + f(Math.abs(k.claimed - k.real)) + ' Ah ' + (k.claimed < k.real ? 'below' : 'above') + ' what the charging data shows.';
+else t = 'There is not enough data yet to check the app\'s figure.';
+return bars(rows) + '<p class="note">' + t + (k.basis ? ' <span class="faint">' + esc(k.basis) + (k.conf && k.conf !== 'none' ? '. Confidence: ' + esc(k.conf) : '') + '.</span>' : '') + '</p>';
+}
+function socHtml(c, r) {
+const a = r.analysis && r.analysis.soc, b = packOf(c);
+if (a && n(a.settled) != null) return bars([['BMS shows', a.shown, f(a.shown) + '%', 'var(--c1)'], ['Real level', a.settled, f(a.settled) + '%', 'var(--c2)']]) + '<p class="note">' + (a.note ? esc(a.note) + '.' : a.shown - a.settled >= 5 ? 'The BMS reads too high.' : 'The BMS level can be trusted.') + '</p>';
+const v = b && b.cells && b.cells.length ? b.cells.map(n) : null, set = (b && b.settings) || {}, full = n(set.soc100);
+if (!v) return emptyBox('info', 'Needs cell voltages. They arrive while the car\'s phone is connected to the BMS.');
+const hi = Math.max.apply(null, v), lo = Math.min.apply(null, v), avg = sum(v) / v.length, at = v.indexOf(hi) + 1;
+return '<div class="stats">' + stat('Shown', f(b.soc), '%') + stat('Highest cell, no. ' + at, f(hi, 3), 'V') + stat('Average cell', f(avg, 3), 'V') + stat('Lowest cell', f(lo, 3), 'V') + '</div><p class="note">' +
+(full ? 'This BMS jumps to 100% when a cell reaches ' + f(full, 2) + ' V. ' : '') + 'One or two quick cells can reach the top while the rest are still filling. The BMS then shows 100% too soon and drops back after resting. The pack is really full only when all ' + v.length + ' cells reach the top together' + (hi - lo > 0.05 && hi > 3.45 ? '. <b style="color:var(--warn)">Right now they are ' + Math.round((hi - lo) * 1000) + ' mV apart, so do not trust the figure.</b>' : hi > 3.4 ? ', and right now they are ' + Math.round((hi - lo) * 1000) + ' mV apart, which is good.' : '.') + '</p>';
+}
+function cellsHtml(b) {
+if (!b || !b.cells || !b.cells.length) return emptyBox('info', 'No cell details yet. They arrive from EcoSafar Drive 2.7 or newer while its phone is connected to the BMS.');
+const v = b.cells.map(n), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), span = Math.max(0.01, hi - lo), h = b.health || {}, mv = Math.round((hi - lo) * 1000);
+return '<div class="stats">' + stat('Highest', f(hi, 3), 'V') + stat('Lowest', f(lo, 3), 'V') + stat('Average', f(sum(v) / v.length, 3), 'V') + stat('Apart', f(mv), 'mV', mv > 50 ? 'var(--danger)' : mv > 20 ? 'var(--warn)' : '') + stat('Balancer', b.bal ? f(Math.abs(n(b.bal_a) || 0), 2) : 'Idle', b.bal ? 'A' : '') + '</div>' +
+(b.alarms && b.alarms.length ? '<p class="alarm" style="margin-top:12px">' + ic('warn') + ' ' + esc(b.alarms.join(', ')) + '</p>' : '') + '<div class="cells">' + v.map((x, i) => {
+const cls = x === hi ? ' hi' : x === lo ? ' lo' : '', w = ((n(b.wire_warn) || 0) >> i) & 1 ? ' warn' : '', ir = h.cell_ir && h.cell_ir[i] != null ? f(h.cell_ir[i], 2) + ' mΩ' : '';
+return '<div class="cell' + cls + w + '"><div class="n"><span>' + (i + 1) + '</span><span>' + ir + '</span></div><div class="v">' + x.toFixed(3) + '</div><div class="cbar"><i style="width:' + Math.max(5, Math.round((x - lo) / span * 100)) + '%;background:' + (x === hi ? 'var(--green)' : x === lo ? 'var(--blue)' : 'var(--faint)') + '"></i></div></div>';
+}).join('') + '</div><p class="note">Small number: resistance of the cell. Green border: highest. Blue: lowest. Orange: the BMS warns about that cell\'s wire.</p>';
+}
+function healthHtml(c, r) {
+const s = c.status || {}, h = health(c, 'soh'), b = packOf(c) || {}, bh = b.health || {}, x = (r && r.analysis && r.analysis.health) || {}, k = r ? capacityOf(c, r) : {}, cal = (r && r.cal_history) || [];
+const bms = n(x.bms) != null ? n(x.bms) : n(b.soh), real = n(x.measured) != null ? n(x.measured) : n(k.soh), rows = [];
+if (bms != null) rows.push(['BMS says', bms, f(bms) + '%', 'var(--c3)']);
+if (h.measured != null) rows.push(['App says', h.measured, f(h.measured) + '%', 'var(--c1)']);
+if (n(x.expected) != null) rows.push(['Expected by now', x.expected, f(x.expected) + '%', 'var(--muted)']);
+if (real != null) rows.push(['Measured', real, f(real) + '%', 'var(--c2)']);
+if (h.adjusted) rows.push(['You corrected', h.value, f(h.value) + '%', 'var(--teal)']);
+const cap = health(c, 'capacity_ah');
+return (rows.length ? bars(rows, 100) : emptyBox('info', 'No health figure yet.')) +
+(n(x.expected) != null ? '<p class="note">' + (real != null ? (real >= x.expected - 3 ? 'The battery is as healthy as expected for its use. ' : 'The battery is ' + f(x.expected - real) + ' points below what its use explains. ') : '') + esc((x.basis || '').replace(/ ?Years left: until \d+ ?%\.?/, '')) + (n(x.years_left) != null ? ' About ' + f(x.years_left) + ' years until 80% at this use.' : '') + '</p>' : '') +
+'<div class="stats" style="margin-top:14px">' + stat('Capacity', f(cap.value) + adjTag(cap), 'Ah') + stat('Pack resistance', f(s.ir_mohm, 1), 'mΩ') + stat('Charge cycles', f(s.cycles)) + stat('Cycles left', f(bh.cycles_left)) + '</div>' +
+(cal.length ? '<h3 class="h3">Corrections</h3>' + cal.slice(0, 6).map(q => '<div class="msg"><div class="t">' + (q.field === 'soh' ? 'Health' : 'Capacity') + ': ' + (q.value == null ? 'correction removed' : f(q.value, 1)) + ' <span class="faint">(measured ' + f(q.measured, 1) + ')</span></div><div class="w">' + dt(q.t) + ', ' + esc(q.reason) + '</div></div>').join('') : '');
+}
+function bmsHtml(b) {
+if (!b) return emptyBox('info', 'Nothing read from the BMS yet.');
+const i = b.info || {}, onoff = (v, y, z) => '<span class="pill ' + (v ? 'p-charge' : 'p-bad') + '"><span class="dot"></span>' + (v ? y : z) + '</span>';
+return '<div class="toolbar">' + onoff(b.chg !== false, 'Charging allowed', 'Charging off') + onoff(b.dsg !== false, 'Driving allowed', 'Driving power off') + (b.heat ? '<span class="pill p-warn">Heating</span>' : '') + '</div><div class="stats">' + stat('Level', f(b.soc), '%') + stat('Voltage', f(b.v, 2), 'V') + stat('Current', f(b.i, 1), 'A') + stat('Remaining', f(b.remain_ah, 1), 'Ah') + stat('Set capacity', f(b.nominal_ah), 'Ah') + stat('Its own health', f(b.soh), '%') + stat('MOSFET', f(b.mos, 1), '°C', n(b.mos) > 70 ? 'var(--danger)' : '') +
+(b.temps || []).map((t, k) => (t == null ? '' : stat('Battery T' + (k + 1), f(t, 1), '°C', n(t) >= 45 ? 'var(--danger)' : ''))).join('') + '</div><p class="note">' + esc([i.model, i.sw && 'software ' + i.sw, i.serial && 'serial ' + i.serial].filter(Boolean).join(', ')) + '</p>';
+}
+ACT.calibrate = () => {
+const c = carBy(S.car), F = {soh: ['Battery health', '%', 1, 100], capacity_ah: ['Battery capacity', 'Ah', 10, 1000]};
+modal('<h2>Correct a value</h2><p class="muted" style="margin-bottom:14px">For when the measurement is wrong. The customer gets a message with your value, the measured value and the reason, and the app marks it as adjusted.</p>' +
+'<label class="f"><span>Value</span><select id="cf">' + Object.keys(F).map(k => '<option value="' + k + '">' + F[k][0] + ', measured ' + f(health(c, k).measured, 1) + ' ' + F[k][1] + '</option>').join('') + '</select></label><label class="f"><span>Correct value (empty removes the correction)</span><input id="cv" type="number" step="any"></label><label class="f"><span>Reason, the customer reads this</span><input id="cw" maxlength="200" placeholder="e.g. Measured 278 Ah in a full discharge test"></label>' +
+'<div class="err" id="ce" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cs">Save and tell the customer</button></div>', (d, close) => {
+$('#cs', d).addEventListener('click', () => {
+const k = $('#cf', d).value, raw = $('#cv', d).value.trim(), v = raw === '' ? null : parseFloat(raw), w = $('#cw', d).value.trim(), e = $('#ce', d);
+if (v !== null && !(v >= F[k][2] && v <= F[k][3])) { e.textContent = 'Enter ' + F[k][2] + ' to ' + F[k][3] + ' ' + F[k][1]; return; }
+if (w.length < 5) { e.textContent = 'Write the reason'; return; }
+$('#cs', d).disabled = true;
+api('calibrate', {vehicle: c.vehicle, field: k, value: v, reason: w}).then(x => { close(); toast(x.told ? 'Saved. The customer was told.' : 'Saved'); c.cal = x.cal; loadCar(c.vehicle).catch(oops); }, x => { $('#cs', d).disabled = false; e.textContent = needsUpdate(x); });
+});
+});
+};
+const needsUpdate = e => (/unknown action/i.test(e.message) ? 'Your server script is older than this feature. Paste the newest script once.' : e.message);
+function chargingTab(c, r) {
+const ss = sessionsOf(r), pl = placesOf(r);
+if (!S.curve && ss.length) S.curve = {start: ss[0].start};
+const q = ss.find(x => S.curve && x.start === S.curve.start) || ss[0];
+return [
+{id: 'curve', title: 'Charging curve', w: 8, meta: () => (q ? dt(q.start) + ', ' + dur(q.end - q.start) : ''), html: () => wait(r, () => (q ? '<div id="cv" data-n="' + q.start + '|' + q.end + '">' + loading() + '</div>' : emptyBox('bolt', 'No charging recorded yet.'))), after: () => { if (q) loadCurve(q); }},
+{id: 'sum', title: 'This charge', w: 4, html: () => wait(r, () => (q ? chargeFacts(c, q) : emptyBox('bolt', 'No charging recorded yet.')))},
+{id: 'list', title: 'All charges', flush: true, meta: () => (ss.length ? many(ss.length, 'charge') : ''), right: ss.length ? btn('csvCharges', ic('dl') + ' CSV', 'sm link') : '', html: () => wait(r, () => (ss.length ? '<div class="tw" style="max-height:420px"><table><thead><tr><th>Start</th><th class="r">Time</th><th class="r">Battery</th><th class="r">Units in</th><th class="r">Ah</th><th class="r">Top A</th><th>Data</th></tr></thead><tbody>' + ss.map(x =>
+'<tr class="click' + (q && x.start === q.start ? ' sel' : '') + '" tabindex="0" data-do="curve" ' + arg(x.start) + '><td class="nw">' + dt(x.start) + (x.false_full ? ' <span class="pill p-warn">false 100%</span>' : x.full ? ' <span class="pill p-charge">full</span>' : '') + '</td><td class="r num nw">' + dur(x.end - x.start) + '</td><td class="r num nw">' + f(x.soc_start) + ' → ' + f(x.soc_end) + '%' + (n(x.soc_real_end) != null && x.soc_end - x.soc_real_end >= 3 ? ' <span style="color:var(--warn)">(really ' + f(x.soc_real_end) + '%)</span>' : '') + '</td><td class="r num">' + f(x.wh / 1000, 1) + '</td><td class="r num">' + f(x.ah) + '</td><td class="r num">' + f(x.max_a) + '</td><td class="nw">' + (x.parts > 1 ? x.parts + ' pieces joined' : x.gap_ms > 60000 ? 'Partly estimated' : '<span class="faint">complete</span>') + (x.gap_ms > 60000 ? '<div class="faint sm-t">' + dur(x.gap_ms) + ' without data</div>' : '') + '</td></tr>').join('') + '</tbody></table></div>' : emptyBox('bolt', 'No charging recorded yet.')))},
+{id: 'where', title: 'Where charging starts', w: 6, flush: true, html: () => wait(r, () => (pl.length ? '<div class="map" id="pm" style="height:260px;border-radius:0"></div><div class="list">' + pl.slice(0, 5).map((p, i) => '<div class="row"><b>' + (i + 1) + '</b><div><div class="t">' + esc(p.label || (i ? 'Place ' + (i + 1) : 'Usual place')) + '</div><div class="d">' + many(p.n, 'charge') + ', ' + Math.round(p.n / sum(pl, x => x.n) * 100) + '% of all' + (p.last ? ', last ' + dt(p.last) : '') + '</div></div><div class="w">' + out(mapUrl(p.lat, p.lon), 'map') + '</div></div>').join('') + '</div>' : emptyBox('map', 'No charge with a location yet.'))),
+after: () => { const el = $('#pm'); if (!el) return; const m = baseMap(el, 'pm'); if (!m) return; pl.slice(0, 5).forEach((p, i) => L.circleMarker([p.lat, p.lon], {radius: 9 + 14 * p.n / pl[0].n, color: '#061015', weight: 2, fillColor: '#2ccb9a', fillOpacity: 0.85}).bindTooltip(String(i + 1), {permanent: true, direction: 'center', className: 'lv'}).addTo(m)); fitTo(m, pl.slice(0, 5).map(p => [p.lat, p.lon]), {padding: [40, 40], maxZoom: 15}); }},
+{id: 'when', title: 'When charging starts', w: 6, html: () => wait(r, () => nextHtml(r) + hoursHtml(ss) + '<h3 class="h3">Battery level at the start</h3>' + socStartHtml(ss))}
+];
+}
+function nextHtml(r) {
+const x = r.analysis && r.analysis.next_charge; if (!x) return '';
+return '<p style="margin-bottom:14px">Next charge likely <b>' + (x.hours < 1 ? 'any time now' : x.hours < 36 ? 'in about ' + many(x.hours, 'hour') : 'in about ' + many(Math.round(x.hours / 24), 'day')) + '</b>' + (n(x.share) ? ', ' + f(x.share) + '% of the time at the main place' : '') + '. <span class="faint">' + esc(x.note || '') + '.</span></p>';
+}
+ACT.curve = s => { S.curve = {start: +s}; render(true); const e = $('#cv'); if (e) e.scrollIntoView({behavior: 'smooth', block: 'center'}); };
+ACT.csvCharges = () => saveCsv(S.car + '-charges', ['Start', 'End', 'Battery start %', 'Battery end %', 'Ah', 'kWh', 'Pieces', 'Missing min'], sessionsOf(hist(S.car)).map(x => [new Date(x.start).toISOString(), new Date(x.end).toISOString(), x.soc_start, x.soc_end, x.ah, (x.wh / 1000).toFixed(2), x.parts, Math.round((x.gap_ms || 0) / 60000)]));
+function chargeFacts(c, q) {
+const all = (q.end - q.start) / 3600000, seen = all - (q.gap_ms || 0) / 3600000, h = q.est_ah > 0 || q.ah / Math.max(0.01, seen) > q.max_a * 1.05 ? all : seen, p = prices(), grid = q.wh / 1000 / REF.eff;
+return '<div class="stats">' + stat('Battery', f(q.soc_start) + ' → ' + f(q.soc_end), '%') + stat('Into the battery', f(q.wh / 1000, 1), 'units') + stat('From the grid', f(grid, 1), 'units') + stat('Cost', f(grid * p.kwh), 'Rs') + stat('Average power', h > 0.1 ? f(q.wh / 1000 / h, 1) : '—', 'kW') + stat('Gives about', n(st(c).wh_km) ? f(q.wh / st(c).wh_km) : '—', 'km') + '</div>' +
+(q.parts > 1 ? '<p class="note">The phone lost the BMS during this charge. The ' + q.parts + ' pieces are joined into one, with ' + dur(q.gap_ms || 0) + ' missing.</p>' : '') + (q.false_full ? '<p class="note"><b style="color:var(--warn)">False 100%.</b> The BMS jumped to 100% at ' + hm(q.false_full.t) + ' because one cell reached ' + f(q.false_full.cell_max, 3) + ' V while the lowest was at ' + f(q.false_full.cell_min, 3) + ' V. The counted level was about ' + f(q.false_full.real) + '%.</p>' : q.full ? '<p class="note">' + (n(q.soc_real_end) != null ? 'Really full at the end.' : 'The BMS said full at the end.') + '</p>' : '');
+}
+const CURVES = {};
+function loadCurve(q) {
+const v = S.car, k = v + '|' + q.start + '|' + q.end, show = r => {
+const el = $('#cv'); if (!el || S.car !== v || el.dataset.n !== q.start + '|' + q.end) return;
+const p = r.points || [];
+if (p.length < 2) { el.innerHTML = emptyBox('chart', 'This charge has no stored measurements.'); return; }
+const s = (i, g) => p.map(x => [x[0], x[i] == null ? null : g ? g(x) : x[i]]);
+const gaps = r.gaps || [], has = i => p.some(x => x[i] != null), two = p.some(x => x[7] != null && Math.abs(x[7] - x[1]) >= 3);
+el.innerHTML = legend([['Counted level, power, lowest cell', 'var(--c1)'], ['Highest cell', 'var(--c2)']].concat(two ? [['BMS shows', 'var(--c3)']] : [])) + '<div id="cvc" style="margin-top:8px"></div>' + (gaps.length ? '<p class="note">Grey: ' + many(gaps.length, 'break') + ' without data (' + esc([...new Set(gaps.map(g => g.why || 'connection lost'))].join(', ')) + '). The battery kept charging; the line is not drawn through a guess.</p>' : '');
+const set = (packOf(carBy(v)) || {}).settings || {};
+chart($('#cvc'), [
+{cap: 'Battery level, %', unit: '%', min: 0, max: 100, series: (two ? [{name: 'BMS shows', col: 'var(--c3)', pts: s(7)}] : []).concat([{name: 'Counted level', col: 'var(--c1)', pts: s(1)}])},
+{cap: 'Charging power, kW', unit: 'kW', dec: 1, min: 0, series: [{name: 'Power', col: 'var(--c1)', pts: s(3, x => Math.max(0, x[2] * x[3] / 1000))}]}
+].concat(has(4) && has(5) ? [{cap: 'Cell voltage, V', unit: 'V', dec: 3, series: [{name: 'Lowest', col: 'var(--c1)', pts: s(4)}, {name: 'Highest', col: 'var(--c2)', pts: s(5)}], marks: n(set.soc100) ? [{y: n(set.soc100), t: 'BMS says 100% here'}] : []}] : []), {gaps: gaps, h: 130, label: 'Charging curve'});
+};
+if (CURVES[k]) { show(CURVES[k]); return; }
+api('chargeCurve', {vehicle: v, start: q.start, end: q.end}).then(r => { if (Date.now() - q.end > 3600000) CURVES[k] = r; show(r); }, e => { const el = $('#cv'); if (el && S.car === v) el.innerHTML = emptyBox('info', needsUpdate(e)); });
+}
+function historyTab(c, r) {
+const evs = (r && r.events) || [], types = [...new Set(evs.map(e => e.type))], pick = S.evType && types.indexOf(S.evType) >= 0 ? S.evType : 'all';
+return [{id: 'ev', title: 'Events', flush: true, html: () => wait(r, () => '<div class="toolbar pad"><div class="seg">' + ['all'].concat(types).map(t => '<button type="button" class="' + (pick === t ? 'on' : '') + '" data-do="evType" ' + arg(t) + '>' + (t === 'all' ? 'All' : esc(evt(t)[2])) + '</button>').join('') + '</div></div>' + eventList(evs.filter(e => pick === 'all' || e.type === pick), false))}];
+}
+ACT.evType = t => { S.evType = t; render(true); };
+const AI = {data: {}, busy: {}};
+function aiDef(c) {
+const v = c.vehicle;
+if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); }); }
+const a = AI.data[v], busy = AI.busy[v] === 2;
+return {id: 'ai', title: 'AI analysis', w: 6, meta: () => (a && a.t ? ago(a.t) : ''), html: () => {
+const go1 = '<div class="toolbar" style="margin:14px 0 0">' + btn('ai', busy ? '<span class="spin"></span> Reading the data' : ic('spark') + (a && a.t ? ' Analyse again' : ' Analyse this car'), 'primary', busy ? 'disabled' : '') + '</div>';
+if (a && a.err) return '<p class="muted">' + esc(a.err) + '</p>' + (a.needKey ? '<div class="toolbar" style="margin:14px 0 0">' + btn('go', 'Add the key in Settings', 'primary', arg('settings')) + '</div>' : go1);
+if (!a) return '<p class="muted">Google\'s Gemini reads this car\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number, location or trip time.</p>' + go1;
+const col = {good: 'var(--green)', watch: 'var(--warn)', act: 'var(--danger)'}, word = {good: 'Good', watch: 'Watch', act: 'Act'};
+return '<p style="font-size:16.5px">' + esc(a.summary) + '</p>' + (a.findings || []).map(x => '<div class="msg"><div class="t"><span class="pill" style="--c:' + (col[x.level] || col.watch) + '">' + (word[x.level] || 'Watch') + '</span> ' + esc(x.title) + '</div><div class="muted">' + esc(x.detail) + '</div>' + (x.action ? '<div style="margin-top:4px">' + esc(x.action) + '</div>' : '') + '</div>').join('') + go1 + '<p class="note">Written by AI (' + esc(a.model || 'Gemini') + ') from this car\'s data. Check it before you act on it.</p>';
+}};
+}
+ACT.ai = () => {
+const v = S.car; AI.busy[v] = 2; render(true);
+api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); });
+};
+const CM = {data: {}, mode: 'v'};
+const socMapToggle = () => '<div class="seg" style="margin-right:8px">' + [['v', 'Voltage'], ['ir', 'Resistance']].map(x => '<button type="button" data-do="cellMode" class="' + (CM.mode === x[0] ? 'on' : '') + '" ' + arg(x[0]) + '>' + x[1] + '</button>').join('') + '</div>';
+ACT.cellMode = m => { CM.mode = m; $$('[data-do=cellMode]').forEach(b => b.classList.toggle('on', b.dataset.arg === m)); socMapDraw(carBy(S.car)); };
+function socMapHtml(c) {
+const v = c.vehicle, a = CM.data[v];
+if (!a || (a.rows && Date.now() - a.at > HIST_AGE)) {
+CM.data[v] = Object.assign({}, a, {at: Date.now(), busy: true});
+api('socMap', {vehicle: v}).then(r => { CM.data[v] = {rows: (r.rows || []).sort((x, y) => x.soc - y.soc), note: r.note || '', at: Date.now()}; if (S.car === v) render(true); }, e => { CM.data[v] = {err: needsUpdate(e), at: Date.now()}; if (S.car === v) render(true); });
+}
+const d = CM.data[v];
+if (d.err) return emptyBox('info', d.err);
+if (!d.rows) return loading();
+if (!d.rows.length) return emptyBox('info', 'Nothing stored yet. The table fills up by itself as the car drives and charges through each percent.');
+return '<div id="cmx" data-n="' + d.rows.length + '|' + d.rows[d.rows.length - 1].t + '"></div><div id="cml" style="margin-top:12px"></div><h3 class="h3">Voltage curve of this battery</h3><div id="cvb"></div>';
+}
+function curveByLevel(all) {
+const el = $('#cvb'), lim = r => (n(r.v_lo) != null && n(r.v_hi) != null ? [r.v_lo, r.v_hi] : r.cells && r.cells.length ? [Math.min.apply(null, r.cells), Math.max.apply(null, r.cells)] : null);
+if (!el) return;
+const b = all.map(r => [Math.round(r.soc), lim(r)]).filter(x => x[1]);
+if (b.length < 2) { el.innerHTML = '<p class="muted">Needs readings at more than one battery level.</p>'; return; }
+el.innerHTML = legend([['Lowest cell', 'var(--c1)'], ['Highest cell', 'var(--c2)']]) + '<div style="margin-top:8px"></div>';
+chart(el.lastChild, [{cap: 'Cell voltage, V', unit: 'V', dec: 3, series: [{name: 'Lowest cell', col: 'var(--c1)', pts: b.map((x, i) => [i, x[1][0]])}, {name: 'Highest cell', col: 'var(--c2)', pts: b.map((x, i) => [i, x[1][1]])}]}], {labels: b.map(x => x[0] + '%'), h: 200, label: 'Cell voltage at each battery percentage'});
+}
+function socMapDraw(c) {
+const el = $('#cmx'), D = CM.data[c.vehicle]; if (!el || !D || !D.rows || !D.rows.length) return;
+curveByLevel(D.rows);
+const d = {rows: D.rows.filter(r => r.cells && r.cells.length)}, note = D.note ? ' <span class="faint">' + esc(D.note) + '</span>' : '';
+el._w = 0; if (el._ro) { el._ro.disconnect(); el._ro = null; }
+if (!d.rows.length) {
+el.innerHTML = emptyBox('info', 'Not stored cell by cell yet. The table fills up as the car sends its cells. The lowest and highest cell are below.'); $('#cml').innerHTML = '';
+return;
+}
+const N = Math.max.apply(null, d.rows.map(r => r.cells.length)), ir = CM.mode === 'ir', by = {};
+d.rows.forEach(r => { by[Math.round(r.soc)] = r; });
+const val = (r, i) => n(ir ? (r.ir || [])[i] : r.cells[i]), avg = r => { const l = (ir ? r.ir || [] : r.cells).map(n).filter(x => x != null); return l.length ? median(l) : null; };
+const diff = []; d.rows.forEach(r => { const m = avg(r); for (let i = 0; i < N; i++) { const x = val(r, i); if (x != null && m) diff.push(Math.abs(ir ? (x - m) / m * 100 : (x - m) * 1000)); } });
+if (!diff.length) { el.innerHTML = emptyBox('info', ir ? 'No cell resistance stored yet. It is measured while the current changes quickly, so it needs some driving.' : 'No cell voltages stored yet.'); $('#cml').innerHTML = ''; return; }
+diff.sort((a, b) => a - b);
+const top = Math.max(ir ? 10 : 5, diff[Math.floor(diff.length * 0.98)]);
+el.classList.add('chart');
+const W = Math.max(560, el.clientWidth), L = 46, cw = (W - L - 8) / 101, ch = 15, H = N * ch + 26;
+let g = '';
+for (let i = 0; i < N; i++) if (i % 4 === 0 || i === N - 1) g += '<text x="' + (L - 8) + '" y="' + (i * ch + 12) + '" text-anchor="end">' + (i + 1) + '</text>';
+for (let p = 0; p <= 100; p += 10) g += '<text x="' + (L + (p + 0.5) * cw) + '" y="' + (H - 6) + '" text-anchor="middle">' + p + '%</text>';
+for (let p = 0; p <= 100; p++) {
+const r = by[p], m = r && avg(r);
+for (let i = 0; i < N; i++) {
+const x = r ? val(r, i) : null, k = x == null || !m ? null : clamp((ir ? (x - m) / m * 100 : (x - m) * 1000) / top, -1, 1);
+g += '<rect x="' + (L + p * cw + 0.4).toFixed(1) + '" y="' + (i * ch + 0.5) + '" width="' + (cw - 0.8).toFixed(1) + '" height="' + (ch - 1) + '" fill="' + (k == null ? 'var(--bg2)' : 'color-mix(in srgb,' + (k > 0 ? 'var(--c2)' : 'var(--c1)') + ' ' + Math.round(Math.abs(k) * 100) + '%,var(--card2))') + '"/>';
+}
+}
+el.style.overflowX = 'auto';
+el.innerHTML = '<svg style="width:' + W + 'px" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + (ir ? 'Resistance' : 'Voltage') + ' of each cell at each battery percentage">' + g + '</svg><div class="tip hidden"></div>';
+$('#cml').innerHTML = '<div class="toolbar" style="margin:0"><span class="muted sm-t">Rows are cells 1 to ' + N + ', columns are battery levels.</span><span class="grow"></span>' + legend([[(ir ? Math.round(top) + '%' : Math.round(top) + ' mV') + ' below the others', 'var(--c1)'], ['same as the others', 'var(--card2)'], [(ir ? Math.round(top) + '%' : Math.round(top) + ' mV') + ' above', 'var(--c2)']]) + '</div><p class="note">' + socMapWords(d.rows, val, avg, N, ir) + note + '</p>';
+const svg = $('svg', el), tip = $('.tip', el);
+svg.addEventListener('pointermove', e => {
+const b = svg.getBoundingClientRect(), p = Math.floor((e.clientX - b.left - L) / cw), i = Math.floor((e.clientY - b.top) / ch), r = by[p];
+if (!r || i < 0 || i >= N) { tip.classList.add('hidden'); return; }
+const m = avg(r), x = val(r, i);
+tip.innerHTML = '<b>Cell ' + (i + 1) + ' at ' + p + '%</b><br>' + f(r.cells[i], 3) + ' V' + (n((r.ir || [])[i]) != null ? ', ' + f(r.ir[i], 2) + ' mΩ' : '') + (x != null && m ? '<br>' + (ir ? f((x - m) / m * 100) + '% from the middle cell' : f((x - m) * 1000) + ' mV from the middle cell') : '') + (r.t ? '<br><span class="faint">' + dt(r.t) + '</span>' : '');
+tip.classList.remove('hidden');
+tip.style.left = clamp(e.clientX - b.left + 14, 0, W - tip.offsetWidth - 4) + 'px'; tip.style.top = clamp(e.clientY - b.top + 14, 0, H - tip.offsetHeight) + 'px';
+});
+svg.addEventListener('pointerleave', () => tip.classList.add('hidden'));
+}
+function socMapWords(rows, val, avg, N, ir) {
+const off = []; for (let i = 0; i < N; i++) { const l = rows.map(r => { const x = val(r, i), m = avg(r); return x == null || !m ? null : ir ? (x - m) / m * 100 : (x - m) * 1000; }).filter(x => x != null); off.push(l.length ? sum(l) / l.length : 0); }
+const lo = off.indexOf(Math.min.apply(null, off)), hi = off.indexOf(Math.max.apply(null, off)), u = ir ? '%' : ' mV', k = many(rows.length, 'level') + ' of 101 stored so far. ';
+if (ir) return k + 'Highest resistance: cell <b>' + (hi + 1) + '</b>, ' + f(off[hi]) + u + ' above the middle cell. A cell that keeps climbing here is ageing faster than the rest.';
+return k + 'Lowest most of the time: cell <b>' + (lo + 1) + '</b> (' + f(off[lo], 1) + u + '). Highest: cell <b>' + (hi + 1) + '</b> (+' + f(off[hi], 1) + u + '). The lowest cell ends the drive, the highest one ends the charge.';
+}
+const useRows = r => { const u = r.analysis && r.analysis.soc_daily; return u && u.length ? u.slice().sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-30) : null; };
+function useHtml(r) {
+const u = useRows(r);
+if (!u) return emptyBox('chart', 'Daily percentages appear once your server script is updated and the car has driven.');
+const d = u.filter(x => n(x.used) > 0), full = d.length ? sum(d, x => x.used) / d.length : 0;
+return legend([['Used', 'var(--c1)'], ['Charged', 'var(--c2)']]) + '<div id="cus" data-n="' + sum(u, x => (n(x.used) || 0) + (n(x.charged) || 0)).toFixed(1) + '"></div><p class="note">About <b>' + f(full) + '%</b> on a day with driving' + (full ? ', so a full battery lasts around ' + f(100 / full, 1) + ' such days' : '') + '.</p>';
+}
+function useDraw(r) { const u = useRows(r); if (u) dayChart('cus', [['Used', 'used', 'var(--c1)'], ['Charged', 'charged', 'var(--c2)']], '%', 0, u); }
+const CMDST = {done: ['p-charge', 'Done'], failed: ['p-bad', 'Failed'], waiting: ['p-warn', 'Waiting'], pending: ['p-drive', 'Sent'], cancelled: ['p-off', 'Cancelled'], expired: ['p-off', 'Expired']};
+function controlTab(c, r) {
+const b = packOf(c);
+return [
+{id: 'ctl', title: 'Car control', w: 6, html: () => controlHtml(b)},
+{id: 'ph', title: 'Phones on this car', w: 6, html: () => wait(r, () => phonesHtml(r))},
+{id: 'cmd', title: 'Commands', w: 6, flush: true, html: () => wait(r, () => commandsHtml(r.commands || []))},
+{id: 'msg', title: 'Messages to the customer', w: 6, html: () => wait(r, () => messagesHtml(r.messages || []))},
+{id: 'set', title: 'BMS settings', meta: () => (b && b.set_t ? 'read ' + ago(b.set_t) : ''), html: () => settingsHtml(b)}
+];
+}
+function controlHtml(b) {
+const sw = (b && b.switches) || {}, dsg = sw.discharge != null ? sw.discharge : (b ? b.dsg !== false : null);
+const row = (type, key, label, on, help) => '<div class="ctl"><div class="grow"><div class="h">' + esc(label) + '</div><div class="d">' + (on == null ? '' : 'Now <b>' + (on ? 'on' : 'off') + '</b>. ') + esc(help || '') + '</div></div>' + btn('switch', on === false ? 'Switch on' : 'Switch off', 'sm' + (on === false ? ' primary' : ''), arg(JSON.stringify([type, key, on === false, label]))) + '</div>';
+return '<div class="bigctl">' + btn('shutdown', ic('stop') + ' Shut down car', 'danger') + btn('allow', ic('play') + ' Allow driving', 'primary') + '</div><p class="note" style="margin:0 0 8px">Shut down means no power to the motor. If the car is moving, it waits until the car has stood still for 20 seconds, and the driver is told to park safely first.' + (dsg === false ? ' <b class="alarm">Driving power is off now.</b>' : '') + '</p>' +
+row('charge', '', 'Charging', b ? (sw.charge != null ? sw.charge : b.chg !== false) : null, 'Lets the charger fill the battery') + row('discharge', '', 'Driving power', dsg, 'Lets the battery feed the motor') + row('balancer', '', 'Balancer', sw.balancer != null ? sw.balancer : null, 'Evens out the cells') +
+JK.switches.filter(x => ['charge', 'discharge', 'balancer'].indexOf(x.key) < 0 && sw[x.key] != null).map(x => row('switch', x.key, x.label, sw[x.key], x.help)).join('') + '<p class="note">The phone connected to the car does it within about a minute, reads it back from the BMS and reports under Commands.</p>';
+}
+function sendCmd(args, msg) {
+const v = S.car;
+return api('command', Object.assign({vehicle: v}, args)).then(x => { if (hist(v)) S.hist[v] = Object.assign({}, hist(v), {commands: x.commands || []}); toast(msg); render(true); }, oops);
+}
+ACT.shutdown = () => ask('Shut down ' + S.car + '?\n\nThe motor gets no power until you allow driving again. If the car is moving, it waits until the car has stood still for 20 seconds; the driver is told to park safely.', 'Shut down', true).then(ok => { if (ok) sendCmd({type: 'shutdown', value: true}, 'Shut down sent'); });
+ACT.allow = () => sendCmd({type: 'shutdown', value: false}, 'Allow driving sent');
+ACT.switch = a => {
+const x = JSON.parse(a);
+ask(x[3] + ': switch ' + (x[2] ? 'on' : 'off') + '?' + (x[0] === 'discharge' && !x[2] ? '\n\nThe car gets no power (it waits until the car stands still).' : ''), x[2] ? 'Switch on' : 'Switch off', !x[2])
+.then(ok => { if (ok) sendCmd(x[0] === 'switch' ? {type: 'switch', key: x[1], value: x[2], label: x[3]} : {type: x[0], value: x[2]}, 'Sent to the car'); });
+};
+function settingsHtml(b) {
+const vals = (b && b.settings) || {}, list = JK.params.filter(p => !p.ro && vals[p.key] != null);
+if (!list.length) return emptyBox('info', 'The settings appear once the car\'s phone has read them from the BMS (EcoSafar Drive 2.7 or newer).');
+const groups = [...new Set(list.map(p => p.group))];
+return '<div style="columns:2 380px;column-gap:36px">' + groups.map(g => '<div style="break-inside:avoid"><h3 class="h3">' + esc(g) + '</h3>' + list.filter(p => p.group === g).map(p => '<div class="ctl"><div class="grow"><div class="h">' + esc(p.label) + '</div><div class="d">' + esc(p.min + ' to ' + p.max + ' ' + p.unit) + '</div></div><b class="num">' + Number(vals[p.key]).toFixed(p.dec) + ' ' + esc(p.unit) + '</b>' + btn('setting', 'Change', 'sm', arg(p.key)) + '</div>').join('') + '</div>').join('') + '</div>' +
+'<p class="note">Each value is checked here and again on the phone against the related limits before it is written, then read back from the BMS.</p>';
+}
+ACT.setting = key => {
+const p = JK.params.find(x => x.key === key), cur = packOf(carBy(S.car)).settings[key];
+modal('<h2>' + esc(p.label) + '</h2>' + (p.help ? '<p class="muted">' + esc(p.help) + '</p>' : '') + '<label class="f" style="margin-top:14px"><span>New value in ' + esc(p.unit) + ', now ' + Number(cur).toFixed(p.dec) + ', allowed ' + p.min + ' to ' + p.max + '</span><input id="sv" type="number" step="any" value="' + Number(cur).toFixed(p.dec) + '"></label><div class="err" id="se" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="sok">Send to the car</button></div>',
+(d, close) => $('#sok', d).addEventListener('click', () => {
+const x = parseFloat(String($('#sv', d).value).replace(',', '.'));
+if (!isFinite(x)) { $('#se', d).textContent = 'Enter a number'; return; }
+if (x < p.min || x > p.max) { $('#se', d).textContent = 'Allowed: ' + p.min + ' to ' + p.max + ' ' + p.unit; return; }
+close(); sendCmd({type: 'setting', key: p.key, value: x, label: p.label}, 'Setting sent');
+}));
+};
+function commandsHtml(list) {
+return list.length ? '<div class="scroll"><div class="list">' + list.slice(0, 30).map(c => {
+const s = CMDST[c.status] || ['p-off', esc(c.status)], open = c.status === 'pending' || c.status === 'waiting';
+return '<div class="row"><div><div class="t">' + esc(c.label || c.type) + '</div><div class="d">' + dt(c.created) + (c.phone ? ', by ' + esc(c.phone) : '') + (c.result ? '. ' + esc(c.result) : '') + '</div></div><div class="w"><span class="pill ' + s[0] + '">' + s[1] + '</span>' + (open ? btn('cancelCmd', 'Cancel', 'sm link', arg(c.id)) : '') + '</div></div>';
+}).join('') + '</div></div>' : emptyBox('send', 'No commands yet.');
+}
+ACT.cancelCmd = id => { const v = S.car; api('cancelCommand', {vehicle: v, id: id}).then(x => { if (hist(v)) S.hist[v] = Object.assign({}, hist(v), {commands: x.commands || []}); toast('Cancelled'); render(true); }, oops); };
+function phonesHtml(r) {
+const ph = r.phones || [], logs = r.logs || [];
+return (ph.length ? ph.map(p => {
+const s = p.st || {}, on = p.status === 'active';
+return '<div class="ctl" style="align-items:flex-start;flex-wrap:wrap"><div class="grow" style="flex-basis:200px"><div class="h">' + esc(p.model || 'Phone') + (p.name ? ', ' + esc(p.name) : '') + (s.car ? ' <span class="pill p-charge">with the car</span>' : '') + (!on ? ' <span class="pill p-bad">' + esc(p.status) + '</span>' : '') + '</div><div class="d">' + (p.seen ? 'heard ' + ago(p.seen) : 'not heard yet') + (p.kind === 'web' ? ', My EcoSafar in a browser' : p.app ? ', app ' + esc(p.app) : '') + (p.phone ? ', ' + esc(p.phone) : '') + '</div>' +
+(s.phone ? '<div class="d" style="color:var(--warn)">Fix on this phone: ' + esc(s.phone) + '</div>' : '') + (s.gps ? '<div class="d" style="color:var(--warn)">Location: ' + esc(s.gps) + '</div>' : '') + '</div><div class="toolbar" style="margin:0;gap:6px">' + (on ? (p.kind === 'web' ? '' : btn('phRefresh', 'Send data now', 'sm', arg(p.id)) + btn('phLog', 'Get log', 'sm', arg(p.id))) + btn('phBlock', 'Block', 'sm', arg(p.id)) : btn('phAllow', 'Allow', 'sm primary', arg(p.id))) + btn('phDelete', 'Delete', 'sm danger', arg(p.id)) + '</div></div>';
+}).join('') : emptyBox('phone', 'No phones yet.')) + (logs.length ? '<h3 class="h3">App logs</h3>' + logs.map((l, i) => '<div class="ctl"><div class="grow"><div class="h">' + esc(l.model || 'Phone') + '</div><div class="d">' + dt(l.t) + ', ' + f(l.size / 1000, 1) + ' KB</div></div>' + btn('viewLog', 'View', 'sm', arg(i)) + '</div>').join('') : '');
+}
+ACT.phRefresh = id => sendCmd({type: 'refresh', target: id}, 'The phone will send everything within a minute');
+ACT.phLog = id => sendCmd({type: 'log', target: id}, 'The phone will send its log within a minute');
+const bookThen = (r, msg) => { takeBook(r); toast(msg); render(true); if (S.view === 'car') loadCar(S.car).catch(oops); };
+ACT.phBlock = id => ask('Block this phone?\n\nIt can no longer send or read data until you allow it again.', 'Block', true).then(ok => { if (ok) api('block', {device: id}).then(r => bookThen(r, 'Phone blocked'), oops); });
+ACT.phAllow = id => { const p = S.phones.find(x => x.id === id) || {}; api('activate', {device: id, vehicle: p.vehicle || S.car}).then(r => bookThen(r, 'Phone allowed again'), oops); };
+ACT.phDelete = id => ask('Delete this phone?\n\nIt is signed out and its registration is removed. What it already recorded stays. To use it again, the customer has to register again with the key.', 'Delete phone', true).then(ok => { if (ok) api('deletePhone', {device: id}).then(r => bookThen(r, 'Phone deleted'), e => toast(needsUpdate(e))); });
+ACT.viewLog = i => api('logs', {vehicle: S.car}).then(x => { const l = (x.logs || [])[+i]; if (l) modal('<h2>App log, ' + esc(l.model || 'phone') + '</h2><p class="muted">' + dt(l.t) + '</p><pre class="log" style="margin-top:12px">' + esc(l.text) + '</pre><div class="acts"><button class="btn" data-close>Close</button></div>', null, 'wide'); }, oops);
+function messagesHtml(ms) {
+return '<label class="f"><span>New message, shows in the customer\'s app</span><textarea id="mtx" rows="3" maxlength="400" placeholder="e.g. Service due: please visit EcoSafar this week"></textarea></label><div class="toolbar"><select id="mlv" aria-label="How important"><option value="info">Normal</option><option value="warn">Important</option><option value="alarm">Urgent</option></select><span class="grow"></span>' + btn('sendMsg', ic('send') + ' Send', 'primary') + '</div>' +
+ms.slice().reverse().map(m => '<div class="msg"><div class="t">' + esc(m.text) + '</div><div class="w">' + dt(m.t) + ', ' + (m.read ? 'read ' + ago(m.read) : 'not read yet') + (m.level !== 'info' ? ', ' + (m.level === 'alarm' ? 'urgent' : 'important') : '') + '</div></div>').join('');
+}
+ACT.sendMsg = (a, b) => {
+const v = S.car, t = $('#mtx').value.trim(); if (!t) { toast('Write the message'); return; }
+b.disabled = true;
+api('message', {vehicle: v, text: t, level: $('#mlv').value}).then(x => { const e = $('#mtx'); if (e) e.value = ''; if (hist(v)) S.hist[v] = Object.assign({}, hist(v), {messages: x.messages || []}); toast('Message sent'); b.disabled = false; b.blur(); render(true); }, e => { b.disabled = false; oops(e); });
+};
+ACT.messageAll = () => modal('<h2>Message to all customers</h2><p class="muted">Shows in every customer\'s EcoSafar Drive app.</p><label class="f" style="margin-top:14px"><span>Message</span><textarea id="atx" rows="4" maxlength="400"></textarea></label><div class="err" id="ae" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="aok">' + ic('send') + ' Send to all</button></div>', (d, close) => {
+$('#aok', d).addEventListener('click', () => {
+const t = $('#atx', d).value.trim(); if (!t) { $('#ae', d).textContent = 'Write the message'; return; }
+$('#aok', d).disabled = true;
+api('message', {all: true, text: t}).then(() => { close(); toast('Sent to all customers'); }, e => { $('#aok', d).disabled = false; $('#ae', d).textContent = e.message; });
+});
+});
+const phonesOf = v => S.phones.filter(p => norm(p.vehicle) === norm(v) && p.status !== 'pending');
+const byCar = v => S.customers.find(c => c.vehicle === v) || {};
+function waKey(c) {
+return 'https://wa.me/' + waNum(c.phone) + '?text=' + encodeURIComponent('Assalam o Alaikum ' + c.name + '!\n\nYour EcoSafar Drive registration:\nCar number: ' + c.vehicle + '\nKey: ' + c.key + '\n\nInstall the app: ' + DRIVE_APK + '\nOpen it, tap "Start setup" and enter the car number and the key.' + (S.settings.site ? '\n\nOn an iPhone or a computer, open your car in the browser with the same number and key:\n' + S.settings.site + '/my/' : '') + '\n\nEcoSafar');
+}
+VIEWS.customers = () => {
+const p = pending(), defs = [];
+if (p.length) defs.push({id: 'wait', title: 'Waiting for you to activate', html: () => p.map(x => '<div class="pend"><div class="code">' + esc(x.code) + '</div><div class="grow"><b>' + esc(x.name || 'Unknown') + '</b>, ' + esc(x.phone) + (x.asked ? ', asked for <b>' + esc(x.asked) + '</b>' : '') + '<div class="faint sm-t">' + esc(x.model || '') + ' ' + ago(x.requested) + '</div></div>' + btn('activate', 'Activate', 'primary', arg(x.id)) + btn('reject', 'Reject', 'danger', arg(x.id)) + '</div>').join('')});
+defs.push({id: 'book', title: 'Customers and keys', flush: true, html: customerTable});
+return {
+title: 'Customers', sub: many(S.customers.length, 'customer') + ', ' + many(S.phones.filter(x => x.status === 'active').length, 'registered phone'), key: 'customers' + p.length,
+head: '<div class="toolbar"><input id="cq" type="search" aria-label="Search customers" placeholder="Search car, name or phone" style="max-width:320px"><span class="grow"></span>' + (S.ver >= 11 ? btn('go', ic('chat') + ' Enquiries' + (S.leadsNew ? ' (' + S.leadsNew + ')' : ''), '', arg('enquiries')) : '') + btn('messageAll', ic('send') + ' Message all') + btn('addCustomer', ic('plus') + ' Add customer', 'primary') + '</div>',
+defs: defs
+};
+};
+document.addEventListener('input', e => { if (e.target.id === 'cq') { S.custQuery = e.target.value; render(true); } });
+function customerTable() {
+const q = S.custQuery.trim().toLowerCase(), list = S.customers.filter(c => !q || (c.vehicle + ' ' + c.name + ' ' + c.phone).toLowerCase().indexOf(q) >= 0);
+if (!list.length) return emptyBox('people', S.customers.length ? 'No match.' : 'No customers yet. "Add customer" gives you a key to send on WhatsApp.');
+return '<div class="tw" style="max-height:none"><table><thead><tr><th>Car</th><th>Customer</th><th>Battery</th><th>Key</th><th>Phones</th><th></th></tr></thead><tbody>' + list.map(c => {
+const ph = phonesOf(c.vehicle), act = ph.filter(x => x.status === 'active').length, open = S.custOpen === c.vehicle;
+return '<tr class="click" tabindex="0" aria-expanded="' + open + '" data-do="customer" ' + arg(c.vehicle) + '><td class="nw"><b>' + esc(c.vehicle) + '</b>' + (c.status === 'disabled' ? ' <span class="pill p-bad">off</span>' : '') + '</td><td>' + esc(c.name) + '<div class="faint sm-t">' + esc(c.phone) + '</div></td><td class="nw">' + esc(c.cells) + 'S ' + esc(c.ah) + ' Ah<div class="faint sm-t">' + esc(c.model || '') + '</div></td><td><span class="key nw">' + esc(c.key) + '</span></td><td>' + (act ? '<span class="pill p-park">' + many(act, 'phone') + '</span>' : '<span class="pill p-warn">Not registered</span>') + '</td><td class="r nw">' + btn('copyKey', ic('copy'), 'sm', arg(c.key) + ' aria-label="Copy key"') + ' <a class="btn sm" target="_blank" rel="noopener" href="' + esc(waKey(c)) + '">' + ic('send') + ' WhatsApp</a></td></tr>' +
+(open ? '<tr class="sub-row"><td colspan="6">' + custDetail(c, ph) + '</td></tr>' : '');
+}).join('') + '</tbody></table></div><p class="note" style="padding:0 18px 16px">The customer types the car number and the key in EcoSafar Drive. Only registered phones can send data. A customer who can\'t taps "Ask EcoSafar to activate" and shows up here with a 4-digit code.</p>';
+}
+function custDetail(c, ph) {
+const v = arg(c.vehicle), has = S.cars.some(x => x.vehicle === c.vehicle);
+return '<div class="two" style="padding:8px 0"><div>' + kv('Converted', esc(c.date || '—')) + kv('Price', c.cost ? 'Rs ' + Number(c.cost).toLocaleString('en-PK') : '—') + kv('Added', dt(c.created)) + '<div class="toolbar" style="margin:12px 0 0">' + (has ? btn('open', ic('car') + ' Open car', 'sm primary', v) : '') + btn('editCustomer', 'Edit', 'sm', v) + btn('newKey', ic('key') + ' New key', 'sm', v) + btn('custOff', c.status === 'disabled' ? 'Switch on' : 'Switch off', 'sm', v) + btn('deleteCar', ic('trash') + ' Delete', 'sm danger', v) + '</div></div><div><b>Phones</b>' +
+(ph.length ? ph.map(p => '<div class="phone"><div class="grow"><b>' + esc(p.name || 'Phone') + '</b>' + (p.model ? ', ' + esc(p.model) : '') + '<div class="faint sm-t">' + (p.status === 'blocked' ? 'Blocked' : p.via === 'owner' ? 'Activated by you' : 'Registered with key') + (p.app ? ', app ' + esc(p.app) : '') + (p.seen ? ', heard ' + ago(p.seen) : '') + '</div></div>' + (p.status === 'blocked' ? btn('phAllow', 'Allow', 'sm', arg(p.id)) : btn('phBlock', 'Block', 'sm', arg(p.id))) + btn('phDelete', 'Delete', 'sm danger', arg(p.id)) + '</div>').join('') : '<div class="faint">No phone registered yet. Send the key on WhatsApp.</div>') + '</div></div>';
+}
+ACT.customer = v => { S.custOpen = S.custOpen === v ? null : v; render(true); };
+ACT.copyKey = k => copy(k, 'Key');
+ACT.addCustomer = () => custForm(null);
+ACT.editCustomer = v => custForm(byCar(v));
+ACT.newKey = v => ask('Make a new key for ' + v + '?\n\nThe old key stops working for new phones. Phones already registered keep working.', 'Make new key').then(ok => { if (ok) api('resetKey', {vehicle: v}).then(r => bookThen(r, 'New key made'), oops); });
+ACT.custOff = v => {
+const c = byCar(v), off = c.status !== 'disabled';
+(off ? ask('Switch off ' + v + '?\n\nNew phones can no longer register with its key. Registered phones keep working (block them to stop them).', 'Switch off', true) : Promise.resolve(true))
+.then(ok => { if (ok) api('saveCustomer', {edit: true, customer: Object.assign({}, c, {status: off ? 'disabled' : 'active'})}).then(r => bookThen(r, off ? 'Customer switched off' : 'Customer switched on'), oops); });
+};
+ACT.reject = id => ask('Reject this phone?\n\nIt will be blocked.', 'Reject', true).then(ok => { if (ok) api('block', {device: id}).then(r => bookThen(r, 'Phone blocked'), oops); });
+ACT.deleteCar = v => modal('<h2>Delete ' + esc(v) + '?</h2><p class="muted" style="margin-bottom:14px">Removes the customer, the key, all phones and the car from the fleet. This cannot be undone here.</p><label class="chk"><input type="checkbox" id="dd"> Also delete its trips, charges and events. Its Drive folder goes to the trash, where Google keeps it for 30 days.</label><label class="f"><span>Type <b>' + esc(v) + '</b> to confirm</span><input id="dc" autocomplete="off"></label><div class="err" id="de" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn danger" id="dg" disabled>Delete car</button></div>', (d, close) => {
+const b = $('#dg', d);
+$('#dc', d).addEventListener('input', e => { b.disabled = norm(e.target.value) !== norm(v); });
+b.addEventListener('click', () => {
+b.disabled = true;
+api('deleteCar', {vehicle: v, confirm: $('#dc', d).value, data: $('#dd', d).checked}).then(r => { close(); S.cars = S.cars.filter(c => c.vehicle !== v); delete S.hist[v]; if (S.car === v) S.car = null; bookThen(r, v + ' deleted'); }, e => { b.disabled = false; $('#de', d).textContent = needsUpdate(e); });
+});
+});
+const bmsIds = c => { const b = packOf(c), sn = b && b.info ? String(b.info.serial || '').trim() : ''; return [(c.device || {}).bms_id, /^0*$/.test(sn) ? '' : 'serial ' + sn].filter(Boolean).map(x => String(x).toLowerCase()); };
+const twinsOf = c => { const a = bmsIds(c); return S.cars.filter(x => x.vehicle !== c.vehicle && bmsIds(x).some(q => a.indexOf(q) >= 0)); };
+function twinDefs(c) {
+const l = twinsOf(c); if (!l.length) return [];
+return [{id: 'twin', title: 'Same battery, two entries', html: () => l.map(o => {
+const to = lastSeen(c) >= lastSeen(o) ? c : o, from = to === c ? o : c;
+return '<div class="toolbar" style="margin:0"><p class="muted" style="flex:1;min-width:240px;margin:0"><b style="color:var(--text)">' + esc(c.vehicle) + '</b> and <b style="color:var(--text)">' + esc(o.vehicle) + '</b> report the same BMS, so they are probably one car. New data goes to ' + esc(to.vehicle) + '.</p>' + btn('copyCar', 'Copy history from ' + esc(from.vehicle), '', arg(from.vehicle + '|' + to.vehicle)) + '</div>';
+}).join('')}];
+}
+const COPY = [['trips', 'Trips'], ['charging', 'Charges'], ['events', 'Events'], ['daily', 'Day totals'], ['files', 'Battery and GPS files']];
+ACT.copyCar = a => {
+const from = a.split('|')[0], to = a.split('|')[1];
+modal('<h2>Copy history to ' + esc(to) + '</h2><p class="muted" style="margin-bottom:14px">From ' + esc(from) + ', which is not changed. What ' + esc(to) + ' already has is not copied twice.</p><div id="cc">' + loading() + '</div><div class="err" id="ce" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cy" disabled>Copy</button></div>', (d, close) => {
+const y = $('#cy', d), bad = e => { $('#cc', d).innerHTML = ''; $('#ce', d).textContent = needsUpdate(e); };
+api('copyCar', {from: from, to: to}).then(r => {
+const q = r.copied || {}, w = r.already || {}, some = COPY.some(k => q[k[0]] > 0), ds = r.days || [];
+$('#cc', d).innerHTML = '<table><thead><tr><th></th><th class="r">To copy</th><th class="r">Already there</th></tr></thead><tbody>' + COPY.map(k => '<tr><td>' + k[1] + '</td><td class="r num">' + f(q[k[0]] || 0) + '</td><td class="r num">' + f(w[k[0]] || 0) + '</td></tr>').join('') + '</tbody></table><p class="note">' + (some ? (ds.length ? 'Days ' + dayLabel(ds[0]) + ' to ' + dayLabel(ds[ds.length - 1]) + '.' : '') : 'Everything is already copied.') + '</p>';
+y.disabled = !some;
+}, bad);
+y.addEventListener('click', () => {
+y.disabled = true; y.innerHTML = '<span class="spin"></span> Copying'; $('#ce', d).textContent = '';
+api('copyCar', {from: from, to: to, confirm: true}).then(() => { close(); toast('History copied to ' + to); delete CM.data[to]; loadCar(to).catch(oops); }, e => { y.disabled = false; y.textContent = 'Copy'; $('#ce', d).textContent = needsUpdate(e); });
+});
+});
+};
+function nextNumber() { let max = 0; S.customers.forEach(c => { const m = /^ES-?(\d+)$/i.exec(c.vehicle); if (m) max = Math.max(max, +m[1]); }); return 'ES-' + pad(max + 1); }
+function custForm(c, fresh) {
+const edit = !!c && !fresh; c = c || {};
+const fld = (id, label, val, type) => '<label class="f"><span>' + label + '</span><input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (id === 'fv' && edit ? ' disabled' : '') + '></label>';
+modal('<h2>' + (edit ? 'Edit ' + esc(c.vehicle) : 'Add customer') + '</h2><p class="muted" style="margin:0 0 16px">' + (edit ? 'The key stays the same.' : 'The server makes a key like K7M4-Q2XP for this customer.') + '</p><div class="row2">' + fld('fv', 'Car number', edit ? c.vehicle : nextNumber()) + fld('fn', 'Customer name', c.name) + fld('fp', 'Phone (WhatsApp)', c.phone, 'tel') + fld('fm', 'Car model', c.model || 'Suzuki Mehran EV') + fld('fc', 'Cells in series', c.cells || 24, 'number') + fld('fa', 'Cell capacity (Ah)', c.ah || 305, 'number') + fld('fd', 'Conversion date', c.date || ymd(new Date()), 'date') + fld('fk', 'Conversion price (Rs)', c.cost || '', 'number') + '</div><div class="err" id="fe" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="fs">' + (edit ? 'Save' : 'Save and make key') + '</button></div>',
+(d, close) => $('#fs', d).addEventListener('click', () => {
+const g = id => $('#' + id, d).value.trim(), data = {vehicle: g('fv'), name: g('fn'), phone: g('fp'), model: g('fm'), cells: +g('fc') || 24, ah: +g('fa') || 305, date: g('fd'), cost: +g('fk') || 0};
+if (edit) data.status = c.status;
+if (!data.vehicle || !data.name) { $('#fe', d).textContent = 'Car number and name are needed.'; return; }
+$('#fs', d).disabled = true;
+api('saveCustomer', {customer: data, edit: edit}).then(r => {
+takeBook(r); close(); render(true);
+if (edit) { toast('Saved'); return; }
+const made = S.customers.find(x => norm(x.vehicle) === norm(data.vehicle)); if (made) keyDialog(made);
+}, e => { $('#fs', d).disabled = false; $('#fe', d).textContent = e.message; });
+}));
+}
+function keyDialog(c) {
+modal('<h2>' + esc(c.vehicle) + ' is ready</h2><p class="muted">Send this key to ' + esc(c.name) + '. They enter it with the car number in EcoSafar Drive.</p><div class="key" style="font-size:42px;text-align:center;margin:20px 0">' + esc(c.key) + '</div><div class="acts"><button class="btn" id="kc">' + ic('copy') + ' Copy key</button><a class="btn primary" target="_blank" rel="noopener" href="' + esc(waKey(c)) + '">' + ic('send') + ' WhatsApp</a><button class="btn" data-close>Done</button></div>', d => $('#kc', d).addEventListener('click', () => copy(c.key, 'Key')));
+}
+ACT.activate = id => {
+const p = S.phones.find(x => x.id === id), guess = S.customers.filter(c => norm(c.vehicle) === norm(p.asked) || (p.phone && waNum(c.phone) === waNum(p.phone))), others = S.customers.filter(c => guess.indexOf(c) < 0), opt = c => '<option value="' + esc(c.vehicle) + '">' + esc(c.vehicle + ', ' + c.name + ', ' + c.phone) + '</option>';
+if (!S.customers.length) { toast('Add the customer first, then activate the phone'); return; }
+modal('<h2>Activate phone ' + esc(p.code) + '</h2><p class="muted" style="margin:0 0 16px">' + esc(p.name) + ', ' + esc(p.phone) + (p.asked ? ', asked for ' + esc(p.asked) : '') + '</p><label class="f"><span>Which car is this phone for?</span><select id="av">' + (guess.length ? '<optgroup label="Best match">' + guess.map(opt).join('') + '</optgroup>' : '') + '<optgroup label="All customers">' + others.map(opt).join('') + '</optgroup></select></label><div class="err" id="ae" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ago">Activate</button></div>', (d, close) => {
+$('#ago', d).addEventListener('click', () => { const v = $('#av', d).value; $('#ago', d).disabled = true; api('activate', {device: p.id, vehicle: v}).then(r => { close(); bookThen(r, 'Activated for ' + v + '. The phone continues by itself.'); }, e => { $('#ago', d).disabled = false; $('#ae', d).textContent = e.message; }); });
+});
+};
+VIEWS.settings = () => {
+const s = S.settings || {};
+if (!S.ai && !S.aiAsked) { S.aiAsked = 1; api('aiStatus').then(r => { S.ai = r; render(true); }, e => { S.ai = {old: /unknown action/i.test(e.message), err: e.message}; render(true); }); }
+return {
+title: 'Settings', sub: 'For all cars',
+defs: [
+{id: 'price', title: 'Prices for the savings', w: 6, html: () => '<div class="row2"><label class="f"><span>Petrol, Rs per litre</span><input id="pp" type="number" value="' + esc(s.petrol) + '" placeholder="each car keeps its own"></label><label class="f"><span>Electricity, Rs per unit</span><input id="pk" type="number" value="' + esc(s.kwh) + '" placeholder="each car keeps its own"></label></div><label class="f"><span>EcoSafar support number, shown in the customer app</span><input id="ps2" type="tel" value="' + esc(s.support || '') + '" placeholder="each car keeps its own"></label>' + btn('savePrices', 'Save for all cars', 'primary') + '<p class="note">' + basis() + '</p>'},
+siteSection(s),
+{id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? 'key saved' : ''), html: () => {
+const a = S.ai;
+if (!a) return loading();
+if (a.old) return '<p class="muted">Your server script is older than this feature. Paste the newest script once, then add the key here.</p>';
+if (a.err) return '<p class="muted">' + esc(a.err) + '</p>';
+return '<p class="muted" style="margin-bottom:14px">' + (a.set ? 'A Google AI Studio key is saved on your server. ' : 'Add a Google AI Studio key to get an analysis of each car. The free tier is enough. ') + 'It goes straight to your own server, is never shown again and is not kept in this browser. On the free tier Google may use what is sent to improve its products, and people may read it. So only battery, trip and charging numbers are sent: no name, phone number, car number, place or trip time.</p><p style="margin-bottom:14px">' + out('https://aistudio.google.com/apikey', 'Get a key from Google AI Studio') + '</p><label class="f"><span>' + (a.set ? 'Replace the key' : 'Google AI Studio key') + '</span><input id="ak" type="password" autocomplete="off"></label><div class="toolbar" style="margin:0">' + btn('saveKey', 'Save key', 'primary') + (a.set ? btn('dropKey', 'Remove key', 'danger') : '') + '</div>';
+}},
+{id: 'data', title: 'Your data in Google Drive', w: 6, html: () => (S.sheet ? '<p>' + out(S.sheet, ic('sheet') + ' EcoSafar Fleet Data') + '<br><span class="muted sm-t">Every car, trip, charge, day, event, customer and phone</span></p>' : '') + (S.folder ? '<p style="margin-top:12px">' + out(S.folder, ic('folder') + ' EcoSafar Fleet folder') + '<br><span class="muted sm-t">Daily GPS and battery files for each car</span></p>' : '') + '<p class="note">Phones record all the time, even without internet, and send everything every 3 minutes while the car is used and every 15 minutes when parked. While this page is open, connected cars also send their position and battery every few seconds. A car is offline after 20 minutes of silence.</p>'},
+{id: 'box', title: 'EcoSafar box in the car', w: 6, html: () => '<p class="muted" style="margin-bottom:12px">For later, when the EcoSafar box (ESP32) is fitted. It is not built yet, so this changes nothing in the apps today.</p><div class="seg">' + ['off', 'optional', 'required'].map(k => '<button type="button" class="' + (s.esp === k ? 'on' : '') + '" data-do="box" ' + arg(k) + '>' + k.charAt(0).toUpperCase() + k.slice(1) + '</button>').join('') + '</div>'},
+{id: 'pc', title: 'This computer', html: () => '<p class="muted" style="margin-bottom:12px">' + (S.remember ? 'The password is remembered on this computer.' : 'The password is not saved on this computer.') + ' Hidden sections and the light or dark look are remembered here too.</p><div class="toolbar" style="margin:0">' + btn('theme', ic('sun') + ' Light or dark') + btn('resetUi', 'Show every section again') + btn('logout', ic('out') + ' Sign out', 'danger') + '</div>'}
+]
+};
+};
+const saveSettings = (x, msg) => api('settings', {settings: x}).then(r => { takeBook(r); if (document.activeElement) document.activeElement.blur(); toast(msg); render(true); }, oops);
+ACT.savePrices = () => saveSettings({petrol: $('#pp').value.trim(), kwh: $('#pk').value.trim(), support: $('#ps2').value.trim()}, 'Saved. All cars update at their next upload.');
+ACT.box = k => { if (k === S.settings.esp) return; (k === 'off' ? Promise.resolve(true) : ask('EcoSafar box: ' + k + '?\n\nThe box is not built yet, so this changes nothing today. Every car will follow it once the box arrives.', 'Save')).then(ok => { if (ok) saveSettings({esp: k}, 'Saved. All cars follow it at their next upload.'); }); };
+const setKey = (k, msg) => api('aiKey', {key: k}).then(r => { const e = $('#ak'); if (e) { e.value = ''; e.blur(); } S.ai = r; AI.data = {}; toast(msg); render(true); }, oops);
+ACT.saveKey = () => { const k = $('#ak').value.trim(); if (!k) { toast('Paste the key first'); return; } setKey(k, 'Key saved on your server'); };
+ACT.dropKey = () => ask('Remove the Google AI Studio key?\n\nThe AI analysis stops until you add a key again.', 'Remove', true).then(ok => { if (ok) setKey('', 'Key removed'); });
+ACT.resetUi = () => { UI.hidden = {}; UI.shut = {}; saveUI(); toast('Every section is shown again'); render(); };
+function leadsSeen(k) {
+if (k == null) return;
+if (k > (S.leadsNew || 0) && S.leads) loadLeads(); // new ones came in while the page is open
+S.leadsNew = k;
+}
+const LEAD = {new: ['New', 'p-drive'], contacted: ['Contacted', 'p-warn'], won: ['Customer', 'p-charge'], lost: ['Closed', 'p-off']};
+function loadLeads() { return api('leads').then(r => { S.leads = r.leads || []; S.leadsNew = r.new || 0; S.leadErr = ''; if (S.view === 'enquiries') render(true); }, e => { S.leads = S.leads || []; S.leadErr = needsUpdate(e); if (S.view === 'enquiries') render(true); }); }
+const waLead = x => 'https://wa.me/' + waNum(x.phone) + '?text=' + encodeURIComponent((x.lang === 'ur' ? 'السلام علیکم ' + x.name + '، ایکو سفر سے رابطہ کرنے کا شکریہ۔ ' : 'Assalam o Alaikum ' + x.name + ', thank you for writing to EcoSafar. '));
+VIEWS.enquiries = () => {
+if (!S.leads && !S.leadAsked) { S.leadAsked = 1; loadLeads(); }
+const all = S.leads || [], pick = S.leadPick || 'open', l = all.filter(x => (pick === 'open' ? x.status === 'new' || x.status === 'contacted' : pick === 'all' || x.status === pick));
+return {
+title: 'Enquiries', sub: S.leads ? many(all.length, 'enquiry', 'enquiries') + ' from the website' : '',
+head: '<div class="toolbar"><div class="seg">' + [['open', 'Open'], ['won', 'Customers'], ['lost', 'Closed'], ['all', 'All']].map(k => '<button type="button" class="' + (pick === k[0] ? 'on' : '') + '" data-do="leadPick" ' + arg(k[0]) + '>' + k[1] + '</button>').join('') + '</div><span class="grow"></span>' + (all.length ? btn('csvLeads', ic('dl') + ' CSV') : '') + '</div>',
+defs: [{id: 'leads', title: 'People who asked about a conversion', html: () => {
+if (!S.leads) return loading();
+if (S.leadErr) return '<p class="muted">' + esc(S.leadErr) + '</p>';
+if (!l.length) return emptyBox('chat', all.length ? 'Nothing here.' : S.settings.site ? 'No enquiries yet. They come from the form on your website.' : 'Your website is not connected yet. Enter its address in Settings.');
+return l.map(x => '<div class="lead"><div class="grow"><div><b>' + esc(x.name) + '</b> <span class="pill ' + LEAD[x.status][1] + '">' + LEAD[x.status][0] + '</span> <span class="faint sm-t">' + ago(x.t) + '</span></div><div class="muted">' + [esc(x.phone), esc(x.city), esc(x.car), x.km ? f(x.km) + ' km a month, about Rs ' + f(saving(x.km, x.km * 0.11).rs) + ' to save' : ''].filter(Boolean).join(' · ') + '</div>' + (x.text ? '<p dir="auto" style="margin:8px 0 0;overflow-wrap:anywhere">' + esc(x.text) + '</p>' : '') + (x.note ? '<p class="note" dir="auto" style="margin:8px 0 0">' + esc(x.note) + '</p>' : '') + '</div>' +
+'<div class="toolbar" style="margin:0">' + '<a class="btn sm primary" target="_blank" rel="noopener" data-lead="' + esc(x.id) + '" href="' + esc(waLead(x)) + '">' + ic('send') + ' WhatsApp</a><a class="btn sm" data-lead="' + esc(x.id) + '" href="tel:' + esc(x.phone.replace(/[^0-9+]/g, '')) + '">' + ic('phone') + ' Call</a>' + btn('leadEdit', 'Note and state', 'sm', arg(x.id)) + (x.status === 'won' ? '' : btn('leadWon', ic('plus') + ' Make customer', 'sm', arg(x.id))) + '</div></div>').join('');
+}}]
+};
+};
+const saveLead = (id, x, msg) => api('saveLead', Object.assign({id: id}, x)).then(r => { S.leads = r.leads; S.leadsNew = r.new; if (msg) toast(msg); render(true); });
+document.addEventListener('click', e => { const a = e.target.closest('[data-lead]'); if (!a) return; const x = (S.leads || []).find(q => q.id === a.dataset.lead); if (x && x.status === 'new') saveLead(x.id, {status: 'contacted'}).catch(oops); });
+ACT.leadPick = k => { S.leadPick = k; render(true); };
+ACT.leadEdit = id => {
+const x = S.leads.find(q => q.id === id);
+modal('<h2>' + esc(x.name) + '</h2><label class="f"><span>State</span><select id="ls">' + Object.keys(LEAD).map(k => '<option value="' + k + '"' + (k === x.status ? ' selected' : '') + '>' + LEAD[k][0] + '</option>').join('') + '</select></label><label class="f"><span>Your note (only you see it)</span><textarea id="ln" rows="4" maxlength="500" dir="auto">' + esc(x.note) + '</textarea></label><div class="err" id="le2" role="alert"></div><div class="acts"><button class="btn danger" id="ld">Delete</button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="lo">Save</button></div>', (d, close) => {
+const bad = e => { $('#le2', d).textContent = e.message; };
+$('#lo', d).addEventListener('click', () => saveLead(id, {status: $('#ls', d).value, note: $('#ln', d).value}, 'Saved').then(close, bad));
+$('#ld', d).addEventListener('click', () => { close(); ask('Delete this enquiry?\n\nName, phone number and message are removed from your sheet.', 'Delete', true).then(ok => { if (ok) api('deleteLead', {id: id}).then(r => { S.leads = r.leads; S.leadsNew = r.new; toast('Deleted'); render(true); }, oops); }); });
+});
+};
+ACT.leadWon = id => {
+const x = S.leads.find(q => q.id === id), before = S.customers.length;
+custForm({name: x.name, phone: x.phone, model: x.car || 'Suzuki Mehran EV'}, true);
+const t = setInterval(() => { if (S.customers.length > before) { clearInterval(t); saveLead(id, {status: 'won'}).catch(oops); } else if (!$('.modal')) clearInterval(t); }, 500);
+};
+ACT.csvLeads = () => saveCsv('enquiries', ['Time', 'Name', 'Phone', 'City', 'Car', 'km a month', 'Message', 'State', 'Note'], S.leads.map(x => [dt(x.t), x.name, x.phone, x.city, x.car, x.km, x.text, LEAD[x.status][0], x.note]));
+function siteSection(s) {
+return {id: 'site', title: 'Website', w: 6, meta: () => (s.site ? 'connected' : ''), html: () => (S.ver && S.ver < 11 ? '<p class="muted">Paste the newest server script once, then enter your website address here.</p>' :
+'<p class="muted" style="margin-bottom:12px">With the address the apps can share live trips and battery passports, and customers can open their car in any browser.</p><label class="f"><span>Address of your website</span><input id="wsite" type="url" value="' + esc(s.site || '') + '" placeholder="https://ecosafar.pages.dev"></label><div class="toolbar" style="margin:0">' + btn('saveSite', 'Save', 'primary') + (s.site ? out(s.site, ic('globe') + ' Open') + '&nbsp;&nbsp;' + out(s.site + '/my/', 'My EcoSafar') : '') + '</div>')};
+}
+ACT.saveSite = () => { let v = $('#wsite').value.trim(); if (v && !/^https?:/i.test(v)) v = 'https://' + v; saveSettings({site: v.replace(/^http:/i, 'https:')}, 'Saved. The apps get it at their next upload.'); };
+function passSection(c, r) {
+return {id: 'pass', title: 'Battery passport', meta: () => (r && r.passport ? 'public' : 'off'), html: () => wait(r, () => {
+if (S.ver && S.ver < 11) return '<p class="muted">Paste the newest server script once to use battery passports.</p>';
+const url = r.passport && S.settings.site ? S.settings.site + '/passport/#' + r.passport : '';
+return '<p class="muted" style="margin-bottom:12px">A page with the measured facts of this battery, for a buyer or a workshop. No name, no car number, no places. The customer can switch it on and off as well.</p>' + (r.passport ? (url ? '<p style="margin-bottom:12px;overflow-wrap:anywhere">' + out(url, esc(url)) + '</p>' : '<p class="note">It is on. Enter your website address in Settings to get the link.</p>') : '') + '<div class="toolbar" style="margin:0">' + (r.passport ? (url ? btn('copyUrl', ic('copy') + ' Copy link', '', arg(url)) : '') + btn('passSet', 'Switch off', 'danger', arg('off')) : btn('passSet', 'Switch on', 'primary', arg('on'))) + '</div>';
+})};
+}
+ACT.copyUrl = u => copy(u, 'Link');
+ACT.passSet = k => (k === 'on' ? Promise.resolve(true) : ask('Switch the passport off?\n\nThe link and every printed code stop working for good.', 'Switch off', true)).then(ok => { const v = S.car; if (ok) api('passport', {vehicle: v, on: k === 'on'}).then(x => { if (hist(v)) S.hist[v] = Object.assign({}, hist(v), {passport: x.passport}); toast(k === 'on' ? 'Passport is on' : 'Passport is off'); render(true); }, e => toast(needsUpdate(e))); });
+function serverView(msg) {
+$('#root').innerHTML = '<div class="login"><div class="login-card"><div class="brandrow"><img src="' + LOGO + '" alt=""><div><div class="wordmark" style="font-size:34px"><span class="e">Eco</span><span class="s">Safar</span></div><div class="muted sm-t" style="margin-top:4px">Fleet control, owner only</div></div></div>' +
+'<h2>Connect your server</h2><p>Paste the web-app link of your Google script. It starts with script.google.com and ends in /exec. This browser remembers it.</p><form id="sf"><label class="f"><span>Server link</span><input id="su" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="btn primary wide" type="submit">Connect</button><div class="err" id="sx" role="alert">' + esc(EcoApi.server() ? msg : '') + '</div></form></div></div>';
+$('#sf').addEventListener('submit', e => { e.preventDefault(); if (!EcoApi.server($('#su').value)) { $('#sx').textContent = 'That is not the link of a Google web app.'; return; } boot(); });
+$('#su').focus();
+}
+boot();
+})();

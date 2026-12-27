@@ -23,8 +23,8 @@ function loginView(hasPw, err) {
     }
     lb.disabled = true; lb.innerHTML = '<span class="spin"></span>';
     S.pw = p; S.remember = $('#rem').checked;
-    (creating ? api('setup') : Promise.resolve()).then(() => api('login')).then(r => {
-      S.sheet = r.sheet || ''; S.folder = r.folder || '';
+    (creating ? api('setup') : Promise.resolve()).then(() => api('login', {device: 1})).then(r => {
+      S.sheet = r.sheet || ''; S.folder = r.folder || ''; if (r.trust) store('es_trust', r.trust);
       store('es_pw', S.remember ? p : null);
       start();
     }, e => {
@@ -44,9 +44,9 @@ function boot(msg) {
   loginView(null);
   api('hello').then(r => {
     S.ver = r.version || 0;
-    if (S.pw && r.hasPassword) api('login').then(x => { S.sheet = x.sheet || ''; S.folder = x.folder || ''; start(); }, e => { if (/wrong password/i.test(e.message)) { S.pw = ''; store('es_pw', null); } loginView(true, msg || (/wrong/i.test(e.message) ? '' : e.message)); });
+    if (S.pw && r.hasPassword) api('login', {device: 1}).then(x => { S.sheet = x.sheet || ''; S.folder = x.folder || ''; if (x.trust) store('es_trust', x.trust); start(); }, e => { if (/wrong password/i.test(e.message)) { S.pw = ''; store('es_pw', null); } loginView(true, msg || (/wrong/i.test(e.message) ? '' : e.message)); });
     else loginView(!!r.hasPassword, msg);
-  }, e => loginView(true, 'Server: ' + e.message));
+  }, e => (e.setup && window.EcoApi ? serverView(e.message) : loginView(true, 'Server: ' + e.message)));
 }
 function start() {
   shell();
@@ -58,9 +58,9 @@ function start() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pw && S.updated && Date.now() - S.updated > 45000) refresh(true); });
 
 // ------------------------------------------------------------------ frame
-const NAV = [['overview', 'Overview', 'home'], ['map', 'Live map', 'map'], ['cars', 'Cars', 'car'], ['insights', 'Insights', 'chart'], ['customers', 'Customers', 'people'], ['alerts', 'Alerts', 'bell'], ['settings', 'Settings', 'gear']];
+const NAV = [['overview', 'Overview', 'home'], ['map', 'Live map', 'map'], ['cars', 'Cars', 'car'], ['insights', 'Insights', 'chart'], ['customers', 'Customers', 'people'], ['enquiries', 'Enquiries', 'chat'], ['alerts', 'Alerts', 'bell'], ['settings', 'Settings', 'gear']];
 function shell() {
-  const navs = small => NAV.filter(x => !small || x[0] !== 'settings').map(x => '<button type="button" class="nav" data-do="go" ' + arg(x[0]) + '>' + ic(x[2]) + '<span>' + (small && x[0] === 'map' ? 'Map' : x[1]) + '</span><span class="badge hidden" data-b="' + x[0] + '"></span></button>').join('');
+  const navs = small => NAV.filter(x => !small || (x[0] !== 'settings' && x[0] !== 'enquiries')).map(x => '<button type="button" class="nav" data-do="go" ' + arg(x[0]) + '>' + ic(x[2]) + '<span>' + (small && x[0] === 'map' ? 'Map' : x[1]) + '</span><span class="badge hidden" data-b="' + x[0] + '"></span></button>').join('');
   $('#root').innerHTML =
     '<div class="app"><aside class="side"><div class="brandrow"><img src="' + LOGO + '" alt=""><div><div class="wordmark" style="font-size:24px"><span class="e">Eco</span><span class="s">Safar</span></div><div class="faint sm-t">Fleet control</div></div></div>' +
     '<nav aria-label="Main">' + navs() + '</nav><div class="foot"><div id="upd"></div>' + btn('logout', ic('out') + ' Sign out', 'sm link') + '</div></aside>' +
@@ -81,7 +81,7 @@ function liveChrome() {
 function chrome() {
   $$('.nav').forEach(b => { const on = b.dataset.arg === (S.view === 'car' ? 'cars' : S.view); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const set = (v, k) => $$('[data-b=' + v + ']').forEach(e => { e.textContent = k; e.classList.toggle('hidden', !k); });
-  set('customers', pending().length); set('alerts', S.cars.filter(problem).length);
+  set('customers', pending().length); set('enquiries', S.leadsNew || 0); set('alerts', S.cars.filter(problem).length);
   const bar = $('#bar');
   if (bar) bar.innerHTML = S.failing ? '<div class="bar" role="status">' + ic('warn') + '<span>The server is not answering (' + esc(S.failing) + '). You see data from ' + (S.updated ? hm(S.updated) : 'before') + '; trying again by itself.</span></div>' : '';
   liveChrome();

@@ -181,6 +181,7 @@ function batteryTab(c, r) {
     {id: 'map', title: 'Every cell at every battery level', right: socMapToggle(), html: () => wait(r, () => socMapHtml(c)), after: () => socMapDraw(c)},
     {id: 'use', title: 'Battery used per day', w: 6, html: () => wait(r, () => useHtml(r)), after: () => useDraw(r)},
     {id: 'health', title: 'Health: BMS, app and expected', w: 6, right: btn('calibrate', 'Correct a value', 'sm') + '&nbsp;&nbsp;', html: () => healthHtml(c, r)},
+    passSection(c, r),
     {id: 'cells', title: 'Cells now', meta: () => { const b = packOf(c); return b ? 'read ' + ago(b.t) : ''; }, html: () => cellsHtml(packOf(c))},
     {id: 'bms', title: 'What the BMS reports', html: () => bmsHtml(packOf(c))}
   ];

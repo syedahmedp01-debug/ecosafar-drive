@@ -2,7 +2,7 @@
 const phonesOf = v => S.phones.filter(p => norm(p.vehicle) === norm(v) && p.status !== 'pending');
 const byCar = v => S.customers.find(c => c.vehicle === v) || {};
 function waKey(c) {
-  return 'https://wa.me/' + waNum(c.phone) + '?text=' + encodeURIComponent('Assalam o Alaikum ' + c.name + '!\n\nYour EcoSafar Drive registration:\nCar number: ' + c.vehicle + '\nKey: ' + c.key + '\n\nInstall the app: ' + DRIVE_APK + '\nOpen it, tap "Start setup" and enter the car number and the key.\n\nEcoSafar');
+  return 'https://wa.me/' + waNum(c.phone) + '?text=' + encodeURIComponent('Assalam o Alaikum ' + c.name + '!\n\nYour EcoSafar Drive registration:\nCar number: ' + c.vehicle + '\nKey: ' + c.key + '\n\nInstall the app: ' + DRIVE_APK + '\nOpen it, tap "Start setup" and enter the car number and the key.' + (S.settings.site ? '\n\nOn an iPhone or a computer, open your car in the browser with the same number and key:\n' + S.settings.site + '/my/' : '') + '\n\nEcoSafar');
 }
 VIEWS.customers = () => {
   const p = pending(), defs = [];
@@ -10,7 +10,7 @@ VIEWS.customers = () => {
   defs.push({id: 'book', title: 'Customers and keys', flush: true, html: customerTable});
   return {
     title: 'Customers', sub: many(S.customers.length, 'customer') + ', ' + many(S.phones.filter(x => x.status === 'active').length, 'registered phone'), key: 'customers' + p.length,
-    head: '<div class="toolbar"><input id="cq" type="search" aria-label="Search customers" placeholder="Search car, name or phone" style="max-width:320px"><span class="grow"></span>' + btn('messageAll', ic('send') + ' Message all') + btn('addCustomer', ic('plus') + ' Add customer', 'primary') + '</div>',
+    head: '<div class="toolbar"><input id="cq" type="search" aria-label="Search customers" placeholder="Search car, name or phone" style="max-width:320px"><span class="grow"></span>' + (S.ver >= 11 ? btn('go', ic('chat') + ' Enquiries' + (S.leadsNew ? ' (' + S.leadsNew + ')' : ''), '', arg('enquiries')) : '') + btn('messageAll', ic('send') + ' Message all') + btn('addCustomer', ic('plus') + ' Add customer', 'primary') + '</div>',
     defs: defs
   };
 };
@@ -75,8 +75,9 @@ ACT.copyCar = a => {
   });
 };
 function nextNumber() { let max = 0; S.customers.forEach(c => { const m = /^ES-?(\d+)$/i.exec(c.vehicle); if (m) max = Math.max(max, +m[1]); }); return 'ES-' + pad(max + 1); }
-function custForm(c) {
-  const edit = !!c; c = c || {};
+// c: a customer to change, or with fresh the first values for a new one
+function custForm(c, fresh) {
+  const edit = !!c && !fresh; c = c || {};
   const fld = (id, label, val, type) => '<label class="f"><span>' + label + '</span><input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (id === 'fv' && edit ? ' disabled' : '') + '></label>';
   modal('<h2>' + (edit ? 'Edit ' + esc(c.vehicle) : 'Add customer') + '</h2><p class="muted" style="margin:0 0 16px">' + (edit ? 'The key stays the same.' : 'The server makes a key like K7M4-Q2XP for this customer.') + '</p><div class="row2">' + fld('fv', 'Car number', edit ? c.vehicle : nextNumber()) + fld('fn', 'Customer name', c.name) + fld('fp', 'Phone (WhatsApp)', c.phone, 'tel') + fld('fm', 'Car model', c.model || 'Suzuki Mehran EV') + fld('fc', 'Cells in series', c.cells || 24, 'number') + fld('fa', 'Cell capacity (Ah)', c.ah || 305, 'number') + fld('fd', 'Conversion date', c.date || ymd(new Date()), 'date') + fld('fk', 'Conversion price (Rs)', c.cost || '', 'number') + '</div><div class="err" id="fe" role="alert"></div><div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="fs">' + (edit ? 'Save' : 'Save and make key') + '</button></div>',
     (d, close) => $('#fs', d).addEventListener('click', () => {

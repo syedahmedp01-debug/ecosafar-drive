@@ -71,7 +71,7 @@ function refresh(quiet) {
   S.busy = true; spinning(true);
   return Promise.all([api('fleet'), api('customers')]).then(r => {
     S.cars = (r[0].vehicles || []).sort((a, b) => (b.seen || 0) - (a.seen || 0));
-    S.alerts = r[0].alerts || [];
+    S.alerts = r[0].alerts || []; S.ver = r[0].version || S.ver; leadsSeen(r[0].leads_new);
     takeBook(r[1]);
     S.updated = Date.now(); S.failing = ''; fails = 0; nextTry = 0;
     S.busy = false; spinning(false);

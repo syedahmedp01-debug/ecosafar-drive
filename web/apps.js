@@ -48,6 +48,38 @@ module.exports = x => {
   put('my/app.webmanifest', JSON.stringify({ name: 'My EcoSafar', short_name: 'EcoSafar', start_url: './', scope: './', display: 'standalone', background_color: '#0b1f30', theme_color: '#0b1f30', icons }));
   // the app opens at once and also without internet: its own files are kept on the phone
   const keep = ['./', ...['app.css', 'fonts.css', 'leaflet/leaflet.css', 'leaflet/leaflet.js', 'api.js', 'words.js', 'app.js', 'scene.js', 'qr.js'].map(p => asset('../', p))];
+  fleet(x);
   put('my/sw.js', slimJs(read('my/sw.js')).replace('%%STAMP%%', stamp['assets/app.js'] + stamp['assets/words.js']).replace('"%%FILES%%"', JSON.stringify(keep)));
 };
 module.exports.demo = demo;
+
+/** Fleet Control: the same dashboard as in the server script (tool/build_dashboard.py), with its parts as files. */
+function fleet(x) {
+  const { put, page, asset, mark, read, slimJs, slimCss, crypto, ROOT } = x, { load } = require(path.join(ROOT, 'tool/ci/gs_fake.js'));
+  const html = load().page(), css = /<style>([\s\S]*?)<\/style>/.exec(html)[1], js = /<script>\n(\(function \(\) \{[\s\S]*?)<\/script>/.exec(html)[1];
+  const add = (name, t) => { put('fleet/' + name, t); return './' + name + '?v=' + crypto.createHash('sha256').update(t).digest('hex').slice(0, 8); };
+  const c = add('fleet.css', '@font-face{font-family:"DM Serif Display";src:url(../assets/fonts/eco.woff2) format("woff2")}' + slimCss(css)), j = add('fleet.js', slimJs(js)), data = add('demo.json', JSON.stringify(fleetDemo(ROOT))), d = add('demo.js', slimJs(read('fleet/demo.js')).replace('%%DATA%%', data));
+  put('fleet/index.html', page({ lang: 'en', up: '../', colour: '#0b161d', title: 'EcoSafar Fleet Control', description: 'For EcoSafar staff.', css: ['leaflet/leaflet.css'], head: `<link rel="stylesheet" href="${c}"><meta name="robots" content="noindex"><link rel="manifest" href="./app.webmanifest"><meta name="mobile-web-app-capable" content="yes">\n`,
+    body: '<div id="root"><div class="loading"><span class="spin"></span></div></div>', scripts: ['leaflet/leaflet.js', 'api.js', `<script src="${d}" defer></script><script src="${j}" defer></script>`] }));
+  put('fleet/app.webmanifest', JSON.stringify({ name: 'EcoSafar Fleet Control', short_name: 'Fleet', start_url: './', scope: './', display: 'standalone', background_color: '#0b161d', theme_color: '#0b161d', icons: [192, 512].map(n => ({ src: '../img/icon-' + n + '.png', sizes: n + 'x' + n, type: 'image/png', purpose: 'any maskable' })) }));
+}
+
+/** Four made-up cars for /fleet/?demo: the answers of the real server script at one moment. */
+function fleetDemo(ROOT) {
+  const { build } = require(path.join(ROOT, 'tool/ci/sample_fleet.js')), now = Date.UTC(2026, 11, 26, 15, 40), f = build({ days: 14, now, frozen: true }), own = (a, b) => { const r = f.owner(a, b); if (!r.ok) throw new Error(a + ': ' + r.error); return r; };
+  own('settings', { settings: { petrol: 305, kwh: 60, support: '0300 0000000', site: 'https://ecosafar.pages.dev' } });
+  [['Kamran S.', '0300 0000011', 'Lahore', 'Mehran 2015', 2400, 'I drive for a ride app. How long does the conversion take?', 'en'], ['نادیہ', '0300 0000012', 'راولپنڈی', 'مہران 2013', 900, 'کیا میرے سولر سے چارج ہو جائے گی؟', 'ur'], ['Farhan M.', '0300 0000013', 'Islamabad', 'Mehran 2018', 1500, '', 'en']]
+    .forEach(l => f.post({ web: 'lead', name: l[0], phone: l[1], city: l[2], car: l[3], km: l[4], text: l[5], lang: l[6] }));
+  const thin = (p, k) => { const s = Math.max(1, Math.ceil(p.length / k)); return p.filter((r, i) => i % s === 0 || i === p.length - 1).map(r => r.map((v, i) => (i && typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : v))); };
+  const out = { made: now, fleet: own('fleet'), customers: own('customers'), leads: own('leads'), live: own('live', {}), vehicle: {}, track: {}, curve: {}, map: {} };
+  // ids made at random would change the demo with every build
+  const ids = {}, plain = o => JSON.parse(JSON.stringify(o).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, u => ids[u] || (ids[u] = 'demo-' + (Object.keys(ids).length + 1))).replace(/"key":"[A-Z0-9]{4}-[A-Z0-9]{4}"/g, '"key":"DEMO-KEYS"').replace(/"code":"\d{4}"/g, '"code":"0000"'));
+  f.cars.forEach((c, i) => {
+    const v = c.vehicle, r = own('vehicle', { vehicle: v }); r.trips = r.trips.slice(0, 30); r.events = r.events.slice(0, 40); out.vehicle[v] = r;
+    [0, 1].forEach(b => { const day = new Date(now - b * 864e5).toISOString().slice(0, 10), t = own('track', { vehicle: v, day }), p = thin(t.points, 500); out.track[v + '|' + b] = { ok: true, points: p, breaks: [], dropped: t.dropped }; });
+    r.analysis.sessions.slice(0, 2).forEach(q => { const t = own('chargeCurve', { vehicle: v, start: q.start, end: q.end }); out.curve[v + '|' + q.start] = { ok: true, points: thin(t.points, 140), gaps: t.gaps }; });
+    if (i === 0 || i === 2) { const t = own('socMap', { vehicle: v }); out.map[v] = t; }
+  });
+  return plain(out);
+}
+module.exports.fleet = fleet;

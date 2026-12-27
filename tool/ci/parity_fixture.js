@@ -39,7 +39,7 @@ for (let d = 3; d < 6; d++) {
   add(T0 + d * D + 8 * H, 2 * 3600, -48, 96, 66, 3.25, 3.28, 45, SHOP);
   add(T0 + d * D + 12 * H, 600, 12, 66, 66, 3.29, 3.30, 20, SHOP); // rolling downhill: regen, not charging
   add(T0 + d * D + 15 * H, 1.5 * 3600, -44, 66, 45, 3.22, 3.26, 45, HOME);
-  add(T0 + d * D + 20 * H, 3.6 * 3600, 37, 45, 95, 3.35, 3.40, 0, d === 5 ? SHOP : HOME);
+  add(T0 + d * D + 20 * H, (d === 4 ? 4.6 : 3.6) * 3600, 37, 45, 95, 3.35, 3.40, 0, d === 5 ? SHOP : HOME); // one goes on after midnight
 }
 
 const pad = x => String(x).padStart(2, '0');
