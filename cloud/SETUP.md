@@ -16,6 +16,9 @@ Everything is stored in **your own Google Drive**. Nobody else (not even the app
    Rename the project to `EcoSafar Fleet`.
 2. Delete the sample code. Paste **everything** from the private `EcoSafarFleet.gs` file you received
    (it already contains your secret upload key; the copy in this repository has a placeholder instead).
+   The server remembers the upload key the first time it runs with your real key. After that, pasting a
+   newer script with the placeholder line left in keeps working. To check, open the web-app link with
+   `?json=1` at the end: it says `"uploadKey":"set"`, or `"MISSING"` if the key still has to be filled in.
 3. Click the gear icon (**Project Settings**) and set **Time zone** to *(GMT+05:00) Pakistan Time*.
 4. Click **Deploy › New deployment**, choose type **Web app**, then:
    - Execute as: **Me**
