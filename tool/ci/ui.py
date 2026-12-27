@@ -894,7 +894,7 @@ def pages(tag):
     time.sleep(1)
     top()
     for text, name in [('What the app found out', 'insights'), ('Where every unit goes', 'energy'),
-                       ('Range on the map', 'can_i_reach'), ('Savings, CO', 'savings'),
+                       ('Range on the map', 'can_i_reach'), ('Live trip, battery passport', 'share'), ('Savings, CO', 'savings'),
                        ('What is recorded and sent', 'status')]:
         if not tap(text, timeout=12):
             continue
@@ -919,6 +919,84 @@ def pages(tag):
         shot(f'{tag}_drive_view')
     back()
     time.sleep(1.5)
+
+
+def widget_test():
+    """The car on the phone's home screen: added from the app with Android's own question, then looked at."""
+    print('== widget on the home screen ==')
+    nav('More')
+    time.sleep(1.5)
+    if not scroll_tap('On the home screen', swipes=4):
+        return
+    time.sleep(3)
+    shot('40_widget_question')
+    for text in ('Add to home screen', 'Add automatically', 'ADD AUTOMATICALLY', 'Add to Home'):
+        n = find(text, timeout=3, bottom=True)
+        if n is not None:
+            tap_xy(*center(n), f'"{text}"')
+            break
+    else:
+        fail('widget: Android did not ask to add it: ' + screen_text()[:300])
+    time.sleep(3)
+    adb('shell', 'input', 'keyevent', '3')
+    time.sleep(3)
+    shot('41_widget')
+    placed = re.search(r'pk\.ecosafar\.ecosafar_drive/[^\s}]*CarWidget', adb('shell', 'dumpsys', 'appwidget', timeout=40))
+    print('  widget known to Android:', bool(placed))
+    if not placed:
+        fail('widget: Android does not know the widget')
+    bad = [l for l in adb('logcat', '-d', '-s', 'EcoSafar:*', timeout=40).splitlines() if 'WIDGET:' in l]
+    if bad:
+        fail('widget: ' + bad[-1][-200:])
+    adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+    time.sleep(3)
+    check('widget')
+
+
+def shortcut_test():
+    """A shortcut (long press on the icon) opens its page."""
+    adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-n', f'{PKG}/.MainActivity', '--es', 'page', 'share')
+    time.sleep(3)
+    shot('42_shortcut_share')
+    if not has('On an iPhone or a computer', timeout=12):
+        fail('shortcut: the Share page did not open: ' + screen_text()[:300])
+    back()
+    check('shortcut')
+
+
+def charging_test():
+    """The demo car comes to the charger after some minutes: the notification shows a bar, and from
+    Android 16 on it is a live update."""
+    print('== charging in the notification ==')
+    note, t0 = '', time.time()
+    while time.time() - t0 < 560:
+        note = adb('shell', 'dumpsys', 'notification', '--noredact', timeout=40)
+        if re.search(r'EcoSafar demo.*?Charging', note, re.S):
+            break
+        time.sleep(10)
+    else:
+        fail('charging: the demo never showed charging in the notification')
+        return
+    print(f'  the demo charges, after {time.time() - t0:.0f} s')
+    mine = note[note.find('EcoSafar demo') - 2500:note.find('EcoSafar demo') + 2500]
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+    time.sleep(3)
+    shot('43_charging_notification')
+    adb('shell', 'cmd', 'statusbar', 'collapse')
+    time.sleep(1.5)
+    adb('shell', 'input', 'keyevent', '3')
+    time.sleep(3)
+    shot('44_charging_status_bar')
+    if API.isdigit() and int(API) >= 36:
+        live = 'requestPromotedOngoing=Boolean (true)' in mine
+        print('  live update asked for:', live, '· given:', 'PROMOTED_ONGOING' in mine)
+        if not live:
+            fail('charging: no live update was asked for on Android 16')
+    elif 'progress' not in mine:
+        fail('charging: no bar in the notification')
+    adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity')
+    time.sleep(3)
+    check('charging notification')
 
 
 def main():
@@ -1141,6 +1219,9 @@ def main():
         time.sleep(4)
         check('reopen')
         shot('33_reopen')
+        shortcut_test()
+        widget_test()
+        charging_test()
 
 
 try:

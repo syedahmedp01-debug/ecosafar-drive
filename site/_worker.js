@@ -1,9 +1,12 @@
 // Runs on Cloudflare (free plan) for /api only; every other address is a plain file.
 // It passes the website's requests on to the EcoSafar server (the Google Apps Script), whose link is kept
-// in the project's settings as ECOSAFAR_SERVER and never appears in a page. It also slows down guessing:
-// wrong passwords and keys are counted per visitor, so one stranger can't lock anybody else out.
-const MAX_BODY = 20000, WINDOW = 900, WRONG = 6, CALLS = 240; // seconds; wrong tries and requests per visitor in that time
-const KEEP = { hello: 1800, pass: 600 }; // the same answer for everybody: kept for so many seconds
+// in the project's settings as ECOSAFAR_SERVER and never appears in a page. It also slows down guessing.
+// Whole mobile networks share one internet address, so wrong tries are counted per address AND per car:
+// a stranger guessing at one car stops neither the other customers nor the owner on the same network.
+const MAX_BODY = 20000, WINDOW = 900; // seconds
+const WRONG = 6, WRONG_ALL = 40; // wrong tries in that time from one address: at one car or the owner's door, and at all cars
+const CALLS = { lead: 40, login: 120, pass: 400, view: 1500 }; // requests that reach the server in that time from one address
+const KEEP = { hello: 1800, pass: 600, view: 5 }; // the same answer for everybody: kept for so many seconds
 
 const reply = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
@@ -31,15 +34,18 @@ export default {
     const count = async n => { const r = await store.match(slot(n)); return r ? Number(await r.text()) || 0 : 0; };
     const add = (n, k) => store.put(slot(n), new Response(String(k), { headers: { 'cache-control': 'max-age=' + WINDOW } }));
     const guess = web === 'login' || (action && action !== 'live');
-    if (guess && await count('wrong') >= WRONG) return reply({ ok: false, error: 'Too many wrong tries from here. Try again in 15 minutes.' }, 429);
-    if (web === 'lead' || web === 'login' || web === 'view' || web === 'pass') {
-      const n = await count('calls') + 1;
-      if (n > CALLS) return reply({ ok: false, error: 'Too many requests. Try again in a few minutes.' }, 429);
-      ctx.waitUntil(add('calls', n));
-    }
+    // the owner's own browser brings a secret from the server ("trust"): counted apart from everybody else's tries
+    const door = web === 'login' ? 'car-' + String(body.vehicle || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) : body.trust ? 'owner-known' : 'owner';
+    if (guess && (await count(door) >= WRONG || (web && await count('cars') >= WRONG_ALL))) return reply({ ok: false, error: 'Too many wrong tries from here. Try again in 15 minutes.' }, 429);
 
     const kept = KEEP[web] ? new Request(url.origin + '/_kept/' + web + '/' + encodeURIComponent(String(body.id || ''))) : null;
     if (kept) { const hit = await store.match(kept); if (hit) return new Response(hit.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }); }
+
+    if (CALLS[web]) {
+      const n = await count('ask-' + web) + 1;
+      if (n > CALLS[web]) return reply({ ok: false, error: 'Too many requests. Try again in a few minutes.' }, 429);
+      ctx.waitUntil(add('ask-' + web, n));
+    }
 
     let r;
     try {
@@ -49,7 +55,10 @@ export default {
     if (!/json/.test(r.headers.get('content-type') || '')) return reply({ ok: false, error: 'The EcoSafar server gave no usable answer. Check its link in the website settings.' }, 502);
     if (guess || kept) {
       const answer = await r.text();
-      if (guess && answer.length < 400 && /wrong password|key is wrong|Too many wrong/.test(answer)) ctx.waitUntil(add('wrong', await count('wrong') + 1));
+      if (guess && answer.length < 400 && /wrong password|key is wrong|Too many wrong/.test(answer)) {
+        ctx.waitUntil(add(door, await count(door) + 1));
+        if (web) ctx.waitUntil(add('cars', await count('cars') + 1));
+      }
       if (kept && /^\{"ok":true/.test(answer)) ctx.waitUntil(store.put(kept, new Response(answer, { headers: { 'cache-control': 'max-age=' + KEEP[web] } })));
       return new Response(answer, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }

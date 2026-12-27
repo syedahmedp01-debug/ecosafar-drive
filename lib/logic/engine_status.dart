@@ -31,7 +31,8 @@ extension EngineStatus on Engine {
     }
     if (text == _lastNotifText) return;
     _lastNotifText = text;
-    if (persist) Native.updateService('EcoSafar · ${cfg.displayName}', text, percent: percent);
+    // the demo shows its charging too, clearly marked: the owner uses it to explain the app
+    Native.updateService(persist ? 'EcoSafar · ${cfg.displayName}' : 'EcoSafar demo, not a real car', text, percent: percent);
   }
 
   void _wakeLock() {

@@ -33,6 +33,15 @@ jobs:
         run: node tool/ci/gs_mock_test.js
       - name: Cloud script test (upload key kept when a newer script is pasted)
         run: node tool/ci/gs_key_test.js
+      - name: Cloud script tests (battery analysis, owner's tools, website requests)
+        run: |
+          node tool/ci/gs_analysis_test.js
+          node tool/ci/gs_owner_test.js
+          node tool/ci/gs_web_test.js
+      - name: Website (its door to the server, and site/ is built from the newest sources)
+        run: |
+          node tool/ci/worker_test.js
+          node tool/build_site.js --check
       - name: Signing key (optional private secret)
         env:
           KEY_B64: ${{ secrets.ECOSAFAR_KEYSTORE_B64 }}

@@ -336,7 +336,7 @@ class Engine extends ChangeNotifier {
 
   void onLinkEvent(String e) {
     if (e == 'demo_stopped') {
-      unawaited(resetLive());
+      unawaited(resetLive().then((_) => _updateNotification()));
       return;
     }
     if (!persist) return;
