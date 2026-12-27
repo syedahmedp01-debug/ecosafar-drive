@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1f30">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="preload" href="assets/fonts/barlow-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/fonts.css?v=827107ba"><link rel="stylesheet" href="assets/site.css?v=d1934f73">
+<link rel="stylesheet" href="assets/fonts.css?v=827107ba"><link rel="stylesheet" href="assets/site.css?v=cb9f1d74">
 <link rel="canonical" href="https://ecosafar.pages.dev/"><link rel="alternate" hreflang="en" href="https://ecosafar.pages.dev/"><link rel="alternate" hreflang="ur" href="https://ecosafar.pages.dev/ur/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="EcoSafar"><meta property="og:title" content="This Mehran doesn’t drink petrol."><meta property="og:description" content="We take out the engine and fit an electric motor and a 23.4 kWh battery. The body, the gearbox and the way you drive it stay."><meta property="og:url" content="https://ecosafar.pages.dev/"><meta property="og:image" content="https://ecosafar.pages.dev/img/share-en.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="en_PK"><meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","name":"EcoSafar","url":"https://ecosafar.pages.dev/","telephone":"+923477270639","image":"https://ecosafar.pages.dev/img/share-en.jpg","description":"EcoSafar in Islamabad converts the Suzuki Mehran from petrol to electric: 23.4 kWh lithium iron phosphate battery, charging at home, and an app that watches every cell. Work out your own savings and range.","address":{"@type":"PostalAddress","addressLocality":"Islamabad","addressCountry":"PK"},"areaServed":"PK"}</script>
@@ -27,8 +27,8 @@
     <p class="go"><a class="btn green" href="#ask">Ask about your car</a><a class="btn line" href="#savings">What would I save?</a></p></div>
   <div class="stage" id="stage" dir="ltr">
     <canvas id="scene" role="img" aria-label="Compare the petrol car on the left with the electric car on the right"></canvas>
-    <div class="meter pump" dir="auto"><span>200 km from the pump</span><b dir="ltr"><small>Rs</small> <em id="mp">0</em></b></div>
-    <div class="meter home" dir="auto"><span>200 km charged at home</span><b dir="ltr"><small>Rs</small> <em id="mh">0</em></b></div>
+    <div class="meter pump" dir="auto"><span>200 km from the pump</span><b dir="ltr"><small>Rs</small> <em id="mp">4,357</em></b></div>
+    <div class="meter home" dir="auto"><span>200 km charged at home</span><b dir="ltr"><small>Rs</small> <em id="mh">1,435</em></b></div>
     <div class="cut" id="cut"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></i><span dir="auto">Drag to compare</span></div>
     <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Compare the petrol car on the left with the electric car on the right">
   </div>
@@ -37,14 +37,14 @@
 <section class="save" id="savings">
   <div class="sum" aria-live="polite">
     <h2>What stays in your pocket</h2>
-    <p class="big"><span class="rs">Rs</span> <strong id="keep" dir="ltr">0</strong> <span>every month</span></p>
-    <div class="bars"><span>Petrol</span><i><u class="p" id="bp"></u></i><b id="vp" dir="ltr"></b><span>Electricity</span><i><u class="e" id="be"></u></i><b id="ve" dir="ltr"></b></div>
-    <dl><div><dt>In a year</dt><dd><span id="y1" dir="ltr"></span></dd></div><div><dt>In five years</dt><dd><span id="y5" dir="ltr"></span></dd></div><div><dt>Less CO₂ in a year</dt><dd><span id="co2" dir="ltr"></span> <small>kg</small></dd></div></dl>
+    <p class="big"><span class="rs">Rs</span> <strong id="keep" dir="ltr">21,918</strong> <span>every month</span></p>
+    <div class="bars"><span>Petrol</span><i><u class="p" id="bp" style="width:100%"></u></i><b id="vp" dir="ltr">Rs 32,679</b><span>Electricity</span><i><u class="e" id="be" style="width:32.9%"></u></i><b id="ve" dir="ltr">Rs 10,761</b></div>
+    <dl><div><dt>In a year</dt><dd><span id="y1" dir="ltr">Rs 263,012</span></dd></div><div><dt>In five years</dt><dd><span id="y5" dir="ltr">Rs 1,315,062</span></dd></div><div><dt>Less CO₂ in a year</dt><dd><span id="co2" dir="ltr">2,002</span> <small>kg</small></dd></div></dl>
     <p id="back" class="back"></p>
   </div>
   <form id="calc">
     <p>Move the slider to the distance you drive. Change the prices if yours are different.</p>
-    <label class="wide" for="km"><span>Kilometres a month</span><output id="okm" dir="ltr"></output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
+    <label class="wide" for="km"><span>Kilometres a month</span><output id="okm" dir="ltr">1,500 km</output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
     <div class="three"><label for="pl">Petrol, Rs per litre<input id="pl" type="number" min="1" step="1" inputmode="decimal" value="305"></label><label for="kl">Your car, km per litre<input id="kl" type="number" min="1" step="0.5" inputmode="decimal" value="14"></label><label for="un">Electricity, Rs per unit<input id="un" type="number" min="0" step="1" inputmode="decimal" value="60"></label></div>
     <fieldset class="seg"><legend>From your own solar panels</legend><label><input type="radio" name="solar" value="0" checked><span>None</span></label><label><input type="radio" name="solar" value="0.5"><span>Half</span></label><label><input type="radio" name="solar" value="1"><span>All</span></label></fieldset>
     <label for="quote">Price you were quoted for the conversion, Rs <small>Optional</small><input id="quote" type="number" min="0" step="10000" inputmode="numeric"></label>
@@ -83,7 +83,7 @@
 <section class="ask" id="ask">
   <div><h2>Tell us about your car</h2><p>We answer on WhatsApp or by phone. Islamabad.</p>
     <p class="go"><a class="btn deep" id="wa" href="https://wa.me/923477270639?text=Hello%20EcoSafar%2C%20I%20have%20a%20Mehran%20and%20want%20to%20ask%20about%20an%20electric%20conversion." rel="noopener">WhatsApp</a><a class="btn line" href="tel:+923477270639">Call <bdi dir="ltr">0347 7270639</bdi></a></p>
-    <p class="odo" id="odo"></p></div>
+    <p class="odo" id="odo">You have just driven 100 km on this page. From the pump that is Rs 2,179. Charged at home, Rs 717.</p></div>
   <form id="lead" novalidate>
     <div class="two"><label for="ln">Your name<input id="ln" name="name" autocomplete="name" maxlength="60" required></label><label for="lp">Phone or WhatsApp<input id="lp" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" dir="ltr" required></label></div>
     <div class="two"><label for="lc">City<input id="lc" name="city" autocomplete="address-level2" maxlength="40"></label><label for="lm">Car and model year<input id="lm" name="car" maxlength="60" placeholder="Suzuki Mehran 2016"></label></div>

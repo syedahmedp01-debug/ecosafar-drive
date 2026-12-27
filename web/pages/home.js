@@ -1,5 +1,12 @@
 // The home page. t(key, values) gives the text in the page's language, x is the site's data (web/site.json).
+// The figures the page starts with stand in its text already, for search engines and browsers without scripts. They are worked out
+// with the constants of assets/site.js, which works them out again when somebody moves a slider.
+const fs = require('fs'), C = Object.fromEntries(Array.from(fs.readFileSync(require('path').join(__dirname, '../assets/site.js'), 'utf8').matchAll(/\b(WH_KM|LOSS|CO2_L|CO2_KWH) = ([\d.]+)/g), m => [m[1], +m[2]]));
+const num = v => Math.round(v).toLocaleString('en-US');
+const cost = (km, x) => { const kwh = km * C.WH_KM / 1000 / C.LOSS, petrol = km / 14 * x.petrol, power = kwh * x.unit; return { petrol, power, keep: petrol - power, co2: km / 14 * C.CO2_L - kwh * C.CO2_KWH }; };
+
 module.exports = (t, x) => {
+  const d200 = cost(200, x), month = cost(1500, x), d100 = cost(100, x);
   const ur = x.lang === 'ur', up = ur ? '../' : '', wa = 'https://wa.me/' + x.phone.replace(/\D/g, ''), tel = x.phone_show;
   const li = list => '<ul>' + list.map(i => `<li>${i}</li>`).join('') + '</ul>';
   return `<header class="top" id="top">
@@ -15,8 +22,8 @@ module.exports = (t, x) => {
     <p class="go"><a class="btn green" href="#ask">${t('cta_ask')}</a><a class="btn line" href="#savings">${t('cta_save')}</a></p></div>
   <div class="stage" id="stage" dir="ltr">
     <canvas id="scene" role="img" aria-label="${t('drag_label')}"></canvas>
-    <div class="meter pump" dir="auto"><span>${t('at_pump')}</span><b dir="ltr"><small>Rs</small> <em id="mp">0</em></b></div>
-    <div class="meter home" dir="auto"><span>${t('at_home')}</span><b dir="ltr"><small>Rs</small> <em id="mh">0</em></b></div>
+    <div class="meter pump" dir="auto"><span>${t('at_pump')}</span><b dir="ltr"><small>Rs</small> <em id="mp">${num(d200.petrol)}</em></b></div>
+    <div class="meter home" dir="auto"><span>${t('at_home')}</span><b dir="ltr"><small>Rs</small> <em id="mh">${num(d200.power)}</em></b></div>
     <div class="cut" id="cut"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></i><span dir="auto">${t('drag')}</span></div>
     <input id="wipe" type="range" min="0" max="100" value="50" aria-label="${t('drag_label')}">
   </div>
@@ -25,14 +32,14 @@ module.exports = (t, x) => {
 <section class="save" id="savings">
   <div class="sum" aria-live="polite">
     <h2>${t('save_h')}</h2>
-    <p class="big"><span class="rs">${t('rs')}</span> <strong id="keep" dir="ltr">0</strong> <span>${t('save_month')}</span></p>
-    <div class="bars"><span>${t('petrol')}</span><i><u class="p" id="bp"></u></i><b id="vp" dir="ltr"></b><span>${t('electric')}</span><i><u class="e" id="be"></u></i><b id="ve" dir="ltr"></b></div>
-    <dl><div><dt>${t('in_year')}</dt><dd><span id="y1" dir="ltr"></span></dd></div><div><dt>${t('in_five')}</dt><dd><span id="y5" dir="ltr"></span></dd></div><div><dt>${t('co2_year')}</dt><dd><span id="co2" dir="ltr"></span> <small>${t('kg')}</small></dd></div></dl>
+    <p class="big"><span class="rs">${t('rs')}</span> <strong id="keep" dir="ltr">${num(month.keep)}</strong> <span>${t('save_month')}</span></p>
+    <div class="bars"><span>${t('petrol')}</span><i><u class="p" id="bp" style="width:100%"></u></i><b id="vp" dir="ltr">Rs ${num(month.petrol)}</b><span>${t('electric')}</span><i><u class="e" id="be" style="width:${(month.power / month.petrol * 100).toFixed(1)}%"></u></i><b id="ve" dir="ltr">Rs ${num(month.power)}</b></div>
+    <dl><div><dt>${t('in_year')}</dt><dd><span id="y1" dir="ltr">Rs ${num(month.keep * 12)}</span></dd></div><div><dt>${t('in_five')}</dt><dd><span id="y5" dir="ltr">Rs ${num(month.keep * 60)}</span></dd></div><div><dt>${t('co2_year')}</dt><dd><span id="co2" dir="ltr">${num(month.co2 * 12)}</span> <small>${t('kg')}</small></dd></div></dl>
     <p id="back" class="back"></p>
   </div>
   <form id="calc">
     <p>${t('save_p')}</p>
-    <label class="wide" for="km"><span>${t('km_month')}</span><output id="okm" dir="ltr"></output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
+    <label class="wide" for="km"><span>${t('km_month')}</span><output id="okm" dir="ltr">1,500 km</output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
     <div class="three"><label for="pl">${t('petrol_l')}<input id="pl" type="number" min="1" step="1" inputmode="decimal" value="${x.petrol}"></label><label for="kl">${t('km_l')}<input id="kl" type="number" min="1" step="0.5" inputmode="decimal" value="14"></label><label for="un">${t('unit')}<input id="un" type="number" min="0" step="1" inputmode="decimal" value="${x.unit}"></label></div>
     <fieldset class="seg"><legend>${t('solar')}</legend>${[0, 1, 2].map(i => `<label><input type="radio" name="solar" value="${i / 2}"${i ? '' : ' checked'}><span>${t('solar_' + i)}</span></label>`).join('')}</fieldset>
     <label for="quote">${t('quote')} <small>${t('quote_hint')}</small><input id="quote" type="number" min="0" step="10000" inputmode="numeric"></label>
@@ -71,7 +78,7 @@ module.exports = (t, x) => {
 <section class="ask" id="ask">
   <div><h2>${t('ask_h')}</h2><p>${t('ask_p')}</p>
     <p class="go"><a class="btn deep" id="wa" href="${wa}?text=${encodeURIComponent(t('wa_text'))}" rel="noopener">${t('whatsapp')}</a><a class="btn line" href="tel:${x.phone}">${t('call', { n: `<bdi dir="ltr">${tel}</bdi>` })}</a></p>
-    <p class="odo" id="odo"></p></div>
+    <p class="odo" id="odo">${t('odo', { km: 100, p: num(d100.petrol), e: num(d100.power) })}</p></div>
   <form id="lead" novalidate>
     <div class="two"><label for="ln">${t('f_name')}<input id="ln" name="name" autocomplete="name" maxlength="60" required></label><label for="lp">${t('f_phone')}<input id="lp" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" dir="ltr" required></label></div>
     <div class="two"><label for="lc">${t('f_city')}<input id="lc" name="city" autocomplete="address-level2" maxlength="40"></label><label for="lm">${t('f_car')}<input id="lm" name="car" maxlength="60" placeholder="${t('f_car_ph')}"></label></div>

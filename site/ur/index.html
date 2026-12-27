@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1f30">
 <link rel="icon" href="../img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../img/icon-180.png">
 <link rel="preload" href="../assets/fonts/barlow-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../assets/fonts.css?v=827107ba"><link rel="stylesheet" href="../assets/site.css?v=d1934f73">
+<link rel="stylesheet" href="../assets/fonts.css?v=827107ba"><link rel="stylesheet" href="../assets/site.css?v=cb9f1d74">
 <link rel="canonical" href="https://ecosafar.pages.dev/ur/"><link rel="alternate" hreflang="en" href="https://ecosafar.pages.dev/"><link rel="alternate" hreflang="ur" href="https://ecosafar.pages.dev/ur/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="EcoSafar"><meta property="og:title" content="یہ مہران پیٹرول نہیں پیتی"><meta property="og:description" content="ہم انجن نکال کر بجلی کی موٹر اور 23.4 کلو واٹ آور کی بیٹری لگاتے ہیں۔ گاڑی، گیئر باکس اور چلانے کا طریقہ وہی رہتا ہے۔"><meta property="og:url" content="https://ecosafar.pages.dev/ur/"><meta property="og:image" content="https://ecosafar.pages.dev/img/share-ur.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="ur_PK"><meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","name":"EcoSafar","url":"https://ecosafar.pages.dev/","telephone":"+923477270639","image":"https://ecosafar.pages.dev/img/share-en.jpg","description":"ایکو سفر اسلام آباد میں سوزوکی مہران کو پیٹرول سے بجلی پر لاتا ہے: 23.4 کلو واٹ آور کی لیتھیم آئرن فاسفیٹ بیٹری، گھر پر چارجنگ، اور ایپ جو ہر سیل پر نظر رکھتی ہے۔ اپنی بچت اور فاصلہ خود دیکھیں۔","address":{"@type":"PostalAddress","addressLocality":"Islamabad","addressCountry":"PK"},"areaServed":"PK"}</script>
@@ -27,8 +27,8 @@
     <p class="go"><a class="btn green" href="#ask">اپنی گاڑی کے بارے میں پوچھیں</a><a class="btn line" href="#savings">میری بچت کتنی ہوگی؟</a></p></div>
   <div class="stage" id="stage" dir="ltr">
     <canvas id="scene" role="img" aria-label="بائیں طرف پیٹرول والی گاڑی اور دائیں طرف بجلی والی گاڑی کا موازنہ کریں"></canvas>
-    <div class="meter pump" dir="auto"><span>پمپ سے 200 کلومیٹر</span><b dir="ltr"><small>Rs</small> <em id="mp">0</em></b></div>
-    <div class="meter home" dir="auto"><span>گھر کی چارجنگ سے 200 کلومیٹر</span><b dir="ltr"><small>Rs</small> <em id="mh">0</em></b></div>
+    <div class="meter pump" dir="auto"><span>پمپ سے 200 کلومیٹر</span><b dir="ltr"><small>Rs</small> <em id="mp">4,357</em></b></div>
+    <div class="meter home" dir="auto"><span>گھر کی چارجنگ سے 200 کلومیٹر</span><b dir="ltr"><small>Rs</small> <em id="mh">1,435</em></b></div>
     <div class="cut" id="cut"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></i><span dir="auto">کھینچ کر دیکھیں</span></div>
     <input id="wipe" type="range" min="0" max="100" value="50" aria-label="بائیں طرف پیٹرول والی گاڑی اور دائیں طرف بجلی والی گاڑی کا موازنہ کریں">
   </div>
@@ -37,14 +37,14 @@
 <section class="save" id="savings">
   <div class="sum" aria-live="polite">
     <h2>جو آپ کی جیب میں رہے گا</h2>
-    <p class="big"><span class="rs">روپے</span> <strong id="keep" dir="ltr">0</strong> <span>ہر مہینے</span></p>
-    <div class="bars"><span>پیٹرول</span><i><u class="p" id="bp"></u></i><b id="vp" dir="ltr"></b><span>بجلی</span><i><u class="e" id="be"></u></i><b id="ve" dir="ltr"></b></div>
-    <dl><div><dt>ایک سال میں</dt><dd><span id="y1" dir="ltr"></span></dd></div><div><dt>پانچ سال میں</dt><dd><span id="y5" dir="ltr"></span></dd></div><div><dt>ایک سال میں کم کاربن</dt><dd><span id="co2" dir="ltr"></span> <small>کلوگرام</small></dd></div></dl>
+    <p class="big"><span class="rs">روپے</span> <strong id="keep" dir="ltr">21,918</strong> <span>ہر مہینے</span></p>
+    <div class="bars"><span>پیٹرول</span><i><u class="p" id="bp" style="width:100%"></u></i><b id="vp" dir="ltr">Rs 32,679</b><span>بجلی</span><i><u class="e" id="be" style="width:32.9%"></u></i><b id="ve" dir="ltr">Rs 10,761</b></div>
+    <dl><div><dt>ایک سال میں</dt><dd><span id="y1" dir="ltr">Rs 263,012</span></dd></div><div><dt>پانچ سال میں</dt><dd><span id="y5" dir="ltr">Rs 1,315,062</span></dd></div><div><dt>ایک سال میں کم کاربن</dt><dd><span id="co2" dir="ltr">2,002</span> <small>کلوگرام</small></dd></div></dl>
     <p id="back" class="back"></p>
   </div>
   <form id="calc">
     <p>سلائیڈر اتنے کلومیٹر پر لائیں جتنے آپ مہینے میں چلاتے ہیں۔ آپ کے ریٹ مختلف ہوں تو بدل دیں۔</p>
-    <label class="wide" for="km"><span>ایک مہینے میں کلومیٹر</span><output id="okm" dir="ltr"></output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
+    <label class="wide" for="km"><span>ایک مہینے میں کلومیٹر</span><output id="okm" dir="ltr">1,500 km</output></label><input id="km" type="range" min="300" max="6000" step="100" value="1500">
     <div class="three"><label for="pl">پیٹرول، روپے فی لیٹر<input id="pl" type="number" min="1" step="1" inputmode="decimal" value="305"></label><label for="kl">آپ کی گاڑی، کلومیٹر فی لیٹر<input id="kl" type="number" min="1" step="0.5" inputmode="decimal" value="14"></label><label for="un">بجلی، روپے فی یونٹ<input id="un" type="number" min="0" step="1" inputmode="decimal" value="60"></label></div>
     <fieldset class="seg"><legend>اپنے سولر پینل سے</legend><label><input type="radio" name="solar" value="0" checked><span>کچھ نہیں</span></label><label><input type="radio" name="solar" value="0.5"><span>آدھی</span></label><label><input type="radio" name="solar" value="1"><span>ساری</span></label></fieldset>
     <label for="quote">تبدیلی کی جو قیمت آپ کو بتائی گئی، روپے <small>ضروری نہیں</small><input id="quote" type="number" min="0" step="10000" inputmode="numeric"></label>
@@ -83,7 +83,7 @@
 <section class="ask" id="ask">
   <div><h2>اپنی گاڑی کے بارے میں بتائیں</h2><p>ہم واٹس ایپ یا فون پر جواب دیتے ہیں۔ اسلام آباد۔</p>
     <p class="go"><a class="btn deep" id="wa" href="https://wa.me/923477270639?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%DB%8C%DA%A9%D9%85%20%D8%A7%DB%8C%DA%A9%D9%88%20%D8%B3%D9%81%D8%B1%D8%8C%20%D9%85%DB%8C%D8%B1%DB%92%20%D9%BE%D8%A7%D8%B3%20%D9%85%DB%81%D8%B1%D8%A7%D9%86%20%DB%81%DB%92%20%D8%A7%D9%88%D8%B1%20%D9%85%DB%8C%DA%BA%20%D8%A7%D8%B3%DB%92%20%D8%A8%D8%AC%D9%84%DB%8C%20%D9%BE%D8%B1%20%DA%A9%D8%B1%D9%88%D8%A7%D9%86%DB%92%20%DA%A9%DB%92%20%D8%A8%D8%A7%D8%B1%DB%92%20%D9%85%DB%8C%DA%BA%20%D9%BE%D9%88%DA%86%DA%BE%D9%86%D8%A7%20%DA%86%D8%A7%DB%81%D8%AA%D8%A7%2F%DA%86%D8%A7%DB%81%D8%AA%DB%8C%20%DB%81%D9%88%DA%BA%DB%94" rel="noopener">واٹس ایپ</a><a class="btn line" href="tel:+923477270639">فون <bdi dir="ltr">0347 7270639</bdi></a></p>
-    <p class="odo" id="odo"></p></div>
+    <p class="odo" id="odo">اس صفحے پر آپ 100 کلومیٹر چل چکے ہیں۔ پمپ سے یہ 2,179 روپے کے ہیں، گھر کی چارجنگ سے 717 روپے کے۔</p></div>
   <form id="lead" novalidate>
     <div class="two"><label for="ln">آپ کا نام<input id="ln" name="name" autocomplete="name" maxlength="60" required></label><label for="lp">فون یا واٹس ایپ<input id="lp" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" dir="ltr" required></label></div>
     <div class="two"><label for="lc">شہر<input id="lc" name="city" autocomplete="address-level2" maxlength="40"></label><label for="lm">گاڑی اور ماڈل<input id="lm" name="car" maxlength="60" placeholder="سوزوکی مہران 2016"></label></div>

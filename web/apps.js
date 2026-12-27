@@ -26,6 +26,9 @@ function demo(ROOT) {
   return { made: now, car, tracks, curves, tour, pass };
 }
 
+// for a browser that runs no scripts
+const NOSCRIPT = '<noscript><p style="position:fixed;top:62%;left:0;right:0;margin:0;padding:0 24px;text-align:center;color:#eaf4f8">This page needs JavaScript.<br><span lang="ur" dir="rtl">اس صفحے کے لیے جاوا اسکرپٹ آن کریں۔</span></p></noscript>';
+
 module.exports = x => {
   const { put, page, asset, site, mark, read, stamp, slimJs, slimCss, crypto } = x;
   const own = (dir, name) => { // files that belong to one page, stamped like the assets
@@ -37,7 +40,7 @@ module.exports = x => {
   const shell = (dir, o) => {
     const css = own(dir, dir + '.css'), js = own(dir, dir + '.js');
     put(dir + '/index.html', page(Object.assign({}, o, { lang: 'en', up: '../', css: ['app.css'].concat(o.map ? ['leaflet/leaflet.css'] : []), scripts: (o.map ? ['leaflet/leaflet.js'] : []).concat(['api.js', 'words.js', 'app.js'], o.scripts || [], [`<script src="${js}" defer></script>`]),
-      head: `<link rel="stylesheet" href="${css}">\n${o.head || ''}`, body: `<div id="app" data-demo="${stampOf}" data-phone="${site.phone}" data-show="${site.phone_show}" data-site="${site.url}">${o.body || ''}</div><noscript>EcoSafar needs JavaScript.</noscript>` })));
+      head: `<link rel="stylesheet" href="${css}">\n${o.head || ''}`, body: `<div id="app" data-demo="${stampOf}" data-phone="${site.phone}" data-show="${site.phone_show}" data-site="${site.url}">${o.body || ''}</div>${NOSCRIPT}` })));
   };
   const wait = `<div class="boot">${mark}</div>`;
   shell('my', { title: 'My EcoSafar', description: 'Your EcoSafar car in the browser: battery, range, trips, charging.', map: true, scripts: ['scene.js', 'qr.js'], body: wait,
@@ -61,7 +64,7 @@ function fleet(x) {
   const add = (name, t) => { put('fleet/' + name, t); return './' + name + '?v=' + crypto.createHash('sha256').update(t).digest('hex').slice(0, 8); };
   const c = add('fleet.css', '@font-face{font-family:"DM Serif Display";src:url(../assets/fonts/eco.woff2) format("woff2")}' + slimCss(css)), j = add('fleet.js', slimJs(js)), data = add('demo.json', JSON.stringify(fleetDemo(ROOT))), d = add('demo.js', slimJs(read('fleet/demo.js')).replace('%%DATA%%', data));
   put('fleet/index.html', page({ lang: 'en', up: '../', colour: '#0b161d', title: 'EcoSafar Fleet Control', description: 'For EcoSafar staff.', css: ['leaflet/leaflet.css'], head: `<link rel="stylesheet" href="${c}"><meta name="robots" content="noindex"><link rel="manifest" href="./app.webmanifest"><meta name="mobile-web-app-capable" content="yes">\n`,
-    body: '<div id="root"><div class="loading"><span class="spin"></span></div></div>', scripts: ['leaflet/leaflet.js', 'api.js', `<script src="${d}" defer></script><script src="${j}" defer></script>`] }));
+    body: '<div id="root"><div class="loading"><span class="spin"></span></div></div>' + NOSCRIPT, scripts: ['leaflet/leaflet.js', 'api.js', `<script src="${d}" defer></script><script src="${j}" defer></script>`] }));
   put('fleet/app.webmanifest', JSON.stringify({ name: 'EcoSafar Fleet Control', short_name: 'Fleet', start_url: './', scope: './', display: 'standalone', background_color: '#0b161d', theme_color: '#0b161d', icons: [192, 512].map(n => ({ src: '../img/icon-' + n + '.png', sizes: n + 'x' + n, type: 'image/png', purpose: 'any maskable' })) }));
 }
 
