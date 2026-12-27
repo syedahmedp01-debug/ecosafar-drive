@@ -34,7 +34,7 @@ object NativeBridge {
                         result.success(ok)
                     }
                     "updateService" -> {
-                        LoggerService.update(app, call.argument<String>("title") ?: "EcoSafar Drive", call.argument<String>("text") ?: "")
+                        LoggerService.update(app, call.argument<String>("title") ?: "EcoSafar Drive", call.argument<String>("text") ?: "", call.argument<Int>("percent") ?: -1)
                         result.success(true)
                     }
                     "stopService" -> {
@@ -57,6 +57,18 @@ object NativeBridge {
                         result.success(true)
                     }
                     "online" -> result.success(NetWatch.online(app))
+                    "share" -> {
+                        // Android's own list of apps to send a text with
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.argument<String>("text") ?: "")
+                        (MainActivity.current ?: app).startActivity(Intent.createChooser(send, call.argument<String>("title")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "widget" -> result.success(CarWidget.show(app, call.arguments as? Map<*, *> ?: emptyMap<String, Any>()))
+                    "addWidget" -> result.success(CarWidget.add(app))
+                    "takePage" -> {
+                        result.success(MainActivity.page)
+                        MainActivity.page = null
+                    }
                     "screen" -> {
                         // the driving display: screen stays on, full screen, brightness for mirror mode
                         MainActivity.screen(call.argument<Boolean>("on") ?: false, (call.argument<Double>("bright") ?: -1.0).toFloat())

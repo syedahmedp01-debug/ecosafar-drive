@@ -14,6 +14,7 @@ import '../pages/energy_page.dart';
 import '../pages/impact_page.dart';
 import '../pages/insights_page.dart';
 import '../pages/reach_page.dart';
+import '../pages/share_page.dart';
 import '../pages/status_page.dart';
 import '../../platform/native.dart';
 import '../../platform/perms.dart';
@@ -53,6 +54,7 @@ class MoreScreen extends StatelessWidget {
               _Item(Icons.auto_awesome_outlined, 'Insights', 'What the app found out about your car', () => go(context, const InsightsPage())),
               _Item(Icons.bolt_outlined, 'Energy', 'Where every unit goes', () => go(context, const EnergyPage())),
               _Item(Icons.map_outlined, 'How far can I get', 'Range on the map, and a trip check', () => go(context, const ReachPage())),
+              _Item(Icons.share_location, 'Share', 'Live trip, battery passport, iPhone and computer', () => go(context, const SharePage())),
               _Item(Icons.eco_outlined, 'Money and air', 'Savings, CO₂ avoided, payback', () => go(context, const ImpactPage())),
               _Item(Icons.monitor_heart_outlined, 'Status', 'What is recorded and sent, and what stops it', () => go(context, const StatusPage())),
             ]),
@@ -77,6 +79,15 @@ class MoreScreen extends StatelessWidget {
                 },
               ),
             ),
+          ),
+          Panel(
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+            child: _Item(Icons.widgets_outlined, 'On the home screen', 'Battery, range and charging without opening the app', () async {
+              final asked = await Native.addWidget();
+              if (!asked && context.mounted) {
+                toast(context, 'Hold a free place on the home screen, choose Widgets, then EcoSafar Drive');
+              }
+            }),
           ),
           if (a.inbox.items.isNotEmpty)
             Panel(

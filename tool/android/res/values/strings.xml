@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_percent">%</string>
+    <string name="w_name">EcoSafar car</string>
+    <string name="w_about">Battery, range and what the car is doing</string>
+    <string name="go_share">Share live trip</string>
+    <string name="go_reach">Can I reach it?</string>
+    <string name="go_drive">Drive view</string>
+</resources>

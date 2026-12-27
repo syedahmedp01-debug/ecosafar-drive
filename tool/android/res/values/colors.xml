@@ -2,4 +2,12 @@
 <resources>
     <color name="splash_bg">#070E13</color>
     <color name="ic_launcher_background">#0A1318</color>
+    <!-- the widget on the home screen -->
+    <color name="w_card">#FFFFFF</color>
+    <color name="w_ink">#10212B</color>
+    <color name="w_soft">#5A6F7B</color>
+    <color name="w_well">#E1E9EE</color>
+    <color name="w_green">#5AA800</color>
+    <color name="w_amber">#D98A00</color>
+    <color name="w_red">#E5484D</color>
 </resources>

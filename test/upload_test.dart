@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ecosafar_drive/cloud/links.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_rig.dart';
@@ -92,4 +93,59 @@ void main() {
     }
     expect((await _get('/exec?json=1'))['uploadKey'], 'set', reason: 'the phone brought the key back');
   }, skip: node ? false : 'node is not installed', timeout: const Timeout(Duration(minutes: 2)));
+
+  test('links to the live trip and the battery passport, as strangers and the owner see them', () async {
+    final a = await openApp(Phone.tempPath()), l = a.links;
+    await _post({'action': 'setup', 'password': 'Owner-Pass-1'}); // refused when the test above has set it: fine
+    final list = (await _owner('saveCustomer', {'customer': {'vehicle': 'ES-07', 'name': 'Secret Name', 'phone': '0', 'cells': 24, 'ah': 305}}))['customers'] as List;
+    final key = list.firstWhere((c) => (c as Map)['vehicle'] == 'ES-07')['key'];
+    a.cfg
+      ..deviceId = 'test-phone-87654321'
+      ..cloudUrl = _url
+      ..cloudKey = 'test-key-123'
+      ..cloudEnabled = true
+      ..consent = true;
+    expect(l.missing, contains('registered'));
+    expect(await a.uploader.register('ES-07', '$key'), isNull);
+    expect(l.missing, contains('setting this up'), reason: 'the owner has not entered the address of the website');
+    expect(await l.share(3, 'x'), isNotNull);
+
+    await _owner('settings', {'settings': {'site': 'https://example.pages.dev'}});
+    expect(await a.uploader.run(force: true), isNull);
+    expect(a.cfg.siteUrl, 'https://example.pages.dev', reason: 'the address comes with the next upload');
+    expect(l.ready, isTrue);
+
+    expect(await l.share(3, ' On the way home '), isNull);
+    final x = l.live.single;
+    expect(x.name, 'On the way home');
+    expect(x.until.difference(DateTime.now()).inMinutes, inInclusiveRange(178, 180));
+    expect(l.liveUrl(x), 'https://example.pages.dev/live/#${x.id}');
+    final seen = await _post({'web': 'view', 'id': x.id});
+    expect(seen['ok'], isTrue);
+    expect(jsonEncode(seen), isNot(anyOf(contains('Secret'), contains('ES-07'), contains('ES07'))));
+    expect(await l.share(1, ''), isNull);
+    expect(l.live.length, 2);
+    expect(l.live.first.name, isEmpty, reason: 'the newest first');
+
+    expect(await l.stop(x), isNull);
+    expect([for (final y in l.live) y.id], isNot(contains(x.id)));
+    expect((await _post({'web': 'view', 'id': x.id}))['ended'], isTrue);
+
+    expect(await l.setPassport(true), isNull);
+    expect(l.passUrl, matches(RegExp(r'^https://example\.pages\.dev/passport/#[0-9a-f]{24}$')));
+    final id = l.passport;
+    expect(jsonEncode(await _post({'web': 'pass', 'id': id})), isNot(anyOf(contains('Secret'), contains('ES-07'), contains('ES07'))));
+
+    // without internet the page still shows what the server said last
+    final later = Links(a.db, a.cfg, a.uploader);
+    await later.load();
+    expect((later.live.length, later.passport), (1, id));
+    expect(await later.refresh(), isNull);
+    expect((later.live.length, later.passport), (1, id));
+
+    expect(await l.setPassport(false), isNull);
+    expect(l.passUrl, isEmpty);
+    expect((await _post({'web': 'pass', 'id': id}))['ended'], isTrue);
+    expect(l.myUrl, 'https://example.pages.dev/my/#car=ES-07');
+  }, skip: node ? false : 'node is not installed');
 }

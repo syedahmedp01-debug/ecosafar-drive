@@ -8,6 +8,10 @@ import 'app_state.dart';
 import 'core/app_log.dart';
 import 'core/errors.dart';
 import 'core/theme.dart';
+import 'platform/native.dart';
+import 'ui/pages/hud_page.dart';
+import 'ui/pages/reach_page.dart';
+import 'ui/pages/share_page.dart';
 import 'ui/screens/battery_screen.dart';
 import 'ui/screens/charging_screen.dart';
 import 'ui/screens/home_screen.dart';
@@ -152,6 +156,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // while the app is on screen: this car from the cloud (other phones of the same car)
     _sync = Timer.periodic(const Duration(seconds: 60), (_) => _syncCar());
     Future.delayed(const Duration(seconds: 3), _syncCar);
+    unawaited(_asked());
   }
 
   @override
@@ -163,7 +168,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _syncCar();
+    if (s != AppLifecycleState.resumed) return;
+    _syncCar();
+    unawaited(_asked());
+    unawaited(AppState.I.widget.send(force: true)); // a widget added a moment ago shows the newest values
+  }
+
+  /// A tap on the notification, the widget or a shortcut (long press on the icon) brings its page along.
+  Future<void> _asked() async {
+    final page = await Native.takePage();
+    if (!mounted || page == null || page.isEmpty) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    HomeShell.tab.value = page == 'charging' ? 3 : 0;
+    final Widget? open = switch (page) { 'share' => const SharePage(), 'reach' => const ReachPage(), 'drive' => const HudPage(), _ => null };
+    if (open != null) unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => open)));
   }
 
   void _syncCar() {

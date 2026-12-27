@@ -7,6 +7,7 @@ import 'package:ecosafar_drive/app_state.dart';
 import 'package:ecosafar_drive/bms/bms_service.dart';
 import 'package:ecosafar_drive/cloud/cloud_car.dart';
 import 'package:ecosafar_drive/cloud/inbox.dart';
+import 'package:ecosafar_drive/cloud/links.dart';
 import 'package:ecosafar_drive/cloud/remote_commands.dart';
 import 'package:ecosafar_drive/cloud/uploader.dart';
 import 'package:ecosafar_drive/core/clock.dart';
@@ -67,12 +68,14 @@ Future<AppState> openApp(String path) async {
   a.remote = RemoteCommands(a.db, a.bms, a.gps, a.engine);
   a.cloud = CloudCar(a.db);
   a.inbox = Inbox(a.db);
+  a.links = Links(a.db, a.cfg, a.uploader);
   a.uploader
     ..remote = a.remote
     ..cloud = a.cloud
     ..inbox = a.inbox;
   await a.cloud.load();
   await a.inbox.load();
+  await a.links.load();
   a.bms.stream.listen(a.engine.onBms);
   a.bms.events.listen(a.engine.onLinkEvent);
   a.bms.onDemoSpeed = a.gps.demoTick;

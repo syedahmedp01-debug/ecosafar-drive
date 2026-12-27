@@ -18,10 +18,12 @@ import '../pages/energy_page.dart';
 import '../pages/hud_page.dart';
 import '../pages/insights_page.dart';
 import '../pages/reach_page.dart';
+import '../pages/share_page.dart';
 import '../pages/status_page.dart';
 import '../pages/trip_page.dart';
 import '../widgets/common.dart' show AlertBanner, BrandWordmark;
 import '../widgets/inbox_card.dart';
+import '../widgets/news_card.dart';
 
 /// The cockpit: the car in its place and time, what it is doing, and what matters today.
 class HomeScreen extends StatelessWidget {
@@ -43,6 +45,7 @@ class HomeScreen extends StatelessWidget {
             ]),
           ),
           const _Alerts(),
+          const NewsCard(),
           const _Now(),
           const _Doors(),
           LiveBuilder(also: a.engine, builder: (_) => _Trip(a.engine)),
@@ -435,7 +438,7 @@ class _Doors extends StatelessWidget {
         const SizedBox(width: 8),
         door(Icons.near_me_outlined, 'Can I reach', ReachPage.new),
         const SizedBox(width: 8),
-        door(Icons.insights, 'Energy', EnergyPage.new),
+        door(Icons.share_location, 'Share', SharePage.new),
         const SizedBox(width: 8),
         door(Icons.auto_awesome_outlined, 'Insights', InsightsPage.new),
       ]),
@@ -455,7 +458,10 @@ class _Trip extends StatelessWidget {
       final w = e.tripWhKm;
       return Panel(
         title: 'This trip',
-        trailing: Tag(dur(e.tripDuration), color: C.blue),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (AppState.I.links.ready) ...[Tag('Share', icon: Icons.ios_share, color: Hue.mBlue, onTap: () => go(context, const SharePage())), const SizedBox(width: 8)],
+          Tag(dur(e.tripDuration), color: C.blue),
+        ]),
         edge: C.blue.withValues(alpha: 0.6),
         onTap: () => go(context, const LiveTripPage()),
         child: Figs([

@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 
@@ -18,8 +19,9 @@ import android.os.PowerManager
 fun notificationBuilder(ctx: Context, channel: String): Notification.Builder =
     if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel) else Notification.Builder(ctx)
 
-fun openAppIntent(ctx: Context, code: Int): PendingIntent {
-    val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+/** Opens the app, on [page] if one is given (see MainActivity.page). */
+fun openAppIntent(ctx: Context, code: Int, page: String = ""): PendingIntent {
+    val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("page", page)
     val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
     return PendingIntent.getActivity(ctx, code, open, flags)
 }
@@ -32,6 +34,7 @@ class LoggerService : Service() {
         @Volatile var running = false
         @Volatile var title = "EcoSafar Drive"
         @Volatile var text = "Logging battery and trips"
+        @Volatile private var charge = -1 // 0-100 while the car charges next to the phone, else -1
         private var wakeLock: PowerManager.WakeLock? = null
 
         /** Foreground-service types this phone allows right now (Android 14 checks permissions first). */
@@ -65,9 +68,10 @@ class LoggerService : Service() {
             }
         }
 
-        fun update(ctx: Context, t: String, x: String) {
+        fun update(ctx: Context, t: String, x: String, percent: Int = -1) {
             title = t
             text = x
+            charge = percent
             if (!running) return
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             try {
@@ -125,9 +129,23 @@ class LoggerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                .setContentIntent(openAppIntent(ctx, 0))
+                .setContentIntent(openAppIntent(ctx, 0, if (charge >= 0) "charging" else ""))
+            if (charge >= 0) charging(b)
             if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             return b.build()
+        }
+
+        /** A charge has a beginning and an end: a bar shows how far it is. From Android 16 on it is a
+         *  "live update", with the percentage in the status bar and on the locked screen. */
+        private fun charging(b: Notification.Builder) {
+            if (Build.VERSION.SDK_INT < 36) {
+                b.setProgress(100, charge, false)
+                return
+            }
+            b.setStyle(Notification.ProgressStyle().setProgress(charge)
+                .addProgressSegment(Notification.ProgressStyle.Segment(100).setColor(0xFF6ABF00.toInt())))
+            b.setShortCriticalText("$charge%")
+            b.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
         }
     }
 

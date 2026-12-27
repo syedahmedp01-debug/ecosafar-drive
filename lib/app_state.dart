@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'bms/bms_service.dart';
 import 'cloud/cloud_car.dart';
 import 'cloud/inbox.dart';
+import 'cloud/links.dart';
 import 'cloud/remote_commands.dart';
 import 'cloud/uploader.dart';
 import 'core/errors.dart';
@@ -12,6 +13,7 @@ import 'core/theme.dart';
 import 'data/config.dart';
 import 'data/db.dart';
 import 'logic/engine.dart';
+import 'platform/home_widget.dart';
 import 'platform/native.dart';
 import 'sensors/gps_service.dart';
 
@@ -32,6 +34,8 @@ class AppState {
   late RemoteCommands remote;
   late CloudCar cloud;
   late Inbox inbox;
+  late Links links;
+  late final HomeWidget widget = HomeWidget(this);
 
   final ValueNotifier<bool> ready = ValueNotifier(false);
   final ValueNotifier<String?> startError = ValueNotifier(null);
@@ -77,6 +81,7 @@ class AppState {
     remote = RemoteCommands(db, bms, gps, engine);
     cloud = CloudCar(db)..addListener(_fromCloud);
     inbox = Inbox(db);
+    links = Links(db, cfg, uploader);
     uploader
       ..remote = remote
       ..cloud = cloud
@@ -84,6 +89,7 @@ class AppState {
     await remote.load();
     await cloud.load();
     await inbox.load();
+    await links.load();
     bms.stream.listen(engine.onBms);
     bms.events.listen(engine.onLinkEvent);
     bms.onDemoSpeed = gps.demoTick;
@@ -116,6 +122,7 @@ class AppState {
     await bms.init();
     Future.delayed(const Duration(seconds: 3), gps.start);
     uploader.start();
+    widget.start();
     // old readings are worked through with the new method when the app has settled
     Future.delayed(const Duration(seconds: 12), engine.catchUp);
   }

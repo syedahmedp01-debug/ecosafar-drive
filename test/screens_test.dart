@@ -1,8 +1,12 @@
 // Opens every screen of the app with a car that was driven and charged for nine days, on narrow and
 // wide phones, with large text, light and dark. Anything that does not fit or throws fails here.
+import 'dart:convert';
+
 import 'package:ecosafar_drive/app_state.dart';
+import 'package:ecosafar_drive/cloud/uploader.dart' show kAppVersion;
 import 'package:ecosafar_drive/core/clock.dart';
 import 'package:ecosafar_drive/core/theme.dart';
+import 'package:ecosafar_drive/data/config.dart';
 import 'package:ecosafar_drive/logic/engine.dart';
 import 'package:ecosafar_drive/logic/insights.dart';
 import 'package:ecosafar_drive/main.dart';
@@ -14,9 +18,11 @@ import 'package:ecosafar_drive/ui/pages/impact_page.dart';
 import 'package:ecosafar_drive/ui/pages/insights_page.dart';
 import 'package:ecosafar_drive/ui/pages/reach_page.dart';
 import 'package:ecosafar_drive/ui/pages/session_page.dart';
+import 'package:ecosafar_drive/ui/pages/share_page.dart';
 import 'package:ecosafar_drive/ui/pages/status_page.dart';
 import 'package:ecosafar_drive/ui/pages/trip_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_rig.dart';
@@ -98,6 +104,7 @@ void main() {
     'impact': () => const ImpactPage(),
     'insights': () => const InsightsPage(),
     'reach': () => const ReachPage(),
+    'share': () => const SharePage(),
     'status': () => const StatusPage(),
   };
 
@@ -133,6 +140,29 @@ void main() {
     });
   }
 
+  testWidgets('the widget on the home screen gets the figures of the Home tab, and only when they change', (t) async {
+    final sent = <Map<Object?, Object?>>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ecosafar/native'), (c) async {
+      if (c.method != 'widget') return null;
+      sent.add(c.arguments as Map);
+      return 1;
+    });
+    addTearDown(quietNative);
+    await t.runAsync(() async {
+      await a.widget.send();
+      await a.widget.send();
+    });
+    expect(sent.length, 1, reason: 'nothing changed');
+    expect(a.widget.placed, 1);
+    expect(sent.first['soc'], a.engine.soc!.round());
+    expect(sent.first['km'], a.engine.rangeKm.round());
+    expect(sent.first['at'], isA<int>());
+    expect('${sent.first}', isNot(matches(RegExp(r'NaN|Infinity|null'))));
+    await t.runAsync(a.startDemo);
+    expect(a.widget.values(), isNull, reason: 'a demo is not the real car');
+    await t.runAsync(a.stopDemo);
+  });
+
   testWidgets('a new phone without any data shows every screen', (t) async {
     final full = a;
     await t.runAsync(() async => a = await openApp(Phone.tempPath()));
@@ -140,9 +170,87 @@ void main() {
       if (p.key == 'trip' || p.key == 'session') continue;
       await show(t, 'empty ${p.key}', p.value, w: 340);
     }
+    expect(a.widget.values(), isNull, reason: 'the widget keeps its last figures until something is read');
     await closeAll(t);
     a = full;
     await t.runAsync(() async => a = await openApp(full.db.db.path));
+  });
+
+  /// The phone as it is once the owner has connected the website.
+  Future<void> website(bool on) async {
+    a.cfg
+      ..regState = on ? 'active' : ''
+      ..regToken = on ? 'token' : ''
+      ..vehicleId = on ? 'ES-01' : ''
+      ..cloudUrl = on ? 'http://127.0.0.1:9/exec' : ''
+      ..cloudKey = on ? 'test-key-123' : ''
+      ..serverVersion = on ? 11 : 0
+      ..siteUrl = on ? 'https://ecosafar.pages.dev' : '';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await a.db.set('links', on
+        ? jsonEncode({
+            'shares': [
+              {'id': 'a' * 24, 'name': 'On the way home to Rawalpindi', 'made': now - 60000, 'until': now + 7200000},
+              {'id': 'b' * 24, 'name': '', 'made': now - 3600000, 'until': now + 86400000},
+              {'id': 'c' * 24, 'name': 'over', 'made': now - 7200000, 'until': now - 1000},
+            ],
+            'passport': 'd' * 24
+          })
+        : '{"shares":[],"passport":""}');
+    await a.links.load();
+  }
+
+  testWidgets('sharing: two links that work, the one that ended is gone, and the sheet to send one', (t) async {
+    await t.runAsync(() => website(true));
+    addTearDown(() => website(false));
+    expect(a.links.ready, isTrue);
+    for (final (w, text, dark) in [(320.0, 1.3, false), (390.0, 1.0, true)]) {
+      await show(t, 'share', () => const SharePage(), w: w, text: text, dark: dark);
+      expect(find.textContaining('Until '), findsNWidgets(2));
+      expect(find.text('over'), findsNothing);
+      expect(find.byType(QrView), findsNWidgets(2));
+    }
+    await show(t, 'share sheet', () => const SharePage(), h: 2400);
+    await t.tap(find.byTooltip('Send again').first);
+    await settle(t);
+    expect(find.text('Send with WhatsApp'), findsOneWidget);
+    await t.tap(find.text('Copy link'));
+    await settle(t);
+    expect(find.text('Copied'), findsOneWidget);
+    await closeAll(t);
+  });
+
+  testWidgets('news after an update are shown once', (t) async {
+    a.cfg.seenVersion = '';
+    await show(t, 'news', () => tab(0), h: 1400);
+    expect(find.text('New in this version'), findsOneWidget);
+    await t.tap(find.text('Got it'));
+    await settle(t);
+    expect(find.text('New in this version'), findsNothing);
+    final again = AppConfig(a.db);
+    await t.runAsync(again.load);
+    expect(again.seenVersion, kAppVersion, reason: 'not again after the next start');
+    await closeAll(t);
+  });
+
+  testWidgets('a shortcut or the notification opens its page', (t) async {
+    var page = 'share';
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ecosafar/native'), (c) async {
+      if (c.method != 'takePage') return null;
+      final p = page;
+      page = '';
+      return p;
+    });
+    addTearDown(quietNative);
+    await show(t, 'shortcut', () => tab(0));
+    expect(find.byType(SharePage), findsOneWidget);
+    page = 'charging';
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t);
+    expect(find.byType(SharePage), findsNothing);
+    expect(HomeShell.tab.value, 3);
+    HomeShell.tab.value = 0;
+    await closeAll(t);
   });
 
   testWidgets('the tabs and links lead where they say', (t) async {

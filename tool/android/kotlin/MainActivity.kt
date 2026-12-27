@@ -1,6 +1,8 @@
 package pk.ecosafar.ecosafar_drive
 
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,6 +11,10 @@ class MainActivity : FlutterActivity() {
     companion object {
         /** The app's screen while it is visible (for Android's "Turn on" dialogs). */
         @Volatile var current: MainActivity? = null
+
+        /** Where a tap on the notification, the widget or a shortcut wants to go: "charging", "share", "reach",
+         *  "drive". The Dart side takes it when the app comes to the front. */
+        @Volatile var page: String? = null
 
         /** Keeps the screen on (driving display). [bright] 0..1, or -1 for the phone's own setting. */
         fun screen(on: Boolean, bright: Float) {
@@ -24,6 +30,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // not again when Android rebuilds the screen, nor when the app is opened from the list of recent apps
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) page = intent?.getStringExtra("page")
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        page = intent.getStringExtra("page")
+    }
+
     override fun onResume() {
         super.onResume()
         current = this
@@ -33,7 +50,7 @@ class MainActivity : FlutterActivity() {
     }
 
     @Deprecated("Activity result API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (CarCompanion.onResult(applicationContext, requestCode, resultCode)) return
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)

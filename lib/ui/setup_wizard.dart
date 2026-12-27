@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../bms/bms_service.dart';
+import '../cloud/uploader.dart' show kAppVersion;
 import '../core/theme.dart';
 import '../platform/native.dart';
 import '../platform/perms.dart';
@@ -144,7 +145,9 @@ class _SetupWizardState extends State<SetupWizard> {
 
   Future<void> _finish() async {
     setState(() => busy = true);
-    a.cfg.setupDone = true;
+    a.cfg
+      ..setupDone = true
+      ..seenVersion = kAppVersion; // a new customer needs no news about older versions
     await a.cfg.save();
     await a.startRuntime();
     widget.onDone();

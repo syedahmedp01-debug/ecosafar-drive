@@ -17,8 +17,9 @@ class Native {
 
   static Future<bool> startService(String title, String text) async =>
       (await _call<bool>('startService', {'title': title, 'text': text})) ?? false;
-  static Future<void> updateService(String title, String text) =>
-      _call<bool>('updateService', {'title': title, 'text': text});
+  /// [percent] 0-100 while the car charges: the notification shows a bar.
+  static Future<void> updateService(String title, String text, {int percent = -1}) =>
+      _call<bool>('updateService', {'title': title, 'text': text, 'percent': percent});
   static Future<void> stopService() => _call<bool>('stopService');
   static Future<void> setWakeLock(bool on) => _call<bool>('setWakeLock', {'on': on});
   static Future<void> setAutostart(bool on) => _call<bool>('setAutostart', {'on': on});
@@ -58,6 +59,18 @@ class Native {
 
   /// The driving display: the screen stays on. [bright] 0..1, or null for the phone's own brightness.
   static Future<void> keepScreenOn(bool on, {double? bright}) => _call<bool>('screen', {'on': on, 'bright': bright ?? -1.0});
+
+  /// The list of apps to send [text] with. False when Android could not show it.
+  static Future<bool> share(String text, String title) async => (await _call<bool>('share', {'text': text, 'title': title})) ?? false;
+
+  /// New values for the widget on the home screen (CarWidget.kt). Returns how many widgets there are.
+  static Future<int> widget(Map<String, Object?> v) async => (await _call<int>('widget', v)) ?? 0;
+
+  /// Android's question "Add to home screen?". False when the launcher can't do that.
+  static Future<bool> addWidget() async => (await _call<bool>('addWidget')) ?? false;
+
+  /// Where a tap on the notification, the widget or a shortcut wants to go (once).
+  static Future<String?> takePage() => _call<String>('takePage');
 
   static Future<String> deviceInfo() async => (await _call<String>('deviceInfo')) ?? 'unknown';
 }

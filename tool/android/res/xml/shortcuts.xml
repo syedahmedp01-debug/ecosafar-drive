@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app's icon -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@drawable/ic_go_drive" android:shortcutId="drive" android:shortcutShortLabel="@string/go_drive">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="pk.ecosafar.ecosafar_drive.MainActivity" android:targetPackage="pk.ecosafar.ecosafar_drive">
+            <extra android:name="page" android:value="drive" />
+        </intent>
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@drawable/ic_go_reach" android:shortcutId="reach" android:shortcutShortLabel="@string/go_reach">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="pk.ecosafar.ecosafar_drive.MainActivity" android:targetPackage="pk.ecosafar.ecosafar_drive">
+            <extra android:name="page" android:value="reach" />
+        </intent>
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@drawable/ic_go_share" android:shortcutId="share" android:shortcutShortLabel="@string/go_share">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="pk.ecosafar.ecosafar_drive.MainActivity" android:targetPackage="pk.ecosafar.ecosafar_drive">
+            <extra android:name="page" android:value="share" />
+        </intent>
+    </shortcut>
+</shortcuts>

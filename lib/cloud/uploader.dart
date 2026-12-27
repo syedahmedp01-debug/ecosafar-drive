@@ -19,7 +19,7 @@ import 'cloud_car.dart';
 import 'inbox.dart';
 import 'remote_commands.dart';
 
-const kAppVersion = '3.0.0';
+const kAppVersion = '3.1.0';
 
 /// Packing a day of readings takes a while on a slow phone: done in the background, never on the screen's thread.
 Future<String> _pack(Map<String, Object?> payload) =>
@@ -100,6 +100,12 @@ class Uploader extends ChangeNotifier {
     final idle = lastTry == null ? 999 : DateTime.now().difference(lastTry!).inSeconds;
     if (idle > 20) unawaited(run(force: pending > 0 || why == 'net'));
     unawaited(poll());
+    // a phone away from the car with the widget on its home screen: the car's news about every 15 minutes
+    final c = cloud;
+    if (c != null && !_withCar && AppState.I.widget.placed > 0 &&
+        (c.syncedAt == null || DateTime.now().difference(c.syncedAt!).inMinutes >= 14)) {
+      unawaited(syncCar(quiet: true));
+    }
   }
 
   bool get _withCar => engine.bms.state == LinkState.connected;
@@ -576,6 +582,23 @@ class Uploader extends ChangeNotifier {
       for (final p in (r.json['points'] as List? ?? const []))
         if (p is List && p.length >= 4) [for (final x in p.take(4)) x is num ? x.toDouble() : 0.0]
     ];
+  }
+
+  /// A request of the website's kind (server v11), with this phone's own token: links to the live
+  /// trip and the battery passport.
+  Future<({String? err, Map<String, dynamic> json})> web(String what, Map<String, Object?> more) async {
+    final r = await _call({'web': what, 'dev': cfg.deviceId, 'tok': cfg.regToken, ...more});
+    if (r.err == null) {
+      await _server(r.json);
+      if (r.json['site'] is String) await _settings({'site': r.json['site']});
+    }
+    return r;
+  }
+
+  /// A live link was made on this phone: if it is with the car, the position goes out at once, and not
+  /// only when the server says that somebody is looking (asked once a minute).
+  void sharing() {
+    if (v6 && (_withCar || engine.tripActive)) _live(180);
   }
 
   Future<void> _settings(Object? s) async {

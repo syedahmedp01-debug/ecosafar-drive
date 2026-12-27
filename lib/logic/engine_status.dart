@@ -8,9 +8,11 @@ extension EngineStatus on Engine {
     final x = d;
     final pct = x == null ? '--%' : '${soc!.round()}%';
     String text;
+    var percent = -1;
     switch (mode) {
       case VehicleMode.charging:
         final eta = etaMin;
+        if (x != null) percent = soc!.round().clamp(0, 100);
         text = 'Charging · $pct${eta == null ? '' : ' · ${dur(Duration(minutes: eta.round()))} to full'}';
         break;
       case VehicleMode.driving:
@@ -29,7 +31,7 @@ extension EngineStatus on Engine {
     }
     if (text == _lastNotifText) return;
     _lastNotifText = text;
-    if (persist) Native.updateService('EcoSafar · ${cfg.displayName}', text);
+    if (persist) Native.updateService('EcoSafar · ${cfg.displayName}', text, percent: percent);
   }
 
   void _wakeLock() {

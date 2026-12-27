@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['NetWatch.kt', 'CarCompanion.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['CarWidget.kt', 'NetWatch.kt', 'CarCompanion.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -57,6 +57,7 @@ perms = [
     'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE',
     'android.permission.FOREGROUND_SERVICE_LOCATION',
     'android.permission.POST_NOTIFICATIONS',
+    'android.permission.POST_PROMOTED_NOTIFICATIONS',  # Android 16: charging as a "live update"
     'android.permission.WAKE_LOCK',
     'android.permission.RECEIVE_BOOT_COMPLETED',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
@@ -88,6 +89,12 @@ components = '''        <service
             </intent-filter>
         </receiver>
         <receiver android:name=".ReviveReceiver" android:exported="false" />
+        <receiver android:name=".CarWidget" android:exported="false" android:label="@string/w_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/car_widget_info" />
+        </receiver>
         <service
             android:name=".SyncJob"
             android:exported="false"
@@ -95,6 +102,10 @@ components = '''        <service
 '''
 if 'LoggerService' not in s:
     s = s.replace('</application>', components + '    </application>', 1)
+if 'android.app.shortcuts' not in s:  # long press on the app's icon
+    s, n = re.subn(r'(<activity\b(?:(?!</activity>).)*?)(</activity>)',
+                   r'\1    <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n        \2', s, count=1, flags=re.S)
+    assert n == 1, 'no activity in the manifest'
 if 'EnableImpeller' not in s:
     s = s.replace('</application>',
                   '        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />\n'
