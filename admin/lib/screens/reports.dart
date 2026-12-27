@@ -57,7 +57,7 @@ class _ReportsPageState extends State<ReportsPage> {
   @override
   Widget build(BuildContext context) {
     final s = Customers.I.settings;
-    final petrol = s.petrol ?? 265, kwh = s.kwh ?? 60;
+    final petrol = s.petrol ?? 305, kwh = s.kwh ?? 60;
     final r = MonthReport.of(month, replies.values.toList());
     final now = DateTime.now(), current = month.year == now.year && month.month == now.month;
     final km = r.sum((c) => c.km), used = r.sum((c) => c.used);

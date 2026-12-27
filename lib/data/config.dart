@@ -49,6 +49,7 @@ class AppConfig extends ChangeNotifier {
   String regToken = '';
   String regCode = ''; // 4 digits shown while waiting for EcoSafar to activate the phone
   String espMode = 'off'; // the EcoSafar box in the car: 'off' | 'optional' | 'required' (set by EcoSafar)
+  String siteUrl = ''; // the EcoSafar website (set by the owner on the server); empty = no links to it
   int serverVersion = 0; // EcoSafar server version (5+: several phones per car, sync, remote commands)
 
   // phone setup (v2.6)
@@ -58,7 +59,7 @@ class AppConfig extends ChangeNotifier {
 
   // costs
   double kwhPrice = 60;
-  double petrolPrice = 265;
+  double petrolPrice = 305; // Pakistan, 25 December 2026; the owner's price from the server replaces it
   double petrolKmL = 14;
   double chargerEff = 0.92;
 
@@ -123,9 +124,11 @@ class AppConfig extends ChangeNotifier {
     oemDone = b('oemDone', oemDone);
     themeMode = i('themeMode', themeMode);
     serverVersion = i('serverVersion', serverVersion);
+    siteUrl = st('siteUrl', siteUrl);
     phoneReport = st('phoneReport', phoneReport);
     kwhPrice = d('kwhPrice', kwhPrice);
     petrolPrice = d('petrolPrice', petrolPrice);
+    if (petrolPrice == 265) petrolPrice = 305; // this app's own old figure: it made savings look smaller than they are
     petrolKmL = d('petrolKmL', petrolKmL);
     chargerEff = d('chargerEff', chargerEff);
     ignitionAmps = d('ignitionAmps', ignitionAmps);
@@ -168,6 +171,7 @@ class AppConfig extends ChangeNotifier {
         'oemDone': oemDone,
         'themeMode': themeMode,
         'serverVersion': serverVersion,
+        'siteUrl': siteUrl,
         'phoneReport': phoneReport,
         'kwhPrice': kwhPrice,
         'petrolPrice': petrolPrice,
@@ -206,14 +210,17 @@ class AppConfig extends ChangeNotifier {
   /// Settings EcoSafar sets for every car (from the server). Returns true if something changed.
   bool applySettings(Object? s) {
     if (s is! Map) return false;
-    final before = jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone]);
+    final before = jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone, siteUrl]);
     final esp = '${s['esp'] ?? ''}';
     if (const ['off', 'optional', 'required'].contains(esp)) espMode = esp;
     final p = s['petrol'], k = s['kwh'], sup = '${s['support'] ?? ''}'.trim();
     if (p is num && p > 0) petrolPrice = p.toDouble();
     if (k is num && k > 0) kwhPrice = k.toDouble();
     if (sup.isNotEmpty) supportPhone = sup;
-    return jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone]) != before;
+    // server v11+: the website's address, for links to a live trip or a battery passport
+    final site = s['site'];
+    if (site is String && (site.isEmpty || site.startsWith('https://'))) siteUrl = site;
+    return jsonEncode([espMode, petrolPrice, kwhPrice, supportPhone, siteUrl]) != before;
   }
 
   Future<void> save() async {

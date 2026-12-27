@@ -1724,7 +1724,7 @@ const DERIVE_BUDGET_MS = 20000; // per request; days not reached come with the n
 const GAP_S = 330; // the app samples every 10 s in use and every 5 min parked: longer = data missing
 const MAX_CAR_MS = 36; // 130 km/h: faster than this car can go, so a GPS jump
 // Same figures as the driver app (lib/logic/engine.dart, config.dart), so every screen agrees.
-const PETROL_KM_L = 14, PETROL_CO2 = 2.31, GRID_CO2 = 0.45, CHARGER_EFF = 0.92, PETROL_RS = 265, KWH_RS = 60;
+const PETROL_KM_L = 14, PETROL_CO2 = 2.31, GRID_CO2 = 0.45, CHARGER_EFF = 0.92, PETROL_RS = 305, KWH_RS = 60;
 // expected ageing: the driver app's cell rating (4500 full cycles down to 80 %) and, an assumption, 2 % a year from age alone
 const RATED_CYCLES = 4500, FADE_CYCLES = 20, FADE_YEAR = 2, END_SOH = 80;
 const LOW_AMPS = 45; // below this the cell voltages are close to their resting values
@@ -3682,7 +3682,7 @@ function dashboardHtml_() {
     "",
     "// ------------------------------------------------------------------ money and carbon",
     "// The same figures as the customer app (lib/data/config.dart, lib/logic/engine.dart).",
-    "const REF = {petrol: 265, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};",
+    "const REF = {petrol: 305, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};",
     "const prices = () => ({petrol: n(S.settings.petrol) || REF.petrol, kwh: n(S.settings.kwh) || REF.kwh, own: n(S.settings.petrol) != null && n(S.settings.kwh) != null});",
     "function saving(km, kwhOut) {",
     "  const p = prices(), grid = kwhOut / REF.eff;",

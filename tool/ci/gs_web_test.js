@@ -14,7 +14,7 @@ const none = (o, words, why) => words.forEach(w => assert.ok(JSON.stringify(o).i
 
 // ---- the calculators' prices, nothing else
 assert.deepStrictEqual(Object.keys(web('hello')).sort(), ['kwh', 'ok', 'petrol', 'support', 'version']);
-assert.strictEqual(web('hello').petrol, 265);
+assert.strictEqual(web('hello').petrol, 305);
 assert.strictEqual(web('nonsense').ok, false);
 
 // ---- enquiries

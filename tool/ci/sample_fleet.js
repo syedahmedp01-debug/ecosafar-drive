@@ -222,7 +222,7 @@ function build(opt) {
   const srv = o.srv || load(KEY, {}, o.frozen ? o.now : 0), post = srv.doPost;
   const owner = (action, args) => post(Object.assign({ action, password: OW }, args));
   if (!post({ action: 'hello' }).hasPassword) post({ action: 'setup', password: OW });
-  owner('settings', { settings: { petrol: 265, kwh: 60, support: '0300 0000000' } });
+  owner('settings', { settings: { petrol: 305, kwh: 60, support: '0300 0000000' } });
   const list = CARS.filter(c => o.cars.indexOf(c.vehicle) >= 0).map((c, k) => {
     const saved = owner('saveCustomer', { customer: { vehicle: c.vehicle, name: c.name, phone: c.phone, model: c.model, cells: 24, ah: 305, date: c.date, cost: 900000 } });
     const key = saved.customers.find(x => x.vehicle === c.vehicle).key;

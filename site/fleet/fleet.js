@@ -265,7 +265,7 @@ const s = c.status || {}, cal = (c.cal || {})[key], m = n(s[key]);
 return cal && n(cal.value) != null ? {value: n(cal.value), measured: n(cal.measured) != null ? n(cal.measured) : m, adjusted: true, reason: cal.reason || '', t: cal.t} : {value: m, measured: m, adjusted: false};
 }
 const adjTag = h => (h.adjusted ? ' <span class="pill p-on" title="' + esc('Measured ' + f(h.measured) + (h.reason ? '. ' + h.reason : '')) + '">adjusted</span>' : '');
-const REF = {petrol: 265, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};
+const REF = {petrol: 305, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};
 const prices = () => ({petrol: n(S.settings.petrol) || REF.petrol, kwh: n(S.settings.kwh) || REF.kwh, own: n(S.settings.petrol) != null && n(S.settings.kwh) != null});
 function saving(km, kwhOut) {
 const p = prices(), grid = kwhOut / REF.eff;

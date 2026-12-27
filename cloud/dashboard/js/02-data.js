@@ -56,7 +56,7 @@ const adjTag = h => (h.adjusted ? ' <span class="pill p-on" title="' + esc('Meas
 
 // ------------------------------------------------------------------ money and carbon
 // The same figures as the customer app (lib/data/config.dart, lib/logic/engine.dart).
-const REF = {petrol: 265, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};
+const REF = {petrol: 305, kwh: 60, kmL: 14, eff: 0.92, co2L: 2.31, co2Kwh: 0.45};
 const prices = () => ({petrol: n(S.settings.petrol) || REF.petrol, kwh: n(S.settings.kwh) || REF.kwh, own: n(S.settings.petrol) != null && n(S.settings.kwh) != null});
 function saving(km, kwhOut) {
   const p = prices(), grid = kwhOut / REF.eff;
