@@ -624,7 +624,9 @@ class _BarsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final n = w.up.length;
-    final top = math.max(w.up.fold<double>(0, math.max), w.ref?.y ?? 0), low = (w.down ?? const <double>[]).fold<double>(0, math.max);
+    // labels in whole numbers need a scale of at least 4, or every line of the axis would read "0"
+    final least = w.fmt(0.25) == w.fmt(0) ? 4.0 : 0.0;
+    final top = w.up.fold<double>(math.max(least, w.ref?.y ?? 0), math.max), low = (w.down ?? const <double>[]).fold<double>(0, math.max);
     final a = Rect.fromLTRB(left, 4, size.width, size.height - 20);
     final span = math.max(1e-9, top * 1.06 + low * 1.06);
     final zero = a.top + a.height * (top * 1.06 / span);
