@@ -27,7 +27,7 @@
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
 const VERSION = 9;
-const KEY_PLACEHOLDER = 'CHANGE-ME-to-a-long-secret';
+const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
 
 /** The upload key in use: the one on the line above, or the one remembered from an earlier script. */
 function uploadKey_() {

@@ -49,4 +49,13 @@ const d = load('Brand-New-Key-0987654321', a.state.props);
 assert.strictEqual(d.doPost({ key: REAL, ping: true }).error, 'wrong key');
 assert.strictEqual(d.state.props.UPLOAD_KEY, 'Brand-New-Key-0987654321');
 
-console.log('Upload key test: PASS (key remembered across pastes, placeholder never accepted, clear message when missing, new key wins)');
+
+
+// 5. The owner pastes the key with find-and-replace on the placeholder text: still exactly one key line changes
+{
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '../../cloud/EcoSafarFleet.gs'), 'utf8');
+  assert.strictEqual(src.split(HOLDER).length - 1, 1, 'the placeholder text appears only on the UPLOAD_KEY line');
+}
+console.log('Upload key test: PASS (key remembered across pastes, placeholder never accepted, clear message when missing, new key wins, find-and-replace safe)');
