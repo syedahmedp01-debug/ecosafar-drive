@@ -168,6 +168,14 @@ const at15 = sm.rows.find(x => x.shown === 15), at14 = sm.rows.find(x => x.shown
 assert.deepStrictEqual([at15.cells.length, at15.cells[4], at15.ir[4], at15.i, at15.v_lo], [24, 3.2, 0.9, -5, 3.2], 'the reading at low current is shown');
 assert.strictEqual(at14.cells[4], 3.05);
 assert.deepStrictEqual([sm.cells[4].low_mv, sm.cells[4].ir, sm.cells[0].low_mv], [-100, 0.9, 0], 'cell 5 stands out');
+// app 3.0 stores the cells itself (also offline) and sends its own rows: the snapshot is not stored as well
+const own3 = (k, soc, low) => [c3 + k * 1000, soc, -5, 27, Array.from({ length: 24 }, (x, j) => (j === 4 ? low : 3.31)), Array.from({ length: 24 }, () => 0.45)];
+const three = [own3(12, 20, 3.0), own3(11, 21, 3.04), own3(13, 19, 2.96), [c3 + 14000, 10, -5, 27, [9, 9], []]];
+for (let k = 0; k < 2; k++) up({ cells: three, status: { ...status, battery: { ...status.battery, t: c3 + 20000, soc: 9, i: -5, cells: Array(24).fill(3.0) } } });
+assert.strictEqual(cellFiles().length, 6, 'three new rows, once');
+sm = own('socMap', { vehicle: V });
+assert.deepStrictEqual([21, 20, 19].map(q => sm.rows.find(x => x.shown === q && x.cells).cells[4]), [3.04, 3.0, 2.96]);
+assert.strictEqual(sm.rows.find(x => x.shown === 20 && x.cells).ir[7], 0.45);
 // derived.json can be deleted: it is made again
 Object.keys(files).filter(k => k.endsWith('/derived.json')).forEach(k => { delete files[k]; });
 assert.strictEqual(own('vehicle', { vehicle: V }).analysis.sessions.length, 3);
