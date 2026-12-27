@@ -9,7 +9,12 @@ import '../../cloud/uploader.dart';
 import '../register_panel.dart';
 import '../../core/errors.dart';
 import '../../core/format.dart';
-import '../../core/theme.dart';
+import '../drive/design.dart';
+import '../pages/energy_page.dart';
+import '../pages/impact_page.dart';
+import '../pages/insights_page.dart';
+import '../pages/reach_page.dart';
+import '../pages/status_page.dart';
 import '../../platform/native.dart';
 import '../../platform/perms.dart';
 import '../widgets/common.dart';
@@ -27,44 +32,32 @@ class MoreScreen extends StatelessWidget {
       builder: (context, _) {
         final cfg = a.cfg;
         Future<void> open(Widget page) async {
-          if (await requireAdmin(context) && context.mounted) {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-          }
+          if (await requireAdmin(context) && context.mounted) go(context, page);
         }
 
-        Widget tile(IconData ic, String title, String sub, VoidCallback onTap, {bool locked = true}) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(12)),
-                child: Icon(ic, color: C.text, size: 20),
-              ),
-              title: Text(title, style: tBody.copyWith(fontWeight: FontWeight.w600)),
-              subtitle: Text(sub, style: tSmall),
-              trailing: Icon(locked && !a.admin.unlocked ? Icons.lock_outline : Icons.chevron_right, color: C.faint, size: 20),
-              onTap: onTap,
-            );
-
+        final locked = !a.admin.unlocked;
         final phone = cfg.supportPhone.replaceAll(' ', '');
-        return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          Text('More', style: tHeader),
-          const SizedBox(height: 12),
-          Box(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(cfg.displayName, style: tHeader.copyWith(fontSize: 22)),
-                  Text(cfg.vehicleModel, style: tSmall),
-                  const SizedBox(height: 4),
-                  Text('${cfg.cellsSeries}S ${f0(cfg.ratedAh)} Ah LiFePO4 · ${f1(cfg.ratedKwh)} kWh', style: tSmall),
-                  if (cfg.customerName.isNotEmpty) Text('Owner: ${cfg.customerName}', style: tSmall),
-                ]),
-              ),
+        return ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 24), children: [
+          const TabHead('More'),
+          Panel(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(cfg.displayName, style: dNum(24)),
+              const SizedBox(height: 7),
+              Text('${cfg.vehicleModel}, ${cfg.cellsSeries} cells of ${f0(cfg.ratedAh)} Ah LiFePO4, ${f1(cfg.ratedKwh)} kWh', style: dSub),
+              if (cfg.customerName.isNotEmpty) Text('Owner: ${cfg.customerName}', style: dSub),
             ]),
           ),
-          Box(
+          Panel(
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+            child: Column(children: [
+              _Item(Icons.auto_awesome_outlined, 'Insights', 'What the app found out about your car', () => go(context, const InsightsPage())),
+              _Item(Icons.bolt_outlined, 'Energy', 'Where every unit goes', () => go(context, const EnergyPage())),
+              _Item(Icons.map_outlined, 'How far can I get', 'Range on the map, and a trip check', () => go(context, const ReachPage())),
+              _Item(Icons.eco_outlined, 'Money and air', 'Savings, CO₂ avoided, payback', () => go(context, const ImpactPage())),
+              _Item(Icons.monitor_heart_outlined, 'Status', 'What is recorded and sent, and what stops it', () => go(context, const StatusPage())),
+            ]),
+          ),
+          Panel(
             title: 'Appearance',
             child: SizedBox(
               width: double.infinity,
@@ -86,18 +79,17 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           if (a.inbox.items.isNotEmpty)
-            Box(
+            Panel(
               title: 'Messages from EcoSafar',
               child: Column(children: [for (final m in a.inbox.items.reversed.take(10)) MessageCard(m)]),
             ),
-          Box(
+          Panel(
             title: 'Data sharing with EcoSafar',
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Icon(cfg.cloudReady ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-                    color: cfg.cloudReady ? C.green : C.muted),
+                Icon(cfg.cloudReady ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: cfg.cloudReady ? Hue.mGreen : C.muted),
                 const SizedBox(width: 10),
-                Expanded(child: Text(a.uploader.summary, style: tBody)),
+                Expanded(child: Text(a.uploader.summary, style: dBody)),
               ]),
               const SizedBox(height: 8),
               Text(
@@ -105,12 +97,12 @@ class MoreScreen extends StatelessWidget {
                     ? 'Shared: battery readings, charging, trips with GPS route, and when the car is on. Used by EcoSafar '
                         'for warranty, service and safety only.'
                     : 'Nothing is shared. Data stays on this phone.',
-                style: tSmall,
+                style: dSub,
               ),
               if (cfg.consent && cfg.serverSet && !cfg.registered) ...[
                 const SizedBox(height: 10),
                 FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterPage())),
+                  onPressed: () => go(context, const RegisterPage()),
                   icon: const Icon(Icons.key_outlined, size: 18),
                   label: const Text('Register this phone'),
                 ),
@@ -131,7 +123,7 @@ class MoreScreen extends StatelessWidget {
             ]),
           ),
           if (a.cloud.phones.length > 1)
-            Box(
+            Panel(
               title: 'Phones on this car',
               child: Column(children: [
                 for (final p in a.cloud.phones)
@@ -139,12 +131,10 @@ class MoreScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(children: [
                       Icon(p['me'] == true ? Icons.smartphone : Icons.phone_android_outlined,
-                          color: (p['st'] is Map && (p['st'] as Map)['car'] == 1) ? C.green : C.muted, size: 20),
+                          color: (p['st'] is Map && (p['st'] as Map)['car'] == 1) ? Hue.mGreen : C.muted, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                            '${'${p['model'] ?? ''}'.isEmpty ? 'Phone' : p['model']}${p['me'] == true ? ' (this phone)' : ''}',
-                            style: tBody),
+                        child: Text('${'${p['model'] ?? ''}'.isEmpty ? 'Phone' : p['model']}${p['me'] == true ? ' (this phone)' : ''}', style: dBody),
                       ),
                       Text(
                           (p['st'] is Map && (p['st'] as Map)['car'] == 1)
@@ -152,14 +142,14 @@ class MoreScreen extends StatelessWidget {
                               : ((p['seen'] is num && (p['seen'] as num) > 0)
                                   ? ago(DateTime.fromMillisecondsSinceEpoch((p['seen'] as num).toInt()))
                                   : ''),
-                          style: tSmall),
+                          style: dSub),
                     ]),
                   ),
-                const Hint('Everyone logged in to this car sees its trips, charging and location.'),
+                const Note('Everyone logged in to this car sees its trips, charging and location.'),
               ]),
             ),
           if (phone.isNotEmpty)
-            Box(
+            Panel(
               title: 'EcoSafar support',
               child: Row(children: [
                 Expanded(
@@ -172,41 +162,66 @@ class MoreScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll('+', '')}'),
-                        mode: LaunchMode.externalApplication),
+                    onPressed: () => launchUrl(Uri.parse('https://wa.me/${phone.replaceAll('+', '')}'), mode: LaunchMode.externalApplication),
                     icon: const Icon(Icons.chat_outlined, size: 18),
                     label: const Text('WhatsApp'),
                   ),
                 ),
               ]),
             ),
-          Box(
+          Panel(
             title: 'EcoSafar admin',
-            trailing: a.admin.unlocked
-                ? TextButton(onPressed: a.admin.lock, child: const Text('Lock'))
-                : Icon(Icons.lock_outline, size: 16, color: C.faint),
+            trailing: locked ? Icon(Icons.lock_outline, size: 17, color: C.faint) : TextButton(onPressed: a.admin.lock, child: const Text('Lock')),
             child: Column(children: [
-              tile(Icons.bluetooth, 'BMS connection', a.bms.status, () => open(const AdminBmsPage())),
-              tile(Icons.directions_car_outlined, 'Vehicle & customer', cfg.customerName.isEmpty ? 'Not set' : cfg.customerName,
-                  () => open(const AdminVehiclePage())),
-              tile(Icons.cloud_upload_outlined, 'Cloud upload',
-                  !cfg.serverSet ? 'Not set up' : (cfg.registered ? 'Google Drive · ${cfg.vehicleId}' : 'Not registered'),
-                  () => open(const AdminCloudPage())),
-              tile(Icons.tune, 'Alerts, prices & tuning', 'Thresholds, electricity and petrol prices',
-                  () => open(const AdminTuningPage())),
-              tile(Icons.battery_saver_outlined, 'Background running', 'Permissions and battery settings',
-                  () => open(const BackgroundPage())),
-              tile(Icons.bug_report_outlined, 'Diagnostics', 'Connection log and raw BMS data', () => open(const DiagnosticsPage())),
+              _Item(Icons.bluetooth, 'BMS connection', a.bms.status, () => open(const AdminBmsPage()), locked: locked),
+              _Item(Icons.directions_car_outlined, 'Vehicle & customer', cfg.customerName.isEmpty ? 'Not set' : cfg.customerName,
+                  () => open(const AdminVehiclePage()), locked: locked),
+              _Item(
+                  Icons.cloud_upload_outlined,
+                  'Cloud upload',
+                  !cfg.serverSet ? 'Not set up' : (cfg.registered ? 'Google Drive, ${cfg.vehicleId}' : 'Not registered'),
+                  () => open(const AdminCloudPage()),
+                  locked: locked),
+              _Item(Icons.tune, 'Alerts, prices & tuning', 'Thresholds, electricity and petrol prices', () => open(const AdminTuningPage()), locked: locked),
+              _Item(Icons.battery_saver_outlined, 'Background running', 'Permissions and battery settings', () => open(const BackgroundPage()), locked: locked),
+              _Item(Icons.bug_report_outlined, 'Diagnostics', 'Connection log and raw BMS data', () => open(const DiagnosticsPage()), locked: locked),
             ]),
           ),
           const SizedBox(height: 8),
           const Center(child: BrandWordmark(size: 20)),
           const SizedBox(height: 4),
-          Center(child: Text('Drive Electric. Drive Clean. · v$kAppVersion', style: tSmall)),
+          Center(child: Text('Drive Electric. Drive Clean. v$kAppVersion', style: dSub)),
         ]);
       },
     );
   }
+}
+
+class _Item extends StatelessWidget {
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback onTap;
+  final bool locked;
+  const _Item(this.icon, this.title, this.sub, this.onTap, {this.locked = false});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(children: [
+            Icon(icon, size: 23, color: C.text),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: dBody.copyWith(fontWeight: FontWeight.w600)),
+                Text(sub, style: dSub, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+            Icon(locked ? Icons.lock_outline : Icons.chevron_right, color: C.faint, size: 20),
+          ]),
+        ),
+      );
 }
 
 // ------------------------------------------------------------------ BMS

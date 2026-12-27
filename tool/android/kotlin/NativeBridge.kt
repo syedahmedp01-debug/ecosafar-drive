@@ -22,6 +22,7 @@ object NativeBridge {
         try {
             BleChannel.attach(app, engine)
             NativeGps.attach(app, engine)
+            NetWatch.attach(app, engine)
         } catch (e: Throwable) {
             CrashLog.write(app, "Bluetooth channel failed", e)
         }
@@ -53,6 +54,12 @@ object NativeBridge {
                     }
                     "openAppInfo" -> {
                         CarCompanion.openAppInfo(app)
+                        result.success(true)
+                    }
+                    "online" -> result.success(NetWatch.online(app))
+                    "screen" -> {
+                        // the driving display: screen stays on, full screen, brightness for mirror mode
+                        MainActivity.screen(call.argument<Boolean>("on") ?: false, (call.argument<Double>("bright") ?: -1.0).toFloat())
                         result.success(true)
                     }
                     "takeCrash" -> result.success(CrashLog.take(app))
@@ -95,12 +102,7 @@ object NativeBridge {
                     }
                     "openAutostartSettings" -> result.success(openAutostart(app))
                     "hasAutostartScreen" -> result.success(autostartTarget(app) != null)
-                    "takeBootStart" -> {
-                        val p = app.getSharedPreferences("ecosafar", Context.MODE_PRIVATE)
-                        val at = p.getLong("boot_at", 0L)
-                        p.edit().remove("boot_at").apply()
-                        result.success(at > 0 && System.currentTimeMillis() - at < 10 * 60_000L)
-                    }
+                    "takeBootStart" -> result.success(BootReceiver.take(app))
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {

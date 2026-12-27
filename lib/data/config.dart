@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
@@ -275,14 +276,18 @@ class AdminGuard extends ChangeNotifier {
     final r = math.Random.secure();
     final salt = List<int>.generate(16, (_) => r.nextInt(256));
     cfg.pwdSalt = hexOf(salt);
-    cfg.pwdHash = hexOf(pbkdf2(utf8.encode(pwd), salt, cfg.pwdIter, 32));
+    cfg.pwdHash = await _hash(pwd, salt, cfg.pwdIter);
     await cfg.save();
     _until = DateTime.now().add(const Duration(minutes: 30));
     notifyListeners();
   }
 
+  /// 20,000 rounds take a second or more on a slow phone: in the background, so nothing freezes.
+  static Future<String> _hash(String pwd, List<int> salt, int rounds) =>
+      Isolate.run(() => hexOf(pbkdf2(utf8.encode(pwd), salt, rounds, 32)));
+
   /// Returns null on success, otherwise a message for the user.
-  String? unlock(String pwd) {
+  Future<String?> unlock(String pwd) async {
     final lo = lockout;
     if (lo != null) return 'Too many wrong tries. Wait ${lo.inMinutes + 1} min.';
     if (!cfg.hasPassword) return 'No admin password set';
@@ -290,7 +295,7 @@ class AdminGuard extends ChangeNotifier {
     for (var i = 0; i + 1 < cfg.pwdSalt.length; i += 2) {
       salt.add(int.parse(cfg.pwdSalt.substring(i, i + 2), radix: 16));
     }
-    final h = hexOf(pbkdf2(utf8.encode(pwd), salt, cfg.pwdIter, 32));
+    final h = await _hash(pwd, salt, cfg.pwdIter);
     if (h != cfg.pwdHash) {
       _fails++;
       if (_fails >= 5) {

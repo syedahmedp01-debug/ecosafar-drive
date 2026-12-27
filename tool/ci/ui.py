@@ -255,6 +255,21 @@ def swipe_up():
     time.sleep(1.5)
 
 
+def scroll_tap(text, required=True, swipes=6):
+    """Scrolls down until `text` is on the screen (above the bottom bar), then taps it."""
+    for _ in range(swipes):
+        n = find(text, timeout=5)
+        if n is not None and center(n)[1] < H * 0.86:
+            tap_xy(*center(n), f'"{text}"')
+            return True
+        swipe_up()
+    print(f'  !! not found: {text}')
+    print(f'     screen: {screen_text()[:1500]}')
+    if required:
+        fail(f'not found: {text}')
+    return False
+
+
 def fake_jk_log():
     try:
         return open('shots/fake_jk.log').read()
@@ -360,6 +375,8 @@ def admin_app():
     elif has('Owner password', timeout=5):  # set already (the test created customer ES-01 on the server)
         shot('41_admin_password')
         for attempt in range(3):  # a hidden field can't be checked: slow emulators drop letters, so retype
+            if attempt > 0 and not fields():
+                break  # it is open: only the old "wrong password" message was still there
             type_field(0, OWNER_PW, verify=False, clear=attempt > 0)
             hide_keyboard()
             tap('Open', bottom=True)
@@ -533,6 +550,9 @@ def reboot_test():
             if 'ACCESS_BACKGROUND_LOCATION: granted' in l]
     print('  background location revoked (customer gave "while using the app" only):',
           (out.strip() or 'ok'), '·', (perm[-1] if perm else 'state not listed'))
+    # the restart clears Android's log: keep the app's own lines
+    with open('shots/log_before_restart.txt', 'w') as f:
+        f.write(adb('logcat', '-d', '-s', 'flutter:*', 'EcoSafar:*', 'EcoSafarBle:*', timeout=60))
     print('  restarting the phone (emulator) ...')
     adb('reboot', timeout=30)
     time.sleep(15)
@@ -836,6 +856,9 @@ def screens(tag):
     shot(f'{tag}_battery_live')
     swipe_up()
     shot(f'{tag}_battery_cells')
+    tab('Every percent')
+    time.sleep(2)
+    shot(f'{tag}_battery_every_percent')
     tab('Health')
     time.sleep(2)
     shot(f'{tag}_battery_health')
@@ -852,10 +875,50 @@ def screens(tag):
     nav('Charging')
     time.sleep(2)
     shot(f'{tag}_charging')
+    swipe_up()
+    shot(f'{tag}_charging2')
     nav('More')
     time.sleep(1.5)
     shot(f'{tag}_more')
     check(f'{tag} screens')
+
+
+def pages(tag):
+    """The pages behind More (Home moves all the time and can't be read), then the driving display.
+    They are closed with the back key."""
+    def top():
+        adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.85)), '300')
+        time.sleep(1.2)
+
+    nav('More')
+    time.sleep(1)
+    top()
+    for text, name in [('What the app found out', 'insights'), ('Where every unit goes', 'energy'),
+                       ('Range on the map', 'can_i_reach'), ('Savings, CO', 'savings'),
+                       ('What is recorded and sent', 'status')]:
+        if not tap(text, timeout=12):
+            continue
+        time.sleep(3)
+        shot(f'{tag}_{name}')
+        swipe_up()
+        shot(f'{tag}_{name}2')
+        if not check(name):
+            return
+        back()
+        time.sleep(1)
+    nav('Home')
+    time.sleep(1)
+    top()
+    tap_xy(int(W * 0.137), int(H * 0.776), 'Drive view (by position)')
+    time.sleep(3)
+    shot(f'{tag}_drive_view')
+    check('drive view')
+    n = find('Got it', timeout=3)  # Android's own hint the first time an app is full screen
+    if n is not None:
+        tap_xy(*center(n), '"Got it"')
+        shot(f'{tag}_drive_view')
+    back()
+    time.sleep(1.5)
 
 
 def main():
@@ -895,6 +958,7 @@ def main():
         swipe_up()
         shot('11_home_live_scrolled')
         screens('20')
+        pages('28')
         # Change a BMS setting: written over Bluetooth, acknowledged, read back.
         nav('Battery')  # still on the BMS settings tab
         time.sleep(2)
@@ -927,12 +991,11 @@ def main():
                 fail('BLE: setting dialog did not open')
         nav('More')
         time.sleep(1.5)
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         time.sleep(2)
         shot('30_bms_page_connected')
         back()
-        swipe_up()
-        tap('Diagnostics', required=False)
+        scroll_tap('Diagnostics')
         time.sleep(1.5)
         shot('31_diagnostics')
         back()
@@ -958,6 +1021,16 @@ def main():
         time.sleep(3)
         check('reopen')
         shot('32_reopen_live')
+        # the simulated drive has gone on for minutes: its kilometres must be on Home
+        km = None
+        for _ in range(4):
+            m = re.search(r'Distance ([\d.]+)\s*km', screen_text())
+            if m:
+                km = float(m.group(1))
+                break
+        print(f'  driven so far: {km} km')
+        if km is not None and km < 0.5:
+            fail(f'GPS: only {km} km counted after minutes of simulated driving')
         # Reconnect: the BMS disappears, then comes back. The app must reconnect alone.
         opens = len(log_lines(r'data channel open'))
         subprocess.run(['bash', '-c', 'pkill -f fake_jk.py; sleep 1'])
@@ -990,10 +1063,10 @@ def main():
         time.sleep(4)
         nav('More')
         time.sleep(1.5)
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         time.sleep(1.5)
         lives = len(log_lines(r'BMS: live frames='))
-        tap('Search', bottom=False)
+        scroll_tap('Search')
         time.sleep(14)  # let the search finish
         shot('35_old_module_search')
         picked = False
@@ -1032,9 +1105,9 @@ def main():
     else:
         nav('More')
         shot('10_more')
-        tap('BMS connection')
+        scroll_tap('BMS connection')
         shot('11_bms_page')
-        tap('Start demo')
+        scroll_tap('Start demo')
         time.sleep(1)
         back()
         nav('Home')
@@ -1046,6 +1119,7 @@ def main():
         swipe_up()
         shot('13_home_demo_scrolled')
         screens('20')
+        pages('28')
         nav('Home')
         time.sleep(40)  # let the demo finish a trip
         shot('30_home_demo_later')
@@ -1053,8 +1127,7 @@ def main():
         time.sleep(2)
         shot('31_trips_after_demo')
         nav('More')
-        swipe_up()
-        tap('Diagnostics', required=False)
+        scroll_tap('Diagnostics')
         time.sleep(1.5)
         shot('32_diagnostics')
         back()

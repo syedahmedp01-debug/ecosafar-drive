@@ -1,249 +1,432 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
+import '../../bms/bms_service.dart';
 import '../../core/format.dart';
-import '../../core/theme.dart';
+import '../../logic/battery_analysis.dart';
 import '../../logic/engine.dart';
-import '../widgets/charts.dart';
-import '../widgets/common.dart';
+import '../drive/design.dart';
+import '../drive/plots.dart';
+import '../drive/route.dart';
+import '../pages/session_page.dart';
 
-class ChargingScreen extends StatelessWidget {
+/// Charging tab: what goes in now, the last session's curves, every session put together across
+/// interruptions, the places, and the next charge.
+class ChargingScreen extends StatefulWidget {
   const ChargingScreen({super.key});
+  @override
+  State<ChargingScreen> createState() => _ChargingScreenState();
+}
+
+class _ChargingScreenState extends State<ChargingScreen> {
+  int show = 12;
 
   @override
-  Widget build(BuildContext context) {
-    final a = AppState.I;
-    return ListenableBuilder(
-      listenable: Listenable.merge([a.engine, a.cloud]),
-      builder: (context, _) {
-        final e = a.engine, d = e.d, cfg = a.cfg;
-        final curve = e.chgCurve;
-        final recent = e.charges.take(30).toList();
-        final kwh30 = recent.fold<double>(0, (s, c) => s + ((c['wh'] as num?) ?? 0).toDouble() / 1000);
-        final cost30 = recent.fold<double>(0, (s, c) => s + ((c['cost'] as num?) ?? 0).toDouble());
-        final s30 = e.summarize(30);
-        final eff = s30.inWh > 1000 ? s30.outWh / s30.inWh * 100 : null;
-        return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          Text('Charging', style: tHeader),
-          const SizedBox(height: 12),
-          if (e.charging && d != null) ...[
-            Box(
-              accent: C.green,
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.card2, C.card]),
-              title: 'Charging now',
-              trailing: Pill(dur(d.t.difference(e.chgStart!)), color: C.green, icon: Icons.timer_outlined),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('${d.soc}%', style: numStyle(48, color: C.green, weight: FontWeight.w700)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                          e.etaMin == null ? 'Topping up' : 'Full in ≈ ${dur(Duration(minutes: e.etaMin!.round()))}',
-                          style: tTitle),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                Meter(d.soc / 100, height: 12),
-                const SizedBox(height: 6),
-                Text('Started at ${e.chgSoc0}% · ${hm(e.chgStart!)}', style: tSmall),
-                const SizedBox(height: 16),
-                StatGrid([
-                  Stat('Added', f1(e.chgAh), 'Ah', color: C.green),
-                  Stat('To full', f0(e.toFullAh), 'Ah'),
-                  Stat('Expected total', f0(e.expectedTotalAh), 'Ah'),
-                  Stat('Current', f1(d.current), 'A'),
-                  Stat('Power', f2(d.powerKw), 'kW'),
-                  Stat('Voltage', f1(d.voltage), 'V'),
-                  Stat('Energy in', f2(e.chgWh / 1000), 'kWh'),
-                  Stat('Cost so far', rs(e.chgWh / 1000 / cfg.chargerEff * cfg.kwhPrice), ''),
-                  Stat('Battery', d.battTemp == null ? 'N/A' : f0(d.battTemp!), d.battTemp == null ? '' : '°C',
-                      color: d.battTemp == null ? C.warn : (d.battTemp! > 45 ? C.danger : null)),
-                ]),
-                const Hint('Time to full slows near the end because the charger tapers its current (CV stage).'),
-              ]),
-            ),
-          ] else
-            Box(
-              child: Row(children: [
-                Icon(Icons.power_outlined, color: C.muted, size: 30),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    d == null
-                        ? (a.cloud.hasCar && a.cloud.status?['mode'] == 'Charging'
-                            ? 'The car is charging now (reported ${ago(a.cloud.seen)} by ${a.cloud.via}).'
-                            : 'This phone is not connected to the car. Sessions recorded by the car\'s other phones are listed below.')
-                        : 'Not charging. Plug in the charger and the session is recorded automatically.',
-                    style: tBody,
-                  ),
-                ),
-              ]),
-            ),
-          Box(
-            title: e.charging ? 'This session' : 'Last session',
-            child: ChargeCurveView(curve),
-          ),
-          Box(
-            title: 'Last 30 sessions',
-            child: StatGrid([
-              Stat('Sessions', '${recent.length}', ''),
-              Stat('Energy', f1(kwh30), 'kWh'),
-              Stat('Cost', rs(cost30), ''),
-              Stat('Per session', recent.isEmpty ? '—' : f1(kwh30 / recent.length), 'kWh'),
-              Stat('Round-trip', eff == null ? '—' : f0(eff), '%'),
-              Stat('Price', f0(cfg.kwhPrice), 'Rs/kWh'),
-            ]),
-          ),
-          Box(
-            title: 'History',
-            child: recent.isEmpty
-                ? const EmptyNote(Icons.ev_station_outlined, 'No charging sessions yet.')
-                : Column(children: [
-                    for (final c in recent)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => showSessionGraph(context, c),
-                        child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(color: C.green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                            child: Icon(c['full'] == 1 ? Icons.battery_full : Icons.battery_charging_full, color: C.green, size: 20),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(c['start_t'] as int)),
-                                  style: tBody.copyWith(fontWeight: FontWeight.w600)),
-                              Text(
-                                  '${dur(Duration(milliseconds: (c['end_t'] as int) - (c['start_t'] as int)))} · '
-                                  'SOC ${c['soc_start']}→${c['soc_end']}%${c['full'] == 1 ? ' · full' : ''}',
-                                  style: tSmall),
-                            ]),
-                          ),
-                          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                            Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah', style: numStyle(16)),
-                            Text(rs(((c['cost'] as num?) ?? 0).toDouble()), style: tSmall),
-                          ]),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right, color: C.faint, size: 20),
-                        ]),
-                      ),
-                      ),
+  Widget build(BuildContext context) => HistoryBuilder(builder: (context) {
+        final a = AppState.I, e = a.engine, b = e.book.now;
+        final sessions = b?.sessions ?? const <ChargeSession>[];
+        final now = e.carTime.millisecondsSinceEpoch;
+        // the session that is running stands at the top by itself
+        final done = [for (final s in sessions) if (!(e.charging && now - s.end < 30 * 60000)) s];
+        return ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 24), children: [
+          const TabHead('Charging'),
+          const _NowPanel(),
+          if (!e.charging && b?.next != null) _Next(b!),
+          if (done.isNotEmpty) _Last(done.first),
+          if (sessions.isNotEmpty) _Totals(sessions),
+          if (b != null && b.places.isNotEmpty) _Places(b.places),
+          Panel(
+            title: 'All sessions',
+            sub: done.isEmpty ? null : 'Interrupted charges are one session',
+            child: done.isEmpty
+                ? Blank(Icons.ev_station_outlined,
+                    e.charging ? 'The first session is running, it stands above.' : e.book.daysLeft > 0 ? 'Reading the stored data, ${e.book.daysLeft} days left.' : 'No charging yet. Sessions are recorded by themselves.')
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final s in done.take(show)) _Row(s),
+                    if (done.length > show) TextButton(onPressed: () => setState(() => show += 30), child: Text('Show older (${done.length - show})')),
                   ]),
           ),
-          if (a.cloud.otherCharges.isNotEmpty)
-            Box(
-              title: 'Recorded by the car\'s other phones',
-              child: Column(children: [
-                for (final c in a.cloud.otherCharges.take(30))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(children: [
-                      const Icon(Icons.cloud_outlined, color: C.blue, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(((c['start'] as num?) ?? 0).toInt())),
-                              style: tBody.copyWith(fontWeight: FontWeight.w600)),
-                          Text(
-                              'SOC ${c['soc_start'] ?? '—'}→${c['soc_end'] ?? '—'}%'
-                              '${'${c['via'] ?? ''}'.isEmpty ? '' : ' · by ${c['via']}'}',
-                              style: tSmall),
-                        ]),
-                      ),
-                      Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah', style: numStyle(16)),
-                    ]),
-                  ),
+          if (a.cloud.otherCharges.isNotEmpty) const _Others(),
+        ]);
+      });
+}
+
+double _units(num wh) => wh / 1000 / AppState.I.cfg.chargerEff;
+
+// ---------------------------------------------------------------- now
+
+class _NowPanel extends StatelessWidget {
+  const _NowPanel();
+  @override
+  Widget build(BuildContext context) {
+    final a = AppState.I, e = a.engine;
+    return LiveBuilder(
+      also: Listenable.merge([a.bms, a.cloud, a.engine]),
+      builder: (context) {
+        final d = e.d, away = e.awaySoc;
+        if (e.charging && d != null) return _charging(e);
+        if (away != null) {
+          return Panel(
+            edge: Hue.mGreen,
+            title: 'Probably about ${f0(away)}% now',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Bar(away / 100, color: Hue.mGreen, height: 11),
+              Note('The car was charging with ${f0(e.away!.amps)} A at ${f0(e.away!.soc)}% when this phone left it ${ago(e.away!.since)}. '
+                  'The exact figure comes when the phone is back at the car.'),
+            ]),
+          );
+        }
+        final cloudCharging = a.cloud.hasCar && a.cloud.status?['mode'] == 'Charging';
+        if (cloudCharging) {
+          final soc = a.cloud.status?['soc'];
+          return Panel(
+            edge: Hue.mGreen,
+            title: 'The car is charging',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (soc is num) ...[Text('${soc.round()}%', style: dNum(44)), const SizedBox(height: 10), Bar(soc / 100, color: Hue.mGreen, height: 11)],
+              Note('Reported ${ago(a.cloud.seen)}${a.cloud.via.isEmpty ? '' : ' by ${a.cloud.via}'}.', icon: Icons.cloud_outlined),
+            ]),
+          );
+        }
+        return Panel(
+          child: Blank(
+              Icons.power_outlined,
+              a.bms.streaming || a.bms.state == LinkState.demo
+                  ? 'Not charging. Plug in and the session is recorded by itself.'
+                  : 'This phone is not in the car. If the car charges now, the app adds what went in from the BMS counter at the next start.'),
+        );
+      },
+    );
+  }
+
+  Widget _charging(Engine e) {
+    final d = e.d!, cfg = AppState.I.cfg, soc = e.soc ?? d.soc.toDouble();
+    final eta = e.etaMin, start = e.chgStart;
+    String at(double m) => hm(e.carTime.add(Duration(minutes: m.round())));
+    return Panel(
+      edge: Hue.mGreen,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(f0(soc), style: dNum(58)),
+          Padding(padding: const EdgeInsets.only(left: 3, bottom: 5), child: Text('%', style: dNum(23, color: C.muted))),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(eta == null || eta < 1 ? 'Topping up' : 'Full in ${dur(Duration(minutes: eta.round()))}', style: dTitle),
+                if (eta != null && eta >= 1) Text('at about ${at(eta)}', style: dSub),
               ]),
             ),
-        ]);
-      },
+          ),
+        ]),
+        const SizedBox(height: 14),
+        _Fill(from: e.book.real(e.chgSoc0) / 100, now: soc / 100),
+        const SizedBox(height: 7),
+        Text(
+            start == null
+                ? ''
+                : 'Started ${hm(start)} at ${f0(e.book.real(e.chgSoc0))}%'
+                    '${soc < 78 && e.etaTo(80) != null ? '. 80% at about ${at(e.etaTo(80)!)}' : ''}',
+            style: dSub),
+        const SizedBox(height: 18),
+        Figs([
+          Fig('Current', f1(d.current), unit: 'A'),
+          Fig('Power', f2(d.powerKw), unit: 'kW'),
+          Fig('Went in', f1(e.chgAh), unit: 'Ah'),
+          Fig('Still fits', f0(e.toFullAh), unit: 'Ah', size: 18),
+          Fig('Range added', f0(e.whPerKm > 0 ? e.chgWh / e.whPerKm : 0), unit: 'km', size: 18),
+          Fig('Cost so far', rs(_units(e.chgWh) * cfg.kwhPrice), size: 18),
+          Fig('Voltage', f1(d.voltage), unit: 'V', size: 18),
+          Fig('Cells apart', f0(d.deltaMv), unit: 'mV', size: 18),
+          Fig('Battery', d.battTemp == null ? '—' : f0(d.battTemp!), unit: d.battTemp == null ? '' : '°C', size: 18),
+        ]),
+        if (e.socCorrected) Note('The BMS shows ${d.soc}%. Counted, ${f0(soc)}% is in the battery.', icon: Icons.report_outlined, color: Hue.mAmber),
+        if (e.chgGapS > 120)
+          Note('${dur(Duration(seconds: e.chgGapS.round()))} of this session had no connection. What went in then is taken from the BMS counter.', icon: Icons.link_off),
+        if (start != null) ...[const SizedBox(height: 16), _LiveCurves(start.millisecondsSinceEpoch)],
+      ]),
     );
   }
 }
 
+/// The battery filling up: where it started, where it is.
+class _Fill extends StatelessWidget {
+  final double from, now;
+  const _Fill({required this.from, required this.now});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 14,
+        child: CustomPaint(painter: _FillPainter(from.clamp(0, 1), now.clamp(0, 1), C.dark)),
+      );
+}
 
-/// Graph of one charging session against the clock, like a phone's battery graph:
-/// charge level (%), then pack voltage and charge current.
-class ChargeCurveView extends StatelessWidget {
-  final List<CurvePoint> curve;
-  const ChargeCurveView(this.curve, {super.key});
+class _FillPainter extends CustomPainter {
+  final double from, now;
+  final bool dark;
+  _FillPainter(this.from, this.now, this.dark);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(7)));
+    canvas.drawRect(Offset.zero & size, Paint()..color = Hue.well);
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width * from, size.height), Paint()..color = Hue.mGreen.withValues(alpha: 0.45));
+    canvas.drawRect(Rect.fromLTRB(size.width * from + 1.5, 0, math.max(size.width * from + 3, size.width * now), size.height), Paint()..color = Hue.mGreen);
+  }
+
+  @override
+  bool shouldRepaint(_FillPainter o) => o.from != from || o.now != now || o.dark != dark;
+}
+
+/// The running session's curves, read again once a minute.
+class _LiveCurves extends StatefulWidget {
+  final int from;
+  const _LiveCurves(this.from);
+  @override
+  State<_LiveCurves> createState() => _LiveCurvesState();
+}
+
+class _LiveCurvesState extends State<_LiveCurves> {
+  List<Smp> s = const [];
+  DateTime? _at;
+  bool _busy = false;
+
+  Future<void> _load() async {
+    _busy = true;
+    try {
+      final r = await AppState.I.engine.samplesBetween(widget.from - 60000, AppState.I.engine.carTime.millisecondsSinceEpoch, max: 700);
+      if (mounted) setState(() => s = r);
+    } finally {
+      _busy = false;
+      _at = DateTime.now();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (curve.length < 2) {
-      return const EmptyNote(Icons.show_chart, 'The graph appears a minute after charging starts.');
+    final demo = AppState.I.bms.state == LinkState.demo;
+    if (!_busy && (_at == null || DateTime.now().difference(_at!).inSeconds >= (demo ? 4 : 60))) _load();
+    final e = AppState.I.engine;
+    ChargeSession? now;
+    for (final x in e.book.now?.sessions ?? const <ChargeSession>[]) {
+      if (x.end >= widget.from) now = x;
     }
-    final t0 = curve.first.t;
-    double hrs(DateTime t) => t.difference(t0).inSeconds / 3600.0;
-    final soc = [for (final p in curve) FlSpot(hrs(p.t), p.soc.toDouble())];
-    final v = [for (final p in curve) FlSpot(hrs(p.t), p.v)];
-    final i = [for (final p in curve) FlSpot(hrs(p.t), p.i)];
-    final span = math.max(1 / 60, soc.last.x);
-    final iv = span / 4;
-    String clock(double x) => hm(t0.add(Duration(seconds: (x * 3600).round())));
-    Widget label(String s) => Padding(padding: const EdgeInsets.only(top: 6, bottom: 14), child: Text(s, style: tSmall));
-    final first = curve.first, last = curve.last;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Text('${first.soc}% → ${last.soc}%', style: numStyle(20, color: C.green, weight: FontWeight.w700)),
-        const Spacer(),
-        Text('${hm(first.t)} – ${hm(last.t)} · ${dur(last.t.difference(first.t))}', style: tSmall),
-      ]),
-      const SizedBox(height: 12),
-      lineChart([soc], colors: const [C.green], minY: 0, maxY: 100, height: 200,
-          bottom: clock, bottomInterval: iv, left: (y) => '${y.round()}%'),
-      label('Charge level over time'),
-      lineChart([v], colors: const [C.teal], bottom: clock, bottomInterval: iv, left: (y) => f0(y), height: 150),
-      label('Pack voltage (V)'),
-      lineChart([i], colors: const [C.blue], bottom: clock, bottomInterval: iv, left: (y) => f0(y), height: 150),
-      label('Charge current (A)'),
-    ]);
+    return SessionCurves(s, now?.gaps ?? const [], e.book.now?.soc.real ?? (v, t) => e.book.real(v), live: true);
   }
 }
 
-/// Opens a past session's graph from the history list.
-void showSessionGraph(BuildContext context, Map<String, Object?> c) {
-  final start = (c['start_t'] as num?)?.toInt() ?? 0, end = (c['end_t'] as num?)?.toInt() ?? 0;
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: C.card,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-    builder: (ctx) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      maxChildSize: 0.95,
-      builder: (ctx, scroll) => FutureBuilder<List<CurvePoint>>(
-        future: AppState.I.engine.sessionCurve(start, end),
-        builder: (ctx, snap) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(18, 10, 18, 28), children: [
-          Center(
-            child: Container(
-                width: 38, height: 4, decoration: BoxDecoration(color: C.line, borderRadius: BorderRadius.circular(2))),
-          ),
-          const SizedBox(height: 14),
-          Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(start)), style: tTitle),
-          const SizedBox(height: 4),
-          Text('${f1(((c['ah'] as num?) ?? 0).toDouble())} Ah · ${f2(((c['wh'] as num?) ?? 0).toDouble() / 1000)} kWh · '
-              '${rs(((c['cost'] as num?) ?? 0).toDouble())}', style: tSmall),
-          const SizedBox(height: 16),
-          if (!snap.hasData)
-            const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
-          else if (snap.data!.length < 2)
-            const EmptyNote(Icons.show_chart, 'No samples were saved for this session.')
-          else
-            ChargeCurveView(snap.data!),
+// ---------------------------------------------------------------- the next one, the last one
+
+class _Next extends StatelessWidget {
+  final BatteryAnalysis b;
+  const _Next(this.b);
+  @override
+  Widget build(BuildContext context) {
+    final n = b.next!, t = DateTime.now().add(Duration(hours: n.hours));
+    final when = n.hours <= 3 ? 'soon' : '${n.hours < 24 && t.day == DateTime.now().day ? 'today' : dowLabel(t)} around ${hm(DateTime(t.year, t.month, t.day, t.hour))}';
+    return Panel(
+      title: 'Next charge: $when',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Figs([
+          Fig('You use', '${b.usePerDay}', unit: '% a day'),
+          Fig('You plug in at', '${n.usualSoc}', unit: '%'),
+          Fig('Usual place', n.share == null ? '—' : '${n.share}', unit: '% there'),
         ]),
-      ),
-    ),
-  );
+        Note('Learned on this phone from your last ${n.sessions} charges.'),
+      ]),
+    );
+  }
+}
+
+class _Last extends StatelessWidget {
+  final ChargeSession s;
+  const _Last(this.s);
+  @override
+  Widget build(BuildContext context) {
+    final start = DateTime.fromMillisecondsSinceEpoch(s.start), end = DateTime.fromMillisecondsSinceEpoch(s.end);
+    return Panel(
+      title: 'Last charge',
+      sub: '${dateTimeLabel(start)}–${hm(end)}, ${dur(s.length)}',
+      onTap: () => go(context, SessionPage(s)),
+      trailing: Icon(Icons.chevron_right, color: C.faint, size: 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SidePair(
+          FromTo(s.socRealStart, s.socRealEnd, 34),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('${f0(s.ah)} Ah', style: dNum(19)),
+            const SizedBox(width: 14),
+            Text(rs(_units(s.wh) * AppState.I.cfg.kwhPrice), style: dNum(19)),
+          ]),
+        ),
+        _Marks(s),
+        const SizedBox(height: 14),
+        _LastCurve(s, key: ValueKey('${s.start}/${s.end}')),
+      ]),
+    );
+  }
+}
+
+/// What was special about a session: complete, false 100 %, interrupted, from the counter.
+class _Marks extends StatelessWidget {
+  final ChargeSession s;
+  const _Marks(this.s);
+  @override
+  Widget build(BuildContext context) {
+    final m = [
+      if (s.full) Tag('Complete', color: Hue.mGreen),
+      if (s.falseFull != null) Tag('BMS showed ${s.falseFull!.shown}%', color: Hue.mAmber),
+      if (s.estimated) Tag('From the BMS counter', color: Hue.mBlue) else if (s.gaps.isNotEmpty) Tag('${dur(Duration(milliseconds: s.gapMs))} without data', color: Hue.mGrey),
+    ];
+    return m.isEmpty ? const SizedBox() : Padding(padding: const EdgeInsets.only(top: 9), child: Wrap(spacing: 6, runSpacing: 6, children: m));
+  }
+}
+
+/// Percent over time of one session, small.
+class _LastCurve extends StatefulWidget {
+  final ChargeSession s;
+  const _LastCurve(this.s, {super.key});
+  @override
+  State<_LastCurve> createState() => _LastCurveState();
+}
+
+class _LastCurveState extends State<_LastCurve> {
+  late final Future<List<Smp>> _f = AppState.I.engine.samplesBetween(widget.s.start - 60000, widget.s.end + 60000, max: 500);
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Smp>>(
+        future: _f,
+        builder: (context, snap) {
+          if (!snap.hasData) return const SizedBox(height: 190);
+          final s = snap.data!, chk = AppState.I.engine.book.now?.soc;
+          if (s.length < 2) return const Blank(Icons.show_chart, 'Charged while this phone was away: beginning and end are known, not the curve.');
+          return Plot(
+            series: [
+              Serie('A', Hue.mBlue, [for (final p in s) p.t.toDouble()], [for (final p in s) p.a],
+                  breaks: {for (var i = 1; i < s.length; i++) if (s[i].t - s[i - 1].t > 10 * 60000) i}, fill: true)
+            ],
+            clock: true,
+            zero: true,
+            fy: (v) => '${f0(v)} A',
+            bands: [for (final g in widget.s.gaps) Band(g.from.toDouble(), g.to.toDouble(), label: g.ms > 15 * 60000 ? 'no data' : '')],
+            marks: [
+              if (widget.s.falseFull != null && chk != null) Mark(widget.s.falseFull!.t.toDouble(), 0, Hue.mAmber, 'false ${widget.s.falseFull!.shown}%'),
+            ],
+            idle: 'Charging current',
+            height: 150,
+          );
+        },
+      );
+}
+
+// ---------------------------------------------------------------- totals, places, list
+
+class _Totals extends StatelessWidget {
+  final List<ChargeSession> all;
+  const _Totals(this.all);
+  @override
+  Widget build(BuildContext context) {
+    final cfg = AppState.I.cfg, from = DateTime.now().millisecondsSinceEpoch - 30 * 86400000;
+    final m = [for (final s in all) if (s.end >= from) s];
+    final wh = m.fold<double>(0, (a, s) => a + s.wh);
+    final last = all.take(14).toList().reversed.toList();
+    return Panel(
+      title: 'Last 30 days',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Figs([
+          Fig('Charges', '${m.length}'),
+          Fig('From the mains', f0(_units(wh)), unit: 'units'),
+          Fig('Cost', rs(_units(wh) * cfg.kwhPrice)),
+        ]),
+        if (last.length > 2) ...[
+          const SizedBox(height: 18),
+          Bars(
+            up: [for (final s in last) s.ah],
+            labels: [for (final s in last) '${DateTime.fromMillisecondsSinceEpoch(s.start).day}'],
+            names: [for (final s in last) dayLabel(DateTime.fromMillisecondsSinceEpoch(s.start))],
+            color: Hue.mGreen,
+            height: 130,
+            fmt: f0,
+            read: (i) => '${dayLabel(DateTime.fromMillisecondsSinceEpoch(last[i].start))}: ${f0(last[i].ah)} Ah, ${last[i].socRealStart} to ${last[i].socRealEnd}%, ${dur(last[i].length)}',
+          ),
+          Padding(padding: const EdgeInsets.only(top: 4), child: Text('Ah of the last ${last.length} charges', style: dTiny)),
+        ],
+      ]),
+    );
+  }
+}
+
+class _Places extends StatelessWidget {
+  final List<ChargePlace> places;
+  const _Places(this.places);
+  @override
+  Widget build(BuildContext context) {
+    final top = places.first;
+    return Panel(
+      title: 'Where you charge',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PlaceMap(top.lat, top.lon, color: Hue.mGreen, height: 150),
+        const SizedBox(height: 8),
+        for (final p in places.take(5))
+          Line(p.label.isEmpty ? 'Place ${places.indexOf(p) + 1}' : p.label, '${p.share}%',
+              sub: '${p.n} ${p.n == 1 ? 'charge' : 'charges'}, ${f0(p.kwh)} kWh, about ${f0(p.ahPerH)} A${p.night > p.n / 2 && !p.label.contains('night') ? ', mostly at night' : ''}',
+              onTap: () => go(
+                  context,
+                  SubPage(title: p.label.isEmpty ? 'Charging place' : p.label, children: [
+                    PlaceMap(p.lat, p.lon, color: Hue.mGreen, height: 320),
+                    const SizedBox(height: 12),
+                    Panel(
+                      child: Column(children: [
+                        Line('Charges here', '${p.n}, ${p.share}% of all'),
+                        Line('Energy', '${f0(p.kwh)} kWh'),
+                        Line('Usual current', '${f0(p.ahPerH)} A'),
+                        Line('Usually plugged in at', '${p.socStart}%'),
+                        Line('Last time', dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(p.last))),
+                      ]),
+                    ),
+                  ]))),
+      ]),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  final ChargeSession s;
+  const _Row(this.s);
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => go(context, SessionPage(s)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(s.start)), style: dBody.copyWith(fontWeight: FontWeight.w600)),
+                Text('${s.socRealStart} to ${s.socRealEnd}% in ${dur(s.length)}', style: dSub),
+                _Marks(s),
+              ]),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('${f0(s.ah)} Ah', style: dNum(17)),
+              const SizedBox(height: 5),
+              Text(rs(_units(s.wh) * AppState.I.cfg.kwhPrice), style: dSub),
+            ]),
+            Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.chevron_right, color: C.faint, size: 20)),
+          ]),
+        ),
+      );
+}
+
+class _Others extends StatelessWidget {
+  const _Others();
+  @override
+  Widget build(BuildContext context) => Panel(
+        title: 'Recorded by the car\'s other phones',
+        fold: 'other_charges',
+        child: Column(children: [
+          for (final c in AppState.I.cloud.otherCharges.take(30))
+            Line(dateTimeLabel(DateTime.fromMillisecondsSinceEpoch(((c['start'] as num?) ?? 0).toInt())), '${f0(((c['ah'] as num?) ?? 0).toDouble())} Ah',
+                sub: '${c['soc_start'] ?? '—'} to ${c['soc_end'] ?? '—'}%${'${c['via'] ?? ''}'.isEmpty ? '' : ', by ${c['via']}'}'),
+        ]),
+      );
 }

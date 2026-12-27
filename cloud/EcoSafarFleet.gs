@@ -22,9 +22,43 @@
  */
 
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
+// The server remembers it (Script Properties) the first time it runs with a real key here, so pasting
+// a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 9;
+const VERSION = 10;
+const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
+
+/**
+ * The upload key in use: the one on the line above, or the one remembered from an earlier script.
+ * quick: the small requests that come every few seconds don't store it (Google limits reads and writes per day).
+ */
+function uploadKey_(quick) {
+  const code = String(UPLOAD_KEY || '').trim();
+  const real = code && code !== KEY_PLACEHOLDER;
+  if (real && quick) return code;
+  const props = PropertiesService.getScriptProperties();
+  const kept = props.getProperty('UPLOAD_KEY') || '';
+  if (real && kept !== code) props.setProperty('UPLOAD_KEY', code);
+  return real ? code : kept;
+}
+
+/**
+ * May this phone send? With the upload key, or with the token this server gave it when it registered: a wrong,
+ * mistyped or missing key on the line above must never stop the cars that are already registered.
+ * New phones always need the key. Returns the error text, or null when it is fine.
+ */
+function refused_(body) {
+  const key = uploadKey_(!!(body && (body.poll || body.pos)));
+  if (body && key && body.key === key) return null;
+  if (!body || body.reg || !quickPhone_(body)) return key ? 'wrong key' : 'upload key not set on the server';
+  // pasted without the key and nothing remembered yet: the registered phone has it, so new phones can register again
+  const k = body.key;
+  if (!key && typeof k === 'string' && k.length >= 12 && k !== KEY_PLACEHOLDER) {
+    PropertiesService.getScriptProperties().setProperty('UPLOAD_KEY', k);
+  }
+  return null;
+}
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -70,7 +104,7 @@ const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '' };
  */
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION });
+  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING' });
   return HtmlService.createHtmlOutput(dashboardHtml_())
     .setTitle('EcoSafar Fleet')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -89,7 +123,8 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad json' });
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
-  if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
+  const no = refused_(body);
+  if (no) return json_({ ok: false, error: no });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
   if (body.poll) return json_(phonePoll_(body)); // remote commands, messages, live mode (fast, no spreadsheet)
   if (body.pos) return json_(phonePos_(body)); // live position while the owner watches (fast)
@@ -570,7 +605,7 @@ function store_(b, root, ss) {
   res.samples = appendCsv_(vf, dk, 'battery', b.samples || [],
     'time,voltage_v,current_a,soc_pct,cell_min_v,cell_max_v,batt_temp_c,mos_temp_c,speed_kmh,lat,lon',
     r => [ts_(r[0], tz)].concat(r.slice(1).map(v => (v == null ? '' : v))), props, tz);
-  res.cells = saveCells_(vf, dk, b.status, props, tz);
+  res.cells = Array.isArray(b.cells) ? saveCellRows_(vf, dk, b.cells, props, tz) : saveCells_(vf, dk, b.status, props, tz);
   res.trips = appendRows_(ss, 'Trips', b.trips || [], dk, props, t => {
     const mins = Math.round((t.end - t.start) / 60000);
     return [vid, t.id, ts_(t.start, tz), ts_(t.end, tz), mins, t.km, r2_(t.wh / 1000),
@@ -609,6 +644,20 @@ function saveCells_(vf, dk, st, props, tz) {
     () => [ts_(Number(x.t), tz), x.soc, i, temp == null ? '' : temp, n].concat(x.cells, x.cells.map((v, j) => (ir[j] == null ? '' : ir[j]))), props, tz);
   if (done) props.setProperty(dk + ':cellmark', mark);
   return done;
+}
+
+/**
+ * App 3.0 and later (server v10): the phone stores all cells itself at every percent, also without
+ * internet, and sends them as rows [time, SOC the BMS showed, A, °C, [V...], [mΩ...]], oldest first.
+ */
+function saveCellRows_(vf, dk, rows, props, tz) {
+  const ok = rows.filter(r => Array.isArray(r) && Number(r[0]) > 0 && Array.isArray(r[4]) && r[4].length > 0 && r[4].length <= 32 &&
+    r[4].every(v => v > 1.5 && v < 4.5)).sort((a, b) => a[0] - b[0]);
+  if (!ok.length) return 0;
+  const names = k => ok[0][4].map((v, j) => k + (j + 1)).join(',');
+  const num = v => (typeof v === 'number' && isFinite(v) ? v : '');
+  return appendCsv_(vf, dk, 'cells', ok, 'time,soc_pct,current_a,temp_c,cells,' + names('v') + ',' + names('ir_mohm_'),
+    r => [ts_(Number(r[0]), tz), num(r[1]), num(r[2]), num(r[3]), r[4].length].concat(r[4], r[4].map((v, j) => num((r[5] || [])[j]))), props, tz);
 }
 
 /** Appends rows to one CSV text file per day. Skips rows already stored. */

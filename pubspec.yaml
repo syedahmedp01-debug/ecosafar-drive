@@ -1,7 +1,7 @@
 name: ecosafar_drive
 description: EcoSafar Drive - EV battery, trips and fleet logging for JK BMS.
 publish_to: 'none'
-version: 2.8.0+9
+version: 3.0.0+10
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -13,7 +13,6 @@ dependencies:
   permission_handler: ^11.3.1
   sqflite: ^2.3.3
   path: ^1.9.0
-  fl_chart: ^0.69.0
   http: ^1.2.2
   crypto: ^3.0.5
   url_launcher: ^6.3.0
@@ -23,6 +22,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # tests only: the app's database on a computer (2.x of sqlite3: plain ffi, nothing is built or downloaded)
+  sqflite_common_ffi: '>=2.3.4 <2.3.7'
+  sqlite3: ^2.4.7
 
 flutter:
   uses-material-design: true
