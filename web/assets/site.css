@@ -75,7 +75,7 @@ footer{background:var(--night);color:#c9dde6;padding-block:34px;display:flex;fle
 /* Urdu: written from right to left in Nastaliq, which needs taller lines */
 [lang=ur] body{font-family:Barlow,Nastaliq,"Noto Nastaliq Urdu","Jameel Noori Nastaleeq",serif;line-height:2.15}[lang=ur] h1{font-size:clamp(33px,5.4vw,78px);line-height:1.85;letter-spacing:0}[lang=ur] h2{font-size:clamp(27px,3.5vw,48px);line-height:1.95;letter-spacing:0}[lang=ur] h3,[lang=ur] .cols h3{letter-spacing:0;line-height:1.9;font-size:clamp(23px,2.4vw,32px)}
 [lang=ur] .btn,[lang=ur] .my,[lang=ur] .seg span,[lang=ur] summary,[lang=ur] .cols ul,[lang=ur] .meter,[lang=ur] .cut span{line-height:1.9}[lang=ur] .btn{padding-block:4px}[lang=ur] .my{padding-block:2px}[lang=ur] .meter span{line-height:2}[lang=ur] .meter b{line-height:1.1}[lang=ur] .say{align-items:center}[lang=ur] .big strong{line-height:1.05}[lang=ur] .town b{line-height:1.9;bottom:19px}[lang=ur] .town.lo b{top:20px}[lang=ur] .pass{background:linear-gradient(260deg,#fff 0 28%,var(--sky) 28%)}[lang=ur] .card{transform:rotate(2.5deg)}[lang=ur] input::placeholder{line-height:2}[lang=ur] .text h2{line-height:2}
-html:not([lang=ur]) [lang=ur]{font-family:Barlow,Nastaliq,"Noto Nastaliq Urdu",serif}
+html:not([lang=ur]) [lang=ur]{font-family:Barlow,Nastaliq,"Noto Nastaliq Urdu",serif}html:not([lang=ur]) .lang{font-family:Barlow,UrduWord,"Noto Nastaliq Urdu",serif}
 @media(max-width:900px){[lang=ur] .pass{background:linear-gradient(#fff 0 190px,var(--sky) 190px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
 @media print{.top,.stage,.phone{display:none}}

@@ -3,7 +3,7 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#071520;--card:#0f222e;--ink:#eaf4f8;--soft:#9ab3bf;--line:#1d3442;--fill:#162c39;--green:#6abf00;--good:#8fdc3a;--blue:#2bb4e6;--amber:#ffb020;--red:#ff6a6e;--violet:#a08be8}.leaflet-tile-pane{filter:invert(1) hue-rotate(190deg) brightness(.92) contrast(.86) saturate(.6)}}
 *{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-[lang=ur] body,[lang=ur] button,[lang=ur] input{font-family:Barlow,Nastaliq,"Noto Nastaliq Urdu",serif}[lang=ur] body{line-height:2}
+[lang=ur] body,[lang=ur] button,[lang=ur] input{font-family:Barlow,Nastaliq,"Noto Nastaliq Urdu",serif}html:not([lang=ur]) :is(#lang,.langs,[data-v=ur]){font-family:Barlow,UrduWord,"Noto Nastaliq Urdu",serif}[lang=ur] body{line-height:2}
 h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}h1,h2,h3{font-weight:600;line-height:1.2}[lang=ur] :is(h1,h2,h3){line-height:1.9}small{font-size:.72em;font-weight:500;color:var(--soft)}
 button,input,a{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}

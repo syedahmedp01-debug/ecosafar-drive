@@ -7,7 +7,7 @@ eco.woff2 (DM Serif Display, only the letters of the EcoSafar wordmark)
 Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'.
 Copyright 2019 Google LLC.
 
-nastaliq.woff2 (Noto Nastaliq Urdu)
+nastaliq.woff2 and urdu-word.woff2, which has only one word of it (Noto Nastaliq Urdu)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/nastaliq)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
