@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../core/clock.dart';
 import '../data/config.dart';
 import 'ble_link.dart';
 import 'jk_protocol.dart';
@@ -55,7 +56,7 @@ class BmsService extends ChangeNotifier {
   });
 
   bool get live => state == LinkState.connected || state == LinkState.demo;
-  bool get streaming => live && lastFrameAt != null && DateTime.now().difference(lastFrameAt!).inSeconds < 15;
+  bool get streaming => live && lastFrameAt != null && clockNow().difference(lastFrameAt!).inSeconds < 15;
   String get deviceName => cfg.bmsName.isNotEmpty ? cfg.bmsName : (info?.model ?? 'JK BMS');
 
   JkLayout get layout {
@@ -65,7 +66,7 @@ class BmsService extends ChangeNotifier {
 
   void _log(String s, {bool stamp = true}) {
     if (stamp) {
-      final t = DateTime.now();
+      final t = clockNow();
       s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
           '${t.second.toString().padLeft(2, '0')}  $s';
     }
@@ -163,7 +164,7 @@ class BmsService extends ChangeNotifier {
 
   Future<void> _onReady() async {
     final session = ++_session;
-    connectedAt = DateTime.now();
+    connectedAt = clockNow();
     _asm.reset();
     _events.add('bms_connected');
     await Future.delayed(const Duration(milliseconds: 250));
@@ -303,7 +304,7 @@ class BmsService extends ChangeNotifier {
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
       if (session != _session || state != LinkState.connected) return;
       ticks++;
-      final age = lastFrameAt == null ? 999 : DateTime.now().difference(lastFrameAt!).inSeconds;
+      final age = lastFrameAt == null ? 999 : clockNow().difference(lastFrameAt!).inSeconds;
       if (age > 6) {
         if (info == null && ticks % 3 == 1) unawaited(_send(jkCommand(kCmdDeviceInfo)));
         unawaited(_send(jkCommand(kCmdCellInfo)));
@@ -357,7 +358,7 @@ class BmsService extends ChangeNotifier {
 
   void _onFrame(Uint8List f) {
     lastFrame = f;
-    lastFrameAt = DateTime.now();
+    lastFrameAt = clockNow();
     framesOk++;
     switch (f[4]) {
       case 0x03:
@@ -413,7 +414,7 @@ class BmsService extends ChangeNotifier {
           debugPrint('BMS: live frames=$framesOk V=${d.voltage.toStringAsFixed(2)} '
               'I=${d.current.toStringAsFixed(1)} soc=${d.soc} cells=${d.cells.length}');
         }
-        final now = DateTime.now();
+        final now = clockNow();
         if (now.difference(_lastNotify).inMilliseconds > 450) {
           _lastNotify = now;
           notifyListeners();
@@ -501,9 +502,9 @@ class BmsService extends ChangeNotifier {
     _demoTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       final d = _demo!.step(kDemoSpeed / 10, onDemoSpeed);
       last = d;
-      lastFrameAt = DateTime.now();
+      lastFrameAt = clockNow();
       _data.add(d);
-      final now = DateTime.now();
+      final now = clockNow();
       if (now.difference(_lastNotify).inMilliseconds > 900) {
         _lastNotify = now;
         notifyListeners();
@@ -535,7 +536,7 @@ class _Demo {
   final rnd = math.Random(7);
   double soc = 62, speed = 0, phaseT = 0;
   int phase = 0;
-  DateTime clock = DateTime.now();
+  DateTime clock = clockNow();
   late final List<double> r = List.generate(n, (i) => i == 6 ? 0.00085 : 0.00042 + (i % 5) * 0.00002);
   late final List<double> off = List.generate(n, (i) => ((i % 7) - 3) * 0.004);
   _Demo(this.n, this.ratedAh);

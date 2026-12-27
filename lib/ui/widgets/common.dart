@@ -10,15 +10,22 @@ Future<bool> requireAdmin(BuildContext context) async {
   if (a.unlocked) return true;
   final ctrl = TextEditingController();
   String? err;
+  var busy = false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(builder: (c, setS) {
-      void go() {
-        final e = a.unlock(ctrl.text);
+      Future<void> go() async {
+        if (busy) return;
+        setS(() => busy = true);
+        final e = await a.unlock(ctrl.text);
+        if (!c.mounted) return;
         if (e == null) {
           Navigator.pop(c, true);
         } else {
-          setS(() => err = e);
+          setS(() {
+            err = e;
+            busy = false;
+          });
         }
       }
 
@@ -43,7 +50,7 @@ Future<bool> requireAdmin(BuildContext context) async {
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: go, child: const Text('Unlock')),
+          FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Checking…' : 'Unlock')),
         ],
       );
     }),

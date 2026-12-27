@@ -73,3 +73,6 @@ String thousands(num x, {int decimals = 0}) {
 }
 
 String clampText(String s, int n) => s.length <= n ? s : '${s.substring(0, math.max(0, n - 1))}…';
+
+/// "1 trip", "12 trips".
+String count(int n, String what) => '${thousands(n)} $what${n == 1 ? '' : 's'}';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// EcoSafar design tokens (brand: green #6ABF00, sky blue #00B5E2).
 ///
@@ -113,6 +114,7 @@ ThemeData buildTheme() {
     canvasColor: C.bg,
     dividerColor: C.line,
     appBarTheme: AppBarTheme(
+      systemOverlayStyle: barStyle(C.dark),
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -197,3 +199,12 @@ class PageBackground extends StatelessWidget {
         child: child,
       );
 }
+
+/// Android's status and navigation bar on this theme. [lightIcons] = what is behind the status bar is dark.
+SystemUiOverlayStyle barStyle(bool lightIcons) => SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: lightIcons ? Brightness.dark : Brightness.light,
+      statusBarIconBrightness: lightIcons ? Brightness.light : Brightness.dark,
+      systemNavigationBarColor: C.dark ? const Color(0xFF101E29) : const Color(0xFFFFFFFF),
+      systemNavigationBarIconBrightness: C.dark ? Brightness.light : Brightness.dark,
+    );

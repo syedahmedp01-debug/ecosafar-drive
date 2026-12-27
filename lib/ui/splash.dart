@@ -16,7 +16,7 @@ class Splash extends StatefulWidget {
 }
 
 class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
   AppLifecycleListener? _life;
   Timer? _fallback;
   bool _started = false;
@@ -51,7 +51,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
     _started = true;
     _fallback?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 250), () {
+      Future.delayed(const Duration(milliseconds: 80), () {
         if (mounted) c.forward().whenComplete(widget.onDone);
       });
     });

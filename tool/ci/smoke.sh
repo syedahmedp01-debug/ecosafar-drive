@@ -11,6 +11,7 @@ adb wait-for-device
 # caught (process check + crash buffer).
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put global anr_show_background 0
+adb shell settings put secure immersive_mode_confirmations confirmed # no "Viewing full screen" hint over the driving display
 adb install -r -g "$APK" || { echo "INSTALL FAILED"; exit 1; }
 ADMIN_APK="$(dirname "$APK")/admin-release.apk"
 [ -f "$ADMIN_APK" ] && { adb install -r -g "$ADMIN_APK" || { echo "ADMIN INSTALL FAILED"; exit 1; }; }

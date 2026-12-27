@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:ecosafar_drive/core/clock.dart';
+import 'package:ecosafar_drive/sensors/gps_service.dart';
 import 'package:ecosafar_drive/sensors/speed_filter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,6 +104,108 @@ void main() {
       if (i > 15) speeds.add(s);
     }
     expect(speeds.reduce((a, b) => a + b) / speeds.length, closeTo(40, 5));
+  });
+
+  test('a phone that says 0 km/h all the way: speed and kilometres come from the positions', () {
+    final r = math.Random(8), g = GpsService();
+    var t = DateTime(2026, 12, 12, 9), north = 0.0;
+    clockNow = () => t;
+    addTearDown(() => clockNow = DateTime.now);
+    void fix() {
+      t = t.add(const Duration(seconds: 2));
+      final (la, lo) = at(north + r.nextDouble() * 6 - 3, r.nextDouble() * 6 - 3);
+      g.feed({'t': t.millisecondsSinceEpoch, 'lat': la, 'lon': lo, 'spd': 0.0, 'acc': 5.0, 'hdg': 0.0, 'prov': 'gps'});
+    }
+
+    for (var i = 0; i < 30; i++) {
+      fix();
+    }
+    expect(g.odoKm, 0);
+    final speeds = <double>[];
+    for (var i = 0; i < 150; i++) {
+      north += 40 / 3.6 * 2;
+      fix();
+      if (i > 15) speeds.add(g.speedKmh);
+    }
+    expect(speeds.reduce((a, b) => a + b) / speeds.length, closeTo(40, 4));
+    expect(g.odoKm, closeTo(300 * 40 / 3600, 0.35)); // the first seconds are missing
+    for (var i = 0; i < 20; i++) {
+      fix();
+    }
+    expect(g.speedKmh, 0);
+    final km = g.odoKm;
+    for (var i = 0; i < 900; i++) {
+      fix();
+    }
+    expect(g.odoKm, closeTo(km, 0.01));
+    g.dispose();
+  });
+
+  test('a first position far away (other city, wrong fix) does not switch the speed off', () {
+    for (final km in [3.0, 40.0, 12000.0]) {
+      final g = GpsService();
+      var t = DateTime(2026, 12, 12, 9), north = 0.0;
+      clockNow = () => t;
+      addTearDown(() => clockNow = DateTime.now);
+      void fix(double off, double kmh) {
+        t = t.add(const Duration(seconds: 2));
+        north += kmh / 3.6 * 2;
+        final (la, lo) = at(north, off);
+        g.feed({'t': t.millisecondsSinceEpoch, 'lat': la, 'lon': lo, 'spd': kmh / 3.6, 'acc': 5.0, 'hdg': 0.0, 'prov': 'gps'});
+      }
+
+      for (var i = 0; i < 5; i++) {
+        fix(-km * 1000, 0);
+      }
+      int? seen;
+      for (var i = 0; i < 150; i++) {
+        fix(0, 40);
+        if (seen == null && g.speedKmh > 30) seen = i * 2;
+      }
+      expect(seen, isNotNull, reason: '$km km away: never any speed');
+      expect(seen!, lessThan(45), reason: '$km km away');
+      expect(g.speedKmh, closeTo(40, 1));
+      expect(g.odoKm, closeTo(300 * 40 / 3600, 0.5), reason: '$km km away');
+      g.dispose();
+    }
+  });
+
+  test('a phone lying still that says 0 km/h: wandering and shifts stay at 0', () {
+    for (final seed in [1, 2, 3, 4, 5]) {
+      final f = SpeedFilter(), d = Drift(seed, seed < 4 ? 10 : 16), r = math.Random(seed);
+      var t = DateTime(2026, 12, 12, 9), moving = 0, dn = 0.0;
+      for (var i = 0; i < 1800; i++) {
+        t = t.add(const Duration(seconds: 2));
+        if (r.nextInt(200) == 0) dn += r.nextDouble() * 160 - 80; // the whole position shifts
+        final (n, e) = d.next();
+        final (la, lo) = at(n + dn, e);
+        if (f.add(t, la, lo, r.nextDouble() * 1.5, 10) > 3) moving += 2;
+      }
+      expect(moving, lessThanOrEqualTo(60), reason: 'seed $seed: $moving s of false movement in an hour');
+    }
+  });
+
+  test('a car that brakes to a stop shows 0 at once, not its average', () {
+    final f = SpeedFilter();
+    var t = DateTime(2026, 12, 12, 9), north = 0.0, max = 0.0;
+    void fix(double kmh) {
+      t = t.add(const Duration(seconds: 2));
+      north += kmh / 3.6 * 2;
+      final (la, lo) = at(north, 0);
+      final s = f.add(t, la, lo, kmh, 5);
+      if (kmh == 0) max = math.max(max, s);
+    }
+
+    for (var i = 0; i < 40; i++) {
+      fix(50);
+    }
+    for (final v in [40.0, 25.0, 10.0]) {
+      fix(v);
+    }
+    for (var i = 0; i < 30; i++) {
+      fix(0);
+    }
+    expect(max, 0);
   });
 
   test('tower and Wi-Fi positions, and a single wild jump, never count as movement', () {

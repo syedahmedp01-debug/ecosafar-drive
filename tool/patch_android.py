@@ -22,7 +22,7 @@ def copy_tree(src: pathlib.Path, dst: pathlib.Path):
 
 # 1. Kotlin sources (replaces the template MainActivity)
 SRC = ROOT / 'tool' / 'android' / 'kotlin'
-REQUIRED = ['CarCompanion.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
+REQUIRED = ['NetWatch.kt', 'CarCompanion.kt', 'Revive.kt', 'PhoneHealth.kt', 'NativeGps.kt', 'Radios.kt', 'App.kt', 'MainActivity.kt', 'LoggerService.kt', 'BootReceiver.kt', 'NativeBridge.kt', 'Alerts.kt',
             'CrashLog.kt', 'BleLink.kt', 'BleChannel.kt']
 missing = [f for f in REQUIRED if not (SRC / f).exists()]
 if missing:
@@ -88,6 +88,10 @@ components = '''        <service
             </intent-filter>
         </receiver>
         <receiver android:name=".ReviveReceiver" android:exported="false" />
+        <service
+            android:name=".SyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 '''
 if 'LoggerService' not in s:
     s = s.replace('</application>', components + '    </application>', 1)
