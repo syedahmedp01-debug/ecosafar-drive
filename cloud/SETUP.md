@@ -27,7 +27,8 @@ Everything is stored in **your own Google Drive**. Nobody else (not even the app
    - Who has access: **Anyone**
 
    Click **Deploy** › **Authorize access** › choose your account › **Advanced** ›
-   **Go to EcoSafar Fleet (unsafe)** › **Allow**. (Google shows this for every private script; this one is yours.)
+   **Go to EcoSafar Fleet (unsafe)** › **tick every box** › **Continue** (or **Allow**). (Google shows this for every
+   private script; this one is yours.) A box left empty is a permission the server does not have.
 5. Copy the **Web app URL** (it ends in `/exec`).
 
 ## 2. Build the link into both apps (GitHub secrets)
@@ -72,12 +73,26 @@ When it is green, both apps on the release page have the link built in.
 - **Notifications** (admin app 3.0): Settings > Notifications. Your phone looks at the cars about every 15 minutes
   while the app is closed. This needs nothing on the server.
 
+## When the AI says that Google has not allowed the internet
+
+Asking the AI needs one Google permission that nothing else uses: *Connect to an external service*. Google asks for it
+in your script, not in the apps, and lets you leave its box empty. Then the cars, the map and the reports work and only the
+AI is refused. Deploying again does not always ask for it. Give it once, with the **Google account the script belongs to**
+(with another account it changes nothing):
+
+- **EcoSafar Admin 3.0.1 or the web dashboard, with server version 11:** tap **Allow on Google** where the message is. It
+  opens Google's own page and names the account to choose. Tick every box, come back, and the AI goes on by itself.
+- **In the script editor (version 11):** choose **allowInternet** in the list next to *Run* and press **Run**. Tick every
+  box Google shows. The log below the code then says `DONE`, or which account to use instead.
+
+`?json=1` at the end of the web-app link says `"internet":"allowed"` or `"NOT ALLOWED"`.
+
 ## AI insights and corrections (server version 7)
 
 - **AI insights:** EcoSafar Admin › **Settings › AI insights**, paste a key from Google AI Studio
   (aistudio.google.com/apikey, the free tier is enough). It is stored only in this
-  script's properties. The script now asks the internet for the AI's answer, so Google asks you to **authorize again**
-  when you deploy version 7. On the free tier Google may use what is sent to
+  script's properties. The AI is the one part that needs Google's permission for the internet: see the section above
+  if it is missing. On the free tier Google may use what is sent to
   improve its products and people may read it, so no names, phone numbers, car numbers, places or trip times are sent.
 - **Correct a value:** a car's page › **Battery health › Correct a value**. The measured value, your reason and the
   history stay in the *Calibration* tab, and the customer gets a message with both values.
@@ -107,10 +122,10 @@ Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
 Don't use *New deployment* for an update: it makes a second link, and the phones go on using the first one.
 
-**To check after an update:** open the link with `?json=1` at the end. It shows the version and whether the upload key
-is set. Then look at *Last seen* in EcoSafar Admin: a car that is on should be a few minutes old at most. If uploads
-were refused for a while nothing is lost: the phones keep everything and send it, at the latest 30 minutes after the
-server accepts them again.
+**To check after an update:** open the link with `?json=1` at the end. It shows the version, whether the upload key
+is set, and whether Google allows the internet (for the AI). Then look at *Last seen* in EcoSafar Admin: a car that is
+on should be a few minutes old at most. If uploads were refused for a while nothing is lost: the phones keep everything
+and send it, at the latest 30 minutes after the server accepts them again.
 
 (Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
 Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard/`.
@@ -123,7 +138,8 @@ A car registered twice can have its old history copied into the entry in use (`c
 Days already recorded are worked through the first few times a car is opened.
 Version 10 takes the cells at every percent from the driver app 3.0 itself, so the percents driven without internet
 are not missing, and accepts registered phones by their own token when the upload key line is wrong. Older apps and
-older servers go on working as before.)
+older servers go on working as before.
+Version 11 says what is missing when Google has not allowed the internet, and gives the apps a link to Google's page for it.)
 
 ## Notes
 

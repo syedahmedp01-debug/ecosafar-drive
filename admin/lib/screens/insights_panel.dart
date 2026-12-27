@@ -5,6 +5,7 @@ import '../api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../ui/widgets/kit.dart';
+import '../widgets/allow_card.dart';
 import '../widgets/sections.dart';
 
 class FindingTile extends StatelessWidget {
@@ -54,6 +55,7 @@ class _InsightsPanelState extends State<InsightsPanel> {
   Map<String, dynamic>? ai;
   bool busy = false;
   String? err;
+  NetBlock? block;
 
   @override
   void initState() {
@@ -71,14 +73,19 @@ class _InsightsPanelState extends State<InsightsPanel> {
     if (!peek) {
       setState(() {
         busy = true;
-        err = null;
+        err = block = null;
       });
     }
     try {
       final r = await Api.I.insights(widget.vehicle, peek: peek, fresh: !peek);
       if (mounted && r['summary'] != null) setState(() => ai = r);
     } catch (e) {
-      if (mounted && !peek) setState(() => err = '$e');
+      if (mounted && !peek) {
+        setState(() {
+          block = e is ApiError ? e.block : null;
+          if (block == null) err = '$e';
+        });
+      }
     } finally {
       if (mounted && !peek) setState(() => busy = false);
     }
@@ -108,9 +115,10 @@ class _InsightsPanelState extends State<InsightsPanel> {
         Text('${ai!['summary']}', style: tBody),
         for (final f in asMaps(ai!['findings'])) FindingTile(Finding.from(f)),
         const Hint('Written by AI from this car\'s numbers. Check it before you act on it.'),
-      ] else if (widget.version >= 7 && err == null)
+      ] else if (widget.version >= 7 && err == null && block == null)
         Text('Google\'s Gemini reads this car\'s battery, trips and charging and tells you what stands out. No names, numbers or places are sent.',
             style: tSmall),
+      if (block != null) AllowCard(block!, onAllowed: _load),
       if (err != null) Hint(err!, color: C.warn, icon: Icons.info_outline),
     ]);
   }

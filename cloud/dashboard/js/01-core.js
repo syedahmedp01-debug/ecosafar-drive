@@ -90,7 +90,7 @@ applyTheme();
 function api(action, args) {
   const body = Object.assign({action: action, password: S.pw}, args || {});
   return new Promise((resolve, reject) => {
-    const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); reject(e); };
+    const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); e.net = r && r.needAllow ? r : null; reject(e); };
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(done).withFailureHandler(e => reject(new Error(e && e.message ? e.message : String(e)))).dashboardCall(body);
     } else {
