@@ -9,7 +9,7 @@ A.setLang(q.get('lang') || keep('es_lang') || 'en');
 const T = A.T = (k, v) => { let s = W[k] ? W[k][A.lang === 'ur' ? 1 : 0] : k; Object.keys(v || {}).forEach(x => { s = s.split('{' + x + '}').join(v[x]); }); return s; };
 const n = A.n = v => { const x = typeof v === 'number' ? v : v == null || v === '' ? NaN : Number(v); return isFinite(x) ? x : null; };
 A.f = (v, d) => { const x = n(v); return x == null ? '–' : x.toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
-A.u = (v, d, unit) => '<bdi class="v">' + A.f(v, d) + '</bdi>' + (unit ? ' <small>' + unit + '</small>' : '');
+A.u = (v, d, unit) => { const x = '<bdi class="v">' + A.f(v, d) + '</bdi>' + (unit ? ' <small>' + unit + '</small>' : ''); return unit && !/[\u0600-\u06ff]/.test(unit) ? '<bdi dir="ltr">' + x + '</bdi>' : x; };
 A.rs = v => '<bdi dir="ltr">Rs ' + A.f(v) + '</bdi>';
 let shift = 0, t0 = Date.now();
 A.now = () => (A.demo ? A.demoNow + Date.now() - t0 : Date.now());

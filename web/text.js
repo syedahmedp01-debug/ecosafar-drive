@@ -19,7 +19,7 @@ module.exports = {
   lead: [
     'We take out the engine and fit an electric motor and a 23.4 kWh battery. The body, the gearbox and the way you drive it stay.',
     'ہم انجن نکال کر بجلی کی موٹر اور 23.4 کلو واٹ آور کی بیٹری لگاتے ہیں۔ گاڑی، گیئر باکس اور چلانے کا طریقہ وہی رہتا ہے۔'],
-  cta_ask: ['Ask about your car', 'اپنی گاڑی کا پوچھیں'],
+  cta_ask: ['Ask about your car', 'اپنی گاڑی کے بارے میں پوچھیں'],
   cta_save: ['What would I save?', 'میری بچت کتنی ہوگی؟'],
   drag: ['Drag to compare', 'کھینچ کر دیکھیں'],
   drag_label: ['Compare the petrol car on the left with the electric car on the right', 'بائیں طرف پیٹرول والی گاڑی اور دائیں طرف بجلی والی گاڑی کا موازنہ کریں'],
@@ -29,7 +29,7 @@ module.exports = {
 
   save_h: ['What stays in your pocket', 'جو آپ کی جیب میں رہے گا'],
   save_month: ['every month', 'ہر مہینے'],
-  save_p: ['Move the slider to the distance you drive. Change the prices if yours are different.', 'سلائیڈر کو اتنے کلومیٹر پر لائیں جتنا آپ چلتے ہیں۔ آپ کے ریٹ مختلف ہوں تو بدل دیں۔'],
+  save_p: ['Move the slider to the distance you drive. Change the prices if yours are different.', 'سلائیڈر اتنے کلومیٹر پر لائیں جتنے آپ مہینے میں چلاتے ہیں۔ آپ کے ریٹ مختلف ہوں تو بدل دیں۔'],
   km_month: ['Kilometres a month', 'ایک مہینے میں کلومیٹر'],
   petrol: ['Petrol', 'پیٹرول'],
   electric: ['Electricity', 'بجلی'],
@@ -72,7 +72,7 @@ module.exports = {
   goes: ['Goes', 'نکل جاتا ہے'],
   comes: ['Comes', 'لگ جاتا ہے'],
   stays: ['Stays', 'وہی رہتا ہے'],
-  goes_l: [['The petrol engine and its radiator', 'The fuel tank and the exhaust', 'Engine oil, filters and spark plugs'], ['پیٹرول انجن اور ریڈی ایٹر', 'پیٹرول کی ٹینکی اور سائلنسر', 'انجن آئل، فلٹر اور پلگ']],
+  goes_l: [['The petrol engine and its radiator', 'The fuel tank and the exhaust', 'Engine oil, filters and spark plugs'], ['پیٹرول انجن اور ریڈی ایٹر', 'پیٹرول کی ٹینکی اور سائلنسر', 'انجن آئل، فلٹر اور اسپارک پلگ']],
   comes_l: [
     ['A 10 kW motor with 100 Nm peak. It gives energy back when you slow down', '24 lithium iron phosphate cells: 305 Ah, 76.8 V, 23.4 kWh', 'A battery computer (BMS) that guards every cell against overcharging, deep discharge and heat', 'A charger for your house connection'],
     ['10 کلو واٹ کی موٹر، زیادہ سے زیادہ 100 نیوٹن میٹر۔ رفتار کم کرنے پر بجلی واپس دیتی ہے', '24 لیتھیم آئرن فاسفیٹ سیل: 305 ایمپیئر آور، 76.8 وولٹ، 23.4 کلو واٹ آور', 'بیٹری کا کمپیوٹر (بی ایم ایس) جو ہر سیل کو اوور چارج، زیادہ خالی ہونے اور گرمی سے بچاتا ہے', 'گھر کی بجلی سے چلنے والا چارجر']],
@@ -95,7 +95,7 @@ module.exports = {
   pass_h: ['A battery with papers', 'بیٹری، کاغذات کے ساتھ'],
   pass_p: [
     'Switch on the battery passport and your battery gets its own page: measured capacity, cycles, resistance of every cell, and what is normal for its age. Print the code for the car. A buyer scans it and sees the measured facts, not a promise.',
-    'بیٹری پاسپورٹ آن کریں تو آپ کی بیٹری کا اپنا صفحہ بن جاتا ہے: ناپی ہوئی گنجائش، سائیکل، ہر سیل کی مزاحمت، اور اس عمر میں کیا عام ہے۔ کوڈ چھاپ کر گاڑی میں لگا دیں۔ خریدار اسکین کر کے ناپی ہوئی باتیں دیکھتا ہے، وعدے نہیں۔'],
+    'بیٹری پاسپورٹ آن کریں تو آپ کی بیٹری کا اپنا صفحہ بن جاتا ہے: ناپی ہوئی گنجائش، سائیکل، ہر سیل کی مزاحمت، اور یہ کہ اس عمر کی بیٹری کے لیے کیا نارمل ہے۔ کوڈ چھاپ کر گاڑی میں لگا دیں۔ خریدار اسکین کر کے ناپی ہوئی باتیں دیکھتا ہے، وعدے نہیں۔'],
   pass_open: ['See a sample passport', 'نمونے کا پاسپورٹ دیکھیں'],
   pass_scan: ['Scan me', 'اسکین کریں'],
 
@@ -117,8 +117,8 @@ module.exports = {
       ['کیا ایکو سفر میری گاڑی بند کر سکتا ہے؟', 'جی ہاں، اور یہ ہم خریدنے سے پہلے بتاتے ہیں۔ یہ حفاظت اور سروس کے لیے ہے۔ چلتی گاڑی کی بجلی کبھی بند نہیں ہوتی، اور ایپ پہلے بتا دیتی ہے۔'],
       ['میں کہاں جاتا ہوں، یہ کون دیکھتا ہے؟', 'آپ، وہ فون اور براؤزر جن میں آپ لاگ اِن کریں، اور آپ کی اجازت سے ایکو سفر، صرف وارنٹی، سروس اور حفاظت کے لیے۔ آپ شیئر کیے بغیر بھی گاڑی چلا سکتے ہیں، اور جب چاہیں شیئر کرنا بند کر سکتے ہیں۔'],
       ['میرے پاس آئی فون ہے۔', 'جو فون گاڑی کے ساتھ رہتا ہے وہ اینڈرائیڈ ہونا چاہیے، کیونکہ وہ سارا دن بلوٹوتھ پر بیٹری پڑھتا ہے۔ باقی سب آئی فون یا کمپیوٹر استعمال کر سکتے ہیں: میری گاڑی براؤزر میں کھلتی ہے۔'],
-      ['رجسٹریشن کے کاغذات کا کیا ہوگا؟', 'تبدیل شدہ گاڑیوں کے اصول نئے ہیں اور ہر جگہ مختلف ہیں۔ فیصلہ کرنے سے پہلے اپنی گاڑی کے بارے میں ہم سے پوچھ لیں۔'],
-      ['کیا آپ دوسری گاڑیاں بھی کرتے ہیں؟', 'ابھی ہم سوزوکی مہران بناتے ہیں۔ کوئی اور گاڑی ذہن میں ہو تو ہمیں لکھیں۔'],
+      ['رجسٹریشن کے کاغذات کا کیا ہوگا؟', 'تبدیل شدہ گاڑیوں کے قوانین نئے ہیں اور ہر جگہ مختلف ہیں۔ فیصلہ کرنے سے پہلے اپنی گاڑی کے بارے میں ہم سے پوچھ لیں۔'],
+      ['کیا آپ دوسری گاڑیاں بھی تبدیل کرتے ہیں؟', 'ابھی ہم صرف سوزوکی مہران تبدیل کرتے ہیں۔ کوئی اور گاڑی ذہن میں ہو تو ہمیں لکھیں۔'],
     ]],
 
   ask_h: ['Tell us about your car', 'اپنی گاڑی کے بارے میں بتائیں'],

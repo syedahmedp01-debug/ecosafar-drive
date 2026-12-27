@@ -15,7 +15,8 @@
   // ---- numbers and dates. n(): a number or null, whatever comes in
   const n = A.n = v => { const x = typeof v === 'number' ? v : v == null || v === '' ? NaN : Number(v); return isFinite(x) ? x : null; };
   A.f = (v, d) => { const x = n(v); return x == null ? '–' : x.toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
-  A.u = (v, d, unit) => '<bdi class="v">' + A.f(v, d) + '</bdi>' + (unit ? ' <small>' + unit + '</small>' : '');
+  // a figure and its unit: "27 °C" stays in this order in Urdu as well, "5 سال" is read from the right
+  A.u = (v, d, unit) => { const x = '<bdi class="v">' + A.f(v, d) + '</bdi>' + (unit ? ' <small>' + unit + '</small>' : ''); return unit && !/[\u0600-\u06ff]/.test(unit) ? '<bdi dir="ltr">' + x + '</bdi>' : x; };
   A.rs = v => '<bdi dir="ltr">Rs ' + A.f(v) + '</bdi>';
   let shift = 0, t0 = Date.now();
   A.now = () => (A.demo ? A.demoNow + Date.now() - t0 : Date.now());
