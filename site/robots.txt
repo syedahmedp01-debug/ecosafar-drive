@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /fleet/
+Disallow: /live/
+Disallow: /my/
+Sitemap: https://ecosafar.pages.dev/sitemap.xml

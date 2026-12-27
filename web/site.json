@@ -1,0 +1,51 @@
+{
+  "name": "EcoSafar",
+  "url": "https://ecosafar.pages.dev",
+  "phone": "+923477270639",
+  "phone_show": "0347 7270639",
+  "petrol": 305,
+  "petrol_date": "25 December 2026",
+  "petrol_date_ur": "25 دسمبر 2026",
+  "unit": 60,
+  "apk": "https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk",
+  "roads": [
+    {
+      "no": "M-1",
+      "kind": "m",
+      "stops": [
+        ["Taxila", "ٹیکسلا", 35, 516],
+        ["Attock", "اٹک", 88, 357],
+        ["Nowshera", "نوشہرہ", 145, 292],
+        ["Peshawar", "پشاور", 182, 341]
+      ]
+    },
+    {
+      "no": "N-5",
+      "kind": "n",
+      "stops": [
+        ["Rawat", "روات", 29, 577],
+        ["Gujar Khan", "گوجر خان", 59, 460],
+        ["Jhelum", "جہلم", 115, 232],
+        ["Gujrat", "گجرات", 170, 245],
+        ["Gujranwala", "گوجرانوالہ", 215, 226],
+        ["Lahore", "لاہور", 284, 213]
+      ]
+    },
+    {
+      "no": "N-35",
+      "kind": "n",
+      "stops": [
+        ["Haripur", "ہری پور", 74, 531],
+        ["Abbottabad", "ایبٹ آباد", 112, 1365],
+        ["Mansehra", "مانسہرہ", 134, 1088]
+      ]
+    },
+    {
+      "no": "N-75",
+      "kind": "n",
+      "stops": [
+        ["Murree", "مری", 52, 2174]
+      ]
+    }
+  ]
+}

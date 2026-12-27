@@ -9,12 +9,13 @@ const zlib = require('zlib');
 const vm = require('vm');
 const crypto = require('crypto');
 
-function load(uploadKey = 'test-key-123', startProps = {}) {
+function load(uploadKey = 'test-key-123', startProps = {}, frozen = 0) {
   const web = { calls: [], reply: () => ({ code: 500, body: '{}' }) }; // UrlFetchApp: tests set web.reply
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
   const cache = {};
   const lock = { held: false };
+  const now = () => frozen || Date.now();
   const props = Object.assign({}, startProps); // Script Properties (startProps: kept from an earlier script)
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
@@ -109,9 +110,9 @@ function load(uploadKey = 'test-key-123', startProps = {}) {
     // CacheService: values expire after the given seconds (like Apps Script's script cache)
     CacheService: {
       getScriptCache: () => ({
-        get: (k) => (cache[k] && cache[k].until > Date.now() ? cache[k].v : null),
-        put: (k, v, s) => { cache[k] = { v: String(v), until: Date.now() + 1000 * (s || 600) }; },
-        getAll: (ks) => { const o = {}; ks.forEach(k => { if (cache[k] && cache[k].until > Date.now()) o[k] = cache[k].v; }); return o; },
+        get: (k) => (cache[k] && cache[k].until > now() ? cache[k].v : null),
+        put: (k, v, s) => { cache[k] = { v: String(v), until: now() + 1000 * (s || 600) }; },
+        getAll: (ks) => { const o = {}; ks.forEach(k => { if (cache[k] && cache[k].until > now()) o[k] = cache[k].v; }); return o; },
         remove: (k) => { delete cache[k]; },
       }),
     },
@@ -123,6 +124,10 @@ function load(uploadKey = 'test-key-123', startProps = {}) {
     ContentService: { createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
   };
   vm.createContext(ctx);
+  if (frozen) { // the script sees this moment as "now"
+    ctx.__now = frozen;
+    vm.runInContext('{ const D = Date; Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(__now); } static now() { return __now; } }; }', ctx);
+  }
   let src = fs.readFileSync(path.join(__dirname, '../../cloud/EcoSafarFleet.gs'), 'utf8');
   src = src.replace(/const UPLOAD_KEY = '[^']*';/, `const UPLOAD_KEY = ${JSON.stringify(uploadKey)};`);
   vm.runInContext(src + '\nthis.__doPost = doPost; this.__doGet = doGet; this.__dash = dashboardCall;', ctx);

@@ -2,6 +2,7 @@
 // real roads between public landmarks of Islamabad (road shapes: (c) OpenStreetMap contributors, ODbL),
 // charged at night, and sent to the real server script exactly like EcoSafar Drive sends them.
 //   const { build } = require('./sample_fleet');  const fleet = build({ days: 14 });
+// build({ frozen: true, now }) stands still at that moment: the same input gives the same output, always.
 //   node tool/ci/sample_fleet.js serve 8787     the owner's dashboard with this fleet (password below)
 const zlib = require('zlib');
 const path = require('path');
@@ -130,6 +131,7 @@ function live(car, days, now) {
         if (acc > 1) T.harsh += rnd() < 0.004 ? 1 : 0;
         if (v > 0.5) T.move += 2;
         D.gps.push([t, r(spot[0] + gauss() * 1.2e-5, 6), r(spot[1] + gauss() * 1.2e-5, 6), r(v * 3.6, 1), 4 + Math.round(rnd() * 3), id]);
+        if (S.trace && tick % 2 === 0) S.trace.push([spot[0], spot[1], v * 3.6, -amps * volts / 1000]);
         if (tick % 5 === 0) read(t, amps, v * 3.6, spot);
         if (until && t >= until) return finish(t, T, true);
       }
@@ -206,12 +208,18 @@ function live(car, days, now) {
       info: { model: 'JK-PB2A16S-20P', hw: '15A', sw: '15.38', serial: '0', name: 'JK', power_on: 12 }, settings: { ovp: 3.6, ovpr: 3.55, soc100: 3.45, uvp: 2.6, uvpr: 2.75, balstart: 3.4, baltrig: 0.005, maxchg: 60, maxdsg: 200 },
       switches: { charge: true, discharge: true, balancer: true }, cells_set: 24, set_t: x.t,
       health: { soh, capacity_ah: car.cap, rated_ah: 305, ir_mohm: r(ir.reduce((a, q) => a + q, 0) + 1.4, 1), cell_ir: ir.map(q => r(q, 2)), efc: r(S.efc, 1), cycles_left: Math.round(4500 - S.efc), out_kwh: r(S.out / 1000, 1), expected: r(100 - S.efc / 4500 * 20 - 0.6, 1), method: 2 } } };
-  return { days: out, status: st, speed: x.spd };
+  // where the car goes on driving after "now": [lat, lon, km/h, kW to the motor] every 4 seconds
+  let tour = null;
+  if (car.tour) { // on a page of its own: it is not in the books
+    D = { key: D.key, samples: [], gps: [], trips: [], charges: [], events: [], cells: [], sum: Object.assign({}, D.sum) };
+    S.trace = []; S.ah = car.cap * 0.9; drive(end, car.tour); tour = S.trace;
+  }
+  return { days: out, status: st, speed: x.spd, tour };
 }
 
 function build(opt) {
   const o = Object.assign({ days: 14, now: Date.now(), cars: CARS.map(c => c.vehicle), srv: null }, opt);
-  const srv = o.srv || load(KEY), post = srv.doPost;
+  const srv = o.srv || load(KEY, {}, o.frozen ? o.now : 0), post = srv.doPost;
   const owner = (action, args) => post(Object.assign({ action, password: OW }, args));
   if (!post({ action: 'hello' }).hasPassword) post({ action: 'setup', password: OW });
   owner('settings', { settings: { petrol: 265, kwh: 60, support: '0300 0000000' } });
@@ -220,7 +228,7 @@ function build(opt) {
     const key = saved.customers.find(x => x.vehicle === c.vehicle).key;
     const dev = 'dev-sample-' + (k + 1), info = { id: dev, app: '3.0.0', model: c.phoneModel };
     const reg = post({ key: KEY, dev: info, reg: 'register', vehicle: c.vehicle, code: key });
-    const life = live(c, o.days, o.now);
+    const life = live(Object.assign({ tour: o.tour }, c), o.days, o.now);
     const device = { id: dev, vehicle: c.vehicle, model: c.model, customer: c.name, phone: c.phone, battery: '24S 305Ah', bms: 'JK-PB2A16S-20P', bms_id: 'C8:47:80:00:00:0' + k, app: '3.0.0', phone_model: c.phoneModel,
       pwd: { s: 'c2FsdA==', h: 'aGFzaA==', i: 20000 } };
     life.days.forEach((d, i) => {
@@ -232,7 +240,7 @@ function build(opt) {
     });
     const st = life.status;
     // the phone's live position, as it sends it while somebody watches
-    const pos = () => post({ key: KEY, dev, tok: reg.token, pos: { t: Date.now(), lat: st.lat, lon: st.lon, spd: st.speed, soc: st.soc, kw: r(st.voltage * st.current / 1000, 2), v: st.voltage, i: st.current, mode: st.mode } });
+    const pos = () => post({ key: KEY, dev, tok: reg.token, pos: { t: o.frozen ? o.now : Date.now(), lat: st.lat, lon: st.lon, spd: st.speed, soc: st.soc, kw: r(st.voltage * st.current / 1000, 2), v: st.voltage, i: st.current, mode: st.mode } });
     if (c.now === 'drive' || c.now === 'charge') pos();
     return { vehicle: c.vehicle, name: c.name, key, dev, tok: reg.token, pos, life };
   });
