@@ -310,7 +310,8 @@ ACT.evType = t => { S.evType = t; render(true); };
 
 // ------------------------------------------------------------------ AI analysis (runs on the server, with the owner's own key)
 const AI = {data: {}, busy: {}, still: false};
-const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net});
+// on the website the refusal itself carries the way to allow it (web/assets/api.js), here it is in e.net
+const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net || (e.needAllow ? e : null)});
 
 // Google has not given the server its permission for the internet, which only the AI needs. net: the server's reply with
 // allowUrl (Google's own page for it), account (the one the server works as) and script (its page in the editor).

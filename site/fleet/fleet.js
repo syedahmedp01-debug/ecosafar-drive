@@ -1247,7 +1247,7 @@ return [{id: 'ev', title: 'Events', flush: true, html: () => wait(r, () => '<div
 }
 ACT.evType = t => { S.evType = t; render(true); };
 const AI = {data: {}, busy: {}, still: false};
-const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net});
+const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net || (e.needAllow ? e : null)});
 function allowBox(net) {
 const who = net.account ? '<b>' + esc(net.account) + '</b>' : 'the Google account that holds the script';
 const steps = net.allowUrl ? ['Open Google\'s page and choose ' + who + '.', 'Tick every box it shows, then press Continue or Allow.', 'Come back to this page.']

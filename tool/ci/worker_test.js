@@ -80,5 +80,17 @@ const LINK = 'https://script.google.example/macros/s/secret-link/exec', SITE = '
   type = 'text/html'; answer = () => '<html>Sign in</html>';
   const r = await ask({ action: 'fleet', password: 'right' }); assert.strictEqual(r.status, 502); assert(/Check its link/.test(r.j.error));
 
+  // Google's permission for the internet is missing: the pages behind the website's door (Fleet Control) still learn how to give it
+  {
+    const read = f => require('fs').readFileSync(require('path').join(__dirname, '../..', f), 'utf8');
+    const no = { ok: false, needAllow: true, error: 'Google has not allowed it', allowUrl: 'https://script.google.com/allow-this', account: 'owner@example.com' };
+    const page = { document: { currentScript: { src: 'https://x.pages.dev/assets/api.js' } }, URL, localStorage: { getItem: () => null, setItem() {} }, needsUpdate: e => e.message,
+      fetch: async () => ({ text: async () => JSON.stringify(no) }) };
+    page.window = page;
+    require('vm').runInNewContext(read('web/assets/api.js') + '\n' + /^const aiErr = .*$/m.exec(read('cloud/dashboard/js/07-car.js'))[0] + '\nwindow.aiErr = aiErr;', page);
+    const e = page.aiErr(await page.EcoApi.call({ action: 'insights' }).then(() => assert.fail('refused'), x => x));
+    assert.deepStrictEqual([e.err, e.net.allowUrl, e.net.account], [no.error, no.allowUrl, no.account]);
+  }
+
   console.log('Website worker test: PASS (only our own requests, guessing per address and car, floods, shared answers asked once, server link never told, errors in words)');
 })().catch(e => { console.error('Website worker test: FAILED\n', e); process.exit(1); });
