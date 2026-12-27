@@ -113,7 +113,7 @@ const fallback = () => { const a = document.createElement('textarea'); a.value =
 if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
 }
 function saveCsv(name, head, rows) {
-const cell = v => { let s = String(v == null ? '' : v); if (/^[=+@]/.test(s) || /^-[^0-9.]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const cell = v => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || (s[0] === '-' && !/^-\d*\.?\d+$/.test(s))) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const a = document.createElement('a');
 a.href = URL.createObjectURL(new Blob([[head].concat(rows).map(r => r.map(cell).join(',')).join('\n')], {type: 'text/csv'}));
 a.download = name + '.csv'; document.body.appendChild(a); a.click(); a.remove();
