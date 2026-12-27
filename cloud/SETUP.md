@@ -59,6 +59,36 @@ When it is green, both apps on the release page have the link built in.
 - **Settings › For all cars:** petrol and electricity prices, and the *EcoSafar box* switch
   (Off / Optional / Required) for when the ESP32 box is fitted later. Every car follows these at its next upload.
 
+## 4. The website, for 0 rupees (server version 11)
+
+A public site in English and Urdu, **My EcoSafar** (a customer's car in any browser, also on an iPhone), live trip links,
+battery passports, and **Fleet Control** for you. It runs on Cloudflare's free plan: no domain, no hosting fee, no card.
+Its address is `<name>.pages.dev`. You need the newest script (version 11) first: see *Updating the script later* below.
+
+1. Get the file **EcoSafar-website.zip** (it is the folder `site/` of this repository) and make a free account on
+   **dash.cloudflare.com**.
+2. **Workers & Pages › Create application › Get started › Drag and drop your files.** Project name: `ecosafar`.
+   Drop the ZIP and press **Save and Deploy**. If the name is taken, Cloudflare adds some letters: note the address you get.
+3. In the project: **Settings › Variables and Secrets › Add.** Name `ECOSAFAR_SERVER`, value: your **Web app URL** (ends in
+   `/exec`). Choose *Secret* if you are asked for the type. Save.
+4. Back in the project press **Create a new deployment**, choose *Production* and drop the same ZIP again: the variable works
+   from the next deployment on. Check: `https://<name>.pages.dev/api` must say `"server":"set"`.
+5. Tell your apps the address: EcoSafar Admin › **Settings › Website** (or the dashboard's Settings). From then on customers can
+   share their trip live, make a battery passport and open their car in a browser, and enquiries from the site show up under
+   **Customers › Enquiries**.
+
+**A new version of the site:** press *Create a new deployment* and drop the new ZIP. The variable stays.
+**Another address than `ecosafar.pages.dev`:** put it into `web/site.json` (`url`) and run `node tool/build_site.js`, so that search
+engines and the picture in WhatsApp use the right one.
+**What is free:** pages and pictures are not counted at all; 100,000 requests a day may reach your server through the site.
+
+Pages: `/` and `/ur/` (public), `/my/` (customers), `/live/#…` and `/passport/#…` (links), `/fleet/` (you; `/fleet/?demo` shows it
+with made-up cars). `/my/?demo` lets a visitor try the customer's page.
+
+Who sees what: a live link shows where the car is, its speed and its battery until it ends (24 hours at most), without a name or
+car number. A passport shows measured facts of the battery without name, car number or places. A customer signs in with the car
+number and the key from *Customers*, sees only that car, and can use 8 browsers. Wrong tries are counted and slowed down.
+
 ## Ask AI and notifications (server version 8, daily limit from 9)
 
 - **Ask AI** (admin app 3.0): your own question about one car or all cars, in English, Urdu or Roman Urdu. It uses the
@@ -112,7 +142,11 @@ is set. Then look at *Last seen* in EcoSafar Admin: a car that is on should be a
 were refused for a while nothing is lost: the phones keep everything and send it, at the latest 30 minutes after the
 server accepts them again.
 
-(Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
+(Version 11 adds the website: customers in a browser, live trip links, battery passports, enquiries (new tab *Enquiries*), and a
+secret per device of the owner, so that wrong passwords typed by strangers cannot lock you out. The dashboard and EcoSafar Admin show
+the new parts by themselves. The petrol price it starts with is Rs 305 a litre, as in Pakistan since 25 December 2026; a price you
+set yourself stays.
+Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
 Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard/`.
 Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
 charging sessions, GPS without jumps, charging places, energy, braking and CO2. They are kept in one `derived.json`

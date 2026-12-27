@@ -71,7 +71,7 @@ put('robots.txt', `User-agent: *\nDisallow: /fleet/\nDisallow: /live/\nDisallow:
 put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ur/', 'privacy.html', 'ur/privacy.html'].map(p => `<url><loc>${site.url}/${p}</loc></url>`).join('')}</urlset>\n`);
 files('img').forEach(p => put(p, fs.readFileSync(path.join(WEB, p))));
 if (fs.existsSync(path.join(WEB, 'host'))) files('host').forEach(p => put(p.slice(5), fs.readFileSync(path.join(WEB, p))));
-if (fs.existsSync(path.join(WEB, 'apps.js'))) require(path.join(WEB, 'apps.js'))({ put, page, asset, site, mark, read, files, stamp, ROOT, WEB, slimJs, slimCss, crypto });
+if (fs.existsSync(path.join(WEB, 'apps.js'))) require(path.join(WEB, 'apps.js'))({ out, put, page, asset, site, mark, read, files, stamp, ROOT, WEB, slimJs, slimCss, crypto });
 
 const all = dir => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 const old = all(OUT).map(p => path.relative(OUT, p).split(path.sep).join('/'));

@@ -46,10 +46,11 @@ module.exports = x => {
   shell('passport', { title: 'EcoSafar battery passport', description: 'The measured facts of an electric car’s battery.', scripts: ['qr.js'], body: wait });
   const icons = [192, 512].map(n => ({ src: '../img/icon-' + n + '.png', sizes: n + 'x' + n, type: 'image/png', purpose: 'any maskable' }));
   put('my/app.webmanifest', JSON.stringify({ name: 'My EcoSafar', short_name: 'EcoSafar', start_url: './', scope: './', display: 'standalone', background_color: '#0b1f30', theme_color: '#0b1f30', icons }));
-  // the app opens at once and also without internet: its own files are kept on the phone
-  const keep = ['./', ...['app.css', 'fonts.css', 'leaflet/leaflet.css', 'leaflet/leaflet.js', 'api.js', 'words.js', 'app.js', 'scene.js', 'qr.js'].map(p => asset('../', p))];
+  // the app opens at once and also without internet: every script and style of its page is kept on the phone.
+  // The list is read from the finished page, so it is never short of one.
+  const keep = ['./', ...[...x.out['my/index.html'].toString().matchAll(/(?:src|href)="([^"]+\.(?:js|css)\?v=[0-9a-f]+)"/g)].map(m => m[1])];
   fleet(x);
-  put('my/sw.js', slimJs(read('my/sw.js')).replace('%%STAMP%%', stamp['assets/app.js'] + stamp['assets/words.js']).replace('"%%FILES%%"', JSON.stringify(keep)));
+  put('my/sw.js', slimJs(read('my/sw.js')).replace('%%STAMP%%', crypto.createHash('sha256').update(keep.join()).digest('hex').slice(0, 12)).replace('"%%FILES%%"', JSON.stringify(keep)));
 };
 module.exports.demo = demo;
 

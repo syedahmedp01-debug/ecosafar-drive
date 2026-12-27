@@ -230,6 +230,6 @@ addEventListener('hashchange', () => { if (!me) return; shut(); route(); paint()
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.install = e; if (view === 'more' && D) paint(true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && D && Date.now() - at > 6e4) load(); });
 setInterval(tick, 800); setInterval(() => { if (D && view === 'car') fresh(); }, 15000);
-if ('serviceWorker' in navigator && !A.frame && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !A.frame && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
 })();
