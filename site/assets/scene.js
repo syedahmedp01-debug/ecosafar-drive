@@ -23,7 +23,13 @@ let out = '', n = 0;
 d.split(/\s+/).forEach(t => { if (/^[MLQCZ]$/.test(t)) { out += t + ' '; n = 0; } else { out += (n++ % 2 ? this.y(+t) : this.x(+t)).toFixed(2) + ' '; } });
 return new Path2D(out);
 }
-box(c, l, t, r, b, rad) { const x = this.x(l), y = this.y(t), w = (r - l) * this.k, h = (t - b) * this.k; c.beginPath(); c.roundRect(x, y, w, h, (rad || 0) * this.k); }
+box(c, l, t, r, b, rad) {
+const x = this.x(l), y = this.y(t), w = (r - l) * this.k, h = (t - b) * this.k, q = Math.min((rad || 0) * this.k, w / 2, h / 2);
+c.beginPath();
+if (c.roundRect) { c.roundRect(x, y, w, h, q); return; }
+c.moveTo(x + q, y); // an iPhone before iOS 16
+c.arcTo(x + w, y, x + w, y + h, q); c.arcTo(x + w, y + h, x, y + h, q); c.arcTo(x, y + h, x, y, q); c.arcTo(x, y, x + w, y, q); c.closePath();
+}
 ring(c, x, y, r) { c.beginPath(); c.arc(this.x(x), this.y(y), r * this.k, 0, TAU); }
 }
 const BODY = 'M 78 232 L 48 320 Q 30 440 44 575 L 66 805 Q 74 878 116 925 L 335 1292 Q 372 1362 462 1380 Q 900 1418 1500 1410 Q 1800 1404 1948 1374 Q 2026 1356 2074 1300 ' +

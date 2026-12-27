@@ -1,4 +1,4 @@
-const NAME = 'my-84a7a3983b27', FILES = ["./","../assets/fonts.css?v=827107ba","../assets/app.css?v=08863010","../assets/leaflet/leaflet.css?v=1cd000d4","./my.css?v=3a75bee5","../assets/leaflet/leaflet.js?v=db49d009","../assets/api.js?v=31ad4ea0","../assets/words.js?v=b768e443","../assets/app.js?v=7a4bafa9","../assets/scene.js?v=55536d25","../assets/qr.js?v=244b80c0","./my.js?v=69d56181"];
+const NAME = 'my-304f10423f45', FILES = ["./","../assets/fonts.css?v=827107ba","../assets/app.css?v=f16a8d44","../assets/leaflet/leaflet.css?v=1cd000d4","./my.css?v=f4ab50d1","../assets/leaflet/leaflet.js?v=db49d009","../assets/api.js?v=31ad4ea0","../assets/words.js?v=b768e443","../assets/app.js?v=66d33bef","../assets/scene.js?v=2d05d4f9","../assets/qr.js?v=244b80c0","./my.js?v=69d56181"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('my-') && x !== NAME).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

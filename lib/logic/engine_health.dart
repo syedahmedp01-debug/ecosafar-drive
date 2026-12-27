@@ -202,7 +202,7 @@ extension EngineHealth on Engine {
     if (binWhKm(math.min(4, kmh ~/ 20)) != null) return 'measured on this car at about ${f0(kmh)} km/h';
     final now = _journey.$1 >= 1;
     return whKmMeasured
-        ? (now ? 'your average and this journey' : 'your average so far')
+        ? (now ? 'from your average and this journey' : 'your average so far')
         : (now ? 'from this journey and the usual figure for such a car' : 'the usual figure for such a car, until the app knows yours');
   }
 

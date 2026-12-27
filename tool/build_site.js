@@ -17,7 +17,25 @@ const site = JSON.parse(read('site.json')), text = require(path.join(WEB, 'text.
 const mark = fs.readFileSync(path.join(ROOT, 'admin/brand/logo.svg'), 'utf8').trim().replace(/ width="512" height="512"/, ' aria-hidden="true"').replace(/\n/g, '');
 
 // comments and indentation are for people: the page is sent without them (strings are left alone)
-const slimCss = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, '');
+const slimCss = s => older(s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, ''));
+
+/** The same in words that the browser of an old phone (iOS 12 to 15) understands too. */
+function older(css) {
+  // splits at [sep] outside of brackets
+  const cut = (v, sep) => { let deep = 0, x = ''; const all = []; for (const c of v.trim()) { deep += (c === '(') - (c === ')'); if (!deep && c === sep) { if (x) all.push(x); x = ''; } else x += c; } return all.concat(x || []); };
+  for (let i; (i = css.indexOf('clamp(')) >= 0;) { // clamp(a,b,c) is max(a,min(b,c))
+    let e = i + 5, deep = 0;
+    do { deep += (css[e] === '(') - (css[e] === ')'); e++; } while (deep);
+    const [a, b, c] = cut(css.slice(i + 6, e - 1), ',');
+    css = `${css.slice(0, i)}max(${a},min(${b},${c}))${css.slice(e)}`;
+  }
+  return css.replace(/([;{])(inset|padding-block|padding-inline|margin-block|margin-inline):([^;{}]+)/g, (m, a, k, v) => {
+    const [x, y = x, z = x, w = y] = cut(v, ' ');
+    if (k === 'inset') return `${a}top:${x};right:${y};bottom:${z};left:${w}`;
+    const box = k.split('-')[0], [p, q] = k.endsWith('block') ? ['top', 'bottom'] : ['inline-start', 'inline-end'];
+    return `${a}${box}-${p}:${x};${box}-${q}:${y}`;
+  }).replace(/([;{])([a-z-]+):([^;{}]*\d)dvh([^;{}]*)/g, '$1$2:$3vh$4;$2:$3dvh$4'); // the later one counts where it is known
+}
 const slimJs = s => s.replace(/^\s*\/\/.*\n/gm, '').replace(/^\s+/gm, '');
 
 // every file under assets/ gets a stamp of its content, so browsers may keep it for good
@@ -73,6 +91,12 @@ files('img').forEach(p => put(p, fs.readFileSync(path.join(WEB, p))));
 if (fs.existsSync(path.join(WEB, 'host'))) files('host').forEach(p => put(p.slice(5), fs.readFileSync(path.join(WEB, p))));
 if (fs.existsSync(path.join(WEB, 'apps.js'))) require(path.join(WEB, 'apps.js'))({ out, put, page, asset, site, mark, read, files, stamp, ROOT, WEB, slimJs, slimCss, crypto });
 
+// A phone that can't read a script shows an empty page. The iPhones 6 and 7 stay on iOS 12 and 15 for good: nothing newer in our scripts.
+const NEWER = /\?\.(?=[a-z_$([])|\?\?|\(\?<[=!]|\|\|=|&&=|\.(?:at|replaceAll|matchAll|replaceChildren|findLast|findLastIndex|toSorted|toReversed|groupBy|allSettled|any|withResolvers)\(|structuredClone|randomUUID|\bstatic\b|\bthis\.#/i;
+Object.keys(out).filter(p => p.endsWith('.js') && !/leaflet|_worker/.test(p)).forEach(p => {
+  const t = out[p].toString(), m = NEWER.exec(t);
+  if (m) throw new Error(`${p}: "${m[0]}" is unknown to older iPhones: ${t.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\n/g, ' ')}`);
+});
 const all = dir => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 const old = all(OUT).map(p => path.relative(OUT, p).split(path.sep).join('/'));
 if (process.argv.includes('--check')) {

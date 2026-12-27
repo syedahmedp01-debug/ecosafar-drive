@@ -1,5 +1,6 @@
 (function (root) {
 'use strict';
+if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f) { this.f = f; } observe() { addEventListener('resize', this.f); } disconnect() { removeEventListener('resize', this.f); } }; // before iOS 13.4
 const el = document.getElementById('app'), q = new URLSearchParams(location.search), W = root.ES_WORDS;
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } return v; };
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

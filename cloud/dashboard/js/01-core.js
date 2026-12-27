@@ -1,4 +1,5 @@
 // ------------------------------------------------------------------ basics: icons, text, storage, dialogs
+if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f) { this.f = f; } observe() { addEventListener('resize', this.f); } disconnect() { removeEventListener('resize', this.f); } }; // before iOS 13.4
 const LOGO = '%%LOGO%%';
 const JK = %%JKDEFS%%;
 const ICON = {

@@ -1,6 +1,7 @@
 // The public pages: comparing the two cars, the savings, the range, the enquiry form.
 (function () {
   'use strict';
+  if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f) { this.f = f; } observe() { addEventListener('resize', this.f); } disconnect() { removeEventListener('resize', this.f); } }; // before iOS 13.4
   const D = window.ES_SITE, T = D.text, ur = D.lang === 'ur', $ = id => document.getElementById(id), $$ = (s, e) => Array.from((e || document).querySelectorAll(s));
   // the same figures as the Drive app and the server (lib/logic/engine.dart, cloud/EcoSafarFleet.gs)
   const WH_KM = 110, LOSS = 0.92, KG = 900, CRR = 0.012, CDA = 0.65, KWH = 24 * 3.2 * 305 / 1000, CO2_L = 2.31, CO2_KWH = 0.45;

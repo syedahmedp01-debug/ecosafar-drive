@@ -1,5 +1,6 @@
 (function () {
 'use strict';
+if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f) { this.f = f; } observe() { addEventListener('resize', this.f); } disconnect() { removeEventListener('resize', this.f); } }; // before iOS 13.4
 const D = window.ES_SITE, T = D.text, ur = D.lang === 'ur', $ = id => document.getElementById(id), $$ = (s, e) => Array.from((e || document).querySelectorAll(s));
 const WH_KM = 110, LOSS = 0.92, KG = 900, CRR = 0.012, CDA = 0.65, KWH = 24 * 3.2 * 305 / 1000, CO2_L = 2.31, CO2_KWH = 0.45;
 const num = v => Math.round(v).toLocaleString('en-US'), rs = v => 'Rs ' + num(v), say = (k, v) => Object.keys(v || {}).reduce((s, x) => s.split('{' + x + '}').join(v[x]), T[k]);
