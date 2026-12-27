@@ -22,9 +22,23 @@
  */
 
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
+// The server remembers it (Script Properties) the first time it runs with a real key here, so pasting
+// a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
 const VERSION = 9;
+const KEY_PLACEHOLDER = 'CHANGE-ME-to-a-long-secret';
+
+/** The upload key in use: the one on the line above, or the one remembered from an earlier script. */
+function uploadKey_() {
+  const props = PropertiesService.getScriptProperties();
+  const code = String(UPLOAD_KEY || '').trim();
+  if (code && code !== KEY_PLACEHOLDER) {
+    if (props.getProperty('UPLOAD_KEY') !== code) props.setProperty('UPLOAD_KEY', code);
+    return code;
+  }
+  return props.getProperty('UPLOAD_KEY') || '';
+}
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -70,7 +84,7 @@ const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '' };
  */
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION });
+  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING' });
   return HtmlService.createHtmlOutput(dashboardHtml_())
     .setTitle('EcoSafar Fleet')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -89,7 +103,9 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad json' });
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
-  if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
+  const key = uploadKey_();
+  if (!key) return json_({ ok: false, error: 'upload key not set on the server' });
+  if (!body || body.key !== key) return json_({ ok: false, error: 'wrong key' });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
   if (body.poll) return json_(phonePoll_(body)); // remote commands, messages, live mode (fast, no spreadsheet)
   if (body.pos) return json_(phonePos_(body)); // live position while the owner watches (fast)

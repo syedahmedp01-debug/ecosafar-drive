@@ -8,12 +8,12 @@ const zlib = require('zlib');
 const vm = require('vm');
 const crypto = require('crypto');
 
-function load(uploadKey = 'test-key-123') {
+function load(uploadKey = 'test-key-123', startProps = {}) {
   const web = { calls: [], reply: () => ({ code: 500, body: '{}' }) }; // UrlFetchApp: tests set web.reply
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
   const cache = {};
-  const props = {};
+  const props = Object.assign({}, startProps); // Script Properties (startProps: kept from an earlier script)
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
   const file = (k) => ({ getBlob: () => ({ getDataAsString: () => files[k] }), setContent: (t) => { files[k] = t; } });
