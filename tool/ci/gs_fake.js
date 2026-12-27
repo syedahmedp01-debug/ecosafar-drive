@@ -155,7 +155,8 @@ function serve(port, srv) {
           out = { posts, files: Object.keys(s.files), rows: Object.fromEntries(Object.entries(s.sheets).map(([k, v]) => [k, v.length - 1])),
             vehicles: (s.sheets.Vehicles || []).slice(1).map(r => r[0]),
             customers: (s.sheets.Customers || []).slice(1).map(r => r[0]),
-            phones: (s.sheets.Phones || []).slice(1).map(r => [r[1], r[4]]) };
+            phones: (s.sheets.Phones || []).slice(1).map(r => [r[1], r[4]]),
+            links: Object.keys(s.props).filter(k => k.startsWith('SH:')).map(k => k.slice(3)) }; // live trips, for ui.py
         } else if (req.method === 'GET' && req.url.startsWith('/paste')) {
           const q = new URL(req.url, 'http://x').searchParams;
           const was = srv.state;

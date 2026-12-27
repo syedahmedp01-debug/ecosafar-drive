@@ -16,6 +16,9 @@ class MainActivity : FlutterActivity() {
          *  "drive". The Dart side takes it when the app comes to the front. */
         @Volatile var page: String? = null
 
+        /** Somebody has opened the app since its process started. */
+        @Volatile var opened = false
+
         /** Keeps the screen on (driving display). [bright] 0..1, or -1 for the phone's own setting. */
         fun screen(on: Boolean, bright: Float) {
             val a = current ?: return
@@ -33,6 +36,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // not again when Android rebuilds the screen, nor when the app is opened from the list of recent apps
         if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) page = intent?.getStringExtra("page")
+        opened = true
         super.onCreate(savedInstanceState)
     }
 

@@ -106,6 +106,9 @@ void main() {
       ..cloudEnabled = true
       ..consent = true;
     expect(l.missing, contains('registered'));
+    a.cfg.consent = false;
+    expect(l.missing, contains('switched off'), reason: 'the customer did not agree to share: no links either');
+    a.cfg.consent = true;
     expect(await a.uploader.register('ES-07', '$key'), isNull);
     expect(l.missing, contains('setting this up'), reason: 'the owner has not entered the address of the website');
     expect(await l.share(3, 'x'), isNotNull);

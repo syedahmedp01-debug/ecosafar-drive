@@ -208,7 +208,12 @@ def type_field(index, text, verify=True, clear=False):
             adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
             adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * (len(text) + 160)))
             adb('shell', 'input', 'keyevent', *(['KEYCODE_FORWARD_DEL'] * (len(text) + 160)))
-        adb('shell', 'input', 'text', text.replace(' ', '%s'))
+        if attempt < 2:
+            adb('shell', 'input', 'text', text.replace(' ', '%s'))
+        else:  # the emulator swallows letters when it is busy: one by one
+            for ch in text:
+                adb('shell', 'input', 'text', '%s' if ch == ' ' else ch)
+                time.sleep(0.15)
         time.sleep(0.8)
         if not verify:
             print(f'  typed into field {index}')
@@ -253,6 +258,14 @@ def check(step):
 def swipe_up():
     adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.75)), str(W // 2), str(int(H * 0.3)), '400')
     time.sleep(1.5)
+
+
+def to_top():
+    """A tab keeps its place: back to its beginning."""
+    for _ in range(4):
+        adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.85)), '250')
+        time.sleep(0.5)
+    time.sleep(0.8)
 
 
 def scroll_tap(text, required=True, swipes=6):
@@ -338,6 +351,7 @@ def seed_customer():
                                         'cells': 24, 'ah': 305, 'cost': 450000})
     if not r.get('ok'):
         r = owner('customers')
+    owner('settings', settings={'site': 'https://example.pages.dev'})  # the website is connected: the app offers links
     keys = [c['key'] for c in r.get('customers', []) if c.get('vehicle') == 'ES-01']
     print('  test server: customer ES-01, key', keys[0] if keys else r)
     return keys[0] if keys else None
@@ -921,17 +935,55 @@ def pages(tag):
     time.sleep(1.5)
 
 
+def share_test():
+    """A live link and a battery passport, made with the app and opened as the family and a buyer would."""
+    print('== share: live link and battery passport ==')
+    nav('More')
+    time.sleep(1.5)
+    to_top()
+    if not tap('Live trip, battery passport', timeout=15):
+        return
+    time.sleep(3)
+    shot('29_share')
+    if not tap('Share the car live', timeout=25):
+        back()
+        return
+    if not has('Send with WhatsApp', timeout=40):
+        fail('share: no link was made: ' + screen_text()[:400])
+    shot('29_share_link')
+    back()
+    time.sleep(1)
+    ids = server_state().get('links', [])
+    seen = srv_post({'web': 'view', 'id': ids[0]}) if ids else {}
+    print('  the family sees:', {k: seen.get(k) for k in ('ok', 'pos', 'name')}, '· links on the server:', len(ids))
+    if not seen.get('ok') or not (seen.get('pos') or {}).get('lat'):
+        fail(f'share: the live link shows no car: {seen}')
+    if scroll_tap('Make the passport', swipes=3):
+        ok = has('Switch off', timeout=30)
+        time.sleep(1)
+        shot('29_passport')
+        pid = owner('vehicle', vehicle='ES-01').get('passport')
+        facts = srv_post({'web': 'pass', 'id': pid}) if pid else {}
+        print('  a buyer sees:', {k: facts.get(k) for k in ('ok', 'pack', 'error')})
+        if not ok or not facts.get('ok'):
+            fail(f'share: the battery passport does not open: {facts.get("error")}')
+    back()
+    check('share')
+
+
 def widget_test():
     """The car on the phone's home screen: added from the app with Android's own question, then looked at."""
     print('== widget on the home screen ==')
     nav('More')
     time.sleep(1.5)
+    to_top()
     if not scroll_tap('On the home screen', swipes=4):
         return
     time.sleep(3)
     shot('40_widget_question')
-    for text in ('Add to home screen', 'Add automatically', 'ADD AUTOMATICALLY', 'Add to Home'):
-        n = find(text, timeout=3, bottom=True)
+    # older Android: a title "Add to Home screen" and the button "Add automatically"; newer: both have the same words
+    for text in ('Add automatically', 'Add to home screen'):
+        n = find(text, timeout=4, bottom=True)
         if n is not None:
             tap_xy(*center(n), f'"{text}"')
             break
@@ -941,10 +993,12 @@ def widget_test():
     adb('shell', 'input', 'keyevent', '3')
     time.sleep(3)
     shot('41_widget')
-    placed = re.search(r'pk\.ecosafar\.ecosafar_drive/[^\s}]*CarWidget', adb('shell', 'dumpsys', 'appwidget', timeout=40))
-    print('  widget known to Android:', bool(placed))
+    dump = adb('shell', 'dumpsys', 'appwidget', timeout=40)
+    open('shots/appwidget.txt', 'w').write(dump)
+    placed = re.search(r'\nWidgets:.*?CarWidget', dump, re.S)  # below "Widgets:" are the ones on a home screen
+    print('  widget on the home screen:', bool(placed))
     if not placed:
-        fail('widget: Android does not know the widget')
+        fail('widget: it is not on the home screen: ' + screen_text()[:300])
     bad = [l for l in adb('logcat', '-d', '-s', 'EcoSafar:*', timeout=40).splitlines() if 'WIDGET:' in l]
     if bad:
         fail('widget: ' + bad[-1][-200:])
@@ -978,7 +1032,9 @@ def charging_test():
         fail('charging: the demo never showed charging in the notification')
         return
     print(f'  the demo charges, after {time.time() - t0:.0f} s')
-    mine = note[note.find('EcoSafar demo') - 2500:note.find('EcoSafar demo') + 2500]
+    open('shots/notification.txt', 'w').write(note)
+    mine = next((r for r in note.split('NotificationRecord(')[1:] if 'pkg=' + PKG in r[:300] and 'EcoSafar demo' in r), '')
+    print('  ' + ' | '.join(l.strip()[:120] for l in mine.splitlines() if re.search(r'romot|rogress|ShortCritical|shortCritical|template', l))[:900])
     adb('shell', 'cmd', 'statusbar', 'expand-notifications')
     time.sleep(3)
     shot('43_charging_notification')
@@ -988,7 +1044,7 @@ def charging_test():
     time.sleep(3)
     shot('44_charging_status_bar')
     if API.isdigit() and int(API) >= 36:
-        live = 'requestPromotedOngoing=Boolean (true)' in mine
+        live = re.search(r'requestPromotedOngoing=\S* ?\(?true', mine) is not None
         print('  live update asked for:', live, '· given:', 'PROMOTED_ONGOING' in mine)
         if not live:
             fail('charging: no live update was asked for on Android 16')
@@ -1037,6 +1093,7 @@ def main():
         shot('11_home_live_scrolled')
         screens('20')
         pages('28')
+        share_test()
         # Change a BMS setting: written over Bluetooth, acknowledged, read back.
         nav('Battery')  # still on the BMS settings tab
         time.sleep(2)

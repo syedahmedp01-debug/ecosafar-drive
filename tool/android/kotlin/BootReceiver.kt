@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 
 /** Restarts logging after the phone restarts or the app is updated. */
@@ -21,12 +22,19 @@ class BootReceiver : BroadcastReceiver() {
             p.edit().putLong("boot_at", System.currentTimeMillis()).apply()
         }
 
-        /** Asked once by the Dart side at its start. */
+        /**
+         * Asked once by the Dart side at its start: did the phone's restart bring the app up? The Dart side can be
+         * quicker than Android, which starts the process first and then says why. So the phone's own count of its
+         * restarts is looked at as well, unless somebody opened the app (then it did not come up by itself).
+         */
         fun take(ctx: Context): Boolean {
             val p = ctx.getSharedPreferences("ecosafar", Context.MODE_PRIVATE)
             val at = p.getLong("boot_at", 0L)
-            p.edit().remove("boot_at").putInt("boot_seen", boots(ctx)).apply()
-            return at > 0 && System.currentTimeMillis() - at < 10 * 60_000L
+            val n = boots(ctx)
+            val seen = p.getInt("boot_seen", -1)
+            p.edit().remove("boot_at").putInt("boot_seen", n).apply()
+            if (at > 0 && System.currentTimeMillis() - at < 10 * 60_000L) return true
+            return n >= 0 && seen >= 0 && n != seen && SystemClock.elapsedRealtime() < 10 * 60_000L && !MainActivity.opened
         }
     }
 

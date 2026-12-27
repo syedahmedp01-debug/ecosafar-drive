@@ -42,6 +42,7 @@ class Links extends ChangeNotifier {
 
   /// Why there are no links on this phone, in words for the customer. Null when everything is there.
   String? get missing {
+    if (!cfg.consent || !cfg.cloudEnabled) return 'This needs data sharing with EcoSafar, and that is switched off on this phone.';
     if (!cfg.serverSet || !cfg.registered) return 'This works after the phone is registered with EcoSafar: More, then Data sharing.';
     if (cfg.serverVersion < 11 || cfg.siteUrl.isEmpty) return 'EcoSafar is still setting this up. It appears here by itself as soon as their website is connected.';
     return null;

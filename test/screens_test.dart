@@ -185,6 +185,8 @@ void main() {
       ..cloudUrl = on ? 'http://127.0.0.1:9/exec' : ''
       ..cloudKey = on ? 'test-key-123' : ''
       ..serverVersion = on ? 11 : 0
+      ..consent = on
+      ..cloudEnabled = on
       ..siteUrl = on ? 'https://ecosafar.pages.dev' : '';
     final now = DateTime.now().millisecondsSinceEpoch;
     await a.db.set('links', on
