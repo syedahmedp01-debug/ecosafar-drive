@@ -1,5 +1,6 @@
 // The real uploader against the real server script (tool/ci/gs_fake.js runs cloud/EcoSafarFleet.gs):
-// registers, sends nine days, and nothing is missing or doubled. Needs node, as on the build server.
+// registers, sends nine days, nothing is missing or doubled, and a script pasted with a wrong key line
+// does not stop it. Needs node, as on the build server.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,6 +17,11 @@ Future<Map<String, dynamic>> _post(Map<String, Object?> body) async {
     q.write(jsonEncode(body));
     return q.close();
   }));
+  return jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
+}
+
+Future<Map<String, dynamic>> _get(String path) async {
+  final r = await (await HttpClient().getUrl(Uri.parse('http://127.0.0.1:$_port$path'))).close();
   return jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
 }
 
@@ -76,5 +82,14 @@ void main() {
     final again = await _owner('vehicle', {'vehicle': 'ES-01'});
     expect((again['trips'] as List).length, a.engine.trips.length);
     expect(((again['analysis'] as Map)['sessions'] as List).length, (an['sessions'] as List).length);
+
+    // a newer script is pasted and its key line is wrong, or still the placeholder: this phone goes on sending
+    for (final key in ['Another-Key-1234567890', 'CHANGE-ME-to-a-long-secret&forget=1']) {
+      await _get('/paste?key=$key');
+      await a.db.insert('events', {'t': DateTime.now().millisecondsSinceEpoch, 'type': 'test', 'detail': key, 'up': 0});
+      expect(await a.uploader.run(force: true), isNull, reason: key);
+      expect(await a.db.count('events'), 0, reason: 'sent with $key');
+    }
+    expect((await _get('/exec?json=1'))['uploadKey'], 'set', reason: 'the phone brought the key back');
   }, skip: node ? false : 'node is not installed', timeout: const Timeout(Duration(minutes: 2)));
 }

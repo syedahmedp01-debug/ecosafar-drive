@@ -1,19 +1,20 @@
 // Runs cloud/EcoSafarFleet.gs in Node with small in-memory fakes of the Google services.
 //   require('./gs_fake').load()      -> { doPost(body) -> object, state }
 //   node tool/ci/gs_fake.js serve 8787 <upload-key>   -> HTTP server for emulator tests
-//     (POST /exec like the real web app; GET /state shows what is stored)
+//     (POST /exec like the real web app; GET /state shows what is stored;
+//      GET /paste?key=... puts a newly pasted script with that key line over the same data)
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const vm = require('vm');
 const crypto = require('crypto');
 
-function load(uploadKey = 'test-key-123') {
+function load(uploadKey = 'test-key-123', startProps = {}) {
   const web = { calls: [], reply: () => ({ code: 500, body: '{}' }) }; // UrlFetchApp: tests set web.reply
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
   const cache = {};
-  const props = {};
+  const props = Object.assign({}, startProps); // Script Properties (startProps: kept from an earlier script)
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
   const file = (k) => ({ getBlob: () => ({ getDataAsString: () => files[k] }), setContent: (t) => { files[k] = t; } });
@@ -132,7 +133,7 @@ module.exports = { load };
 if (require.main === module && process.argv[2] === 'serve') {
   const http = require('http');
   const port = Number(process.argv[3] || 8787);
-  const srv = load(process.argv[4] || 'test-key-123');
+  let srv = load(process.argv[4] || 'test-key-123');
   let posts = 0;
   http.createServer((req, res) => {
     let data = '';
@@ -146,6 +147,14 @@ if (require.main === module && process.argv[2] === 'serve') {
             vehicles: (s.sheets.Vehicles || []).slice(1).map(r => r[0]),
             customers: (s.sheets.Customers || []).slice(1).map(r => r[0]),
             phones: (s.sheets.Phones || []).slice(1).map(r => [r[1], r[4]]) };
+        } else if (req.method === 'GET' && req.url.startsWith('/paste')) {
+          const q = new URL(req.url, 'http://x').searchParams;
+          const was = srv.state;
+          srv = load(q.get('key'), was.props);
+          if (q.get('forget')) delete srv.state.props.UPLOAD_KEY; // the script before did not remember its key
+          Object.assign(srv.state.sheets, was.sheets);
+          Object.assign(srv.state.files, was.files);
+          out = srv.doGet();
         } else if (req.method === 'GET' && !req.url.includes('json')) {
           // the owner's web dashboard; the page talks to this server with POST /exec
           const html = srv.page().replace('<script>\n(function () {', '<script>window.ECOSAFAR_API = "/exec";\n(function () {');

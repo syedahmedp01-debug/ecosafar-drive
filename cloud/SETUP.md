@@ -16,6 +16,11 @@ Everything is stored in **your own Google Drive**. Nobody else (not even the app
    Rename the project to `EcoSafar Fleet`.
 2. Delete the sample code. Paste **everything** from the private `EcoSafarFleet.gs` file you received
    (it already contains your secret upload key; the copy in this repository has a placeholder instead).
+   The server remembers the upload key the first time it runs with your real key. After that, pasting a
+   newer script with the placeholder line left in keeps working. To check, open the web-app link with
+   `?json=1` at the end: it says `"uploadKey":"set"`, or `"MISSING"` if the key still has to be filled in.
+   From version 10 a phone that is already registered goes on sending even when this line is wrong or missing,
+   and brings the key back. Only new phones need the key to register. To shut a phone out, **Block** it.
 3. Click the gear icon (**Project Settings**) and set **Time zone** to *(GMT+05:00) Pakistan Time*.
 4. Click **Deploy › New deployment**, choose type **Web app**, then:
    - Execute as: **Me**
@@ -100,6 +105,13 @@ Add `?json=1` to the link for the plain server check.
 
 Paste the new code over the old one, save, then
 **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy.** The link stays the same.
+Don't use *New deployment* for an update: it makes a second link, and the phones go on using the first one.
+
+**To check after an update:** open the link with `?json=1` at the end. It shows the version and whether the upload key
+is set. Then look at *Last seen* in EcoSafar Admin: a car that is on should be a few minutes old at most. If uploads
+were refused for a while nothing is lost: the phones keep everything and send it, at the latest 30 minutes after the
+server accepts them again.
+
 (Version 3 added customers, keys and phone registration: phones on the app before 2.3.0 must update and register.
 Version 4 added the web dashboard: the page is built into the script by `tool/build_dashboard.py` from `cloud/dashboard/`.
 Version 7 adds figures worked out from the raw logs: measured battery capacity, corrected state of charge, joined
@@ -110,7 +122,8 @@ is deployed) and the percent used and charged each day (`battery_daily.json`: ke
 A car registered twice can have its old history copied into the entry in use (`copyCar`, preview first; the old entry stays).
 Days already recorded are worked through the first few times a car is opened.
 Version 10 takes the cells at every percent from the driver app 3.0 itself, so the percents driven without internet
-are not missing. Older apps and older servers go on working as before.)
+are not missing, and accepts registered phones by their own token when the upload key line is wrong. Older apps and
+older servers go on working as before.)
 
 ## Notes
 

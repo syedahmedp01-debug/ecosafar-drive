@@ -22,9 +22,43 @@
  */
 
 // Shared with the customer app (it is built into the app). 20+ random letters and digits.
+// The server remembers it (Script Properties) the first time it runs with a real key here, so pasting
+// a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
 const VERSION = 10;
+const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
+
+/**
+ * The upload key in use: the one on the line above, or the one remembered from an earlier script.
+ * quick: the small requests that come every few seconds don't store it (Google limits reads and writes per day).
+ */
+function uploadKey_(quick) {
+  const code = String(UPLOAD_KEY || '').trim();
+  const real = code && code !== KEY_PLACEHOLDER;
+  if (real && quick) return code;
+  const props = PropertiesService.getScriptProperties();
+  const kept = props.getProperty('UPLOAD_KEY') || '';
+  if (real && kept !== code) props.setProperty('UPLOAD_KEY', code);
+  return real ? code : kept;
+}
+
+/**
+ * May this phone send? With the upload key, or with the token this server gave it when it registered: a wrong,
+ * mistyped or missing key on the line above must never stop the cars that are already registered.
+ * New phones always need the key. Returns the error text, or null when it is fine.
+ */
+function refused_(body) {
+  const key = uploadKey_(!!(body && (body.poll || body.pos)));
+  if (body && key && body.key === key) return null;
+  if (!body || body.reg || !quickPhone_(body)) return key ? 'wrong key' : 'upload key not set on the server';
+  // pasted without the key and nothing remembered yet: the registered phone has it, so new phones can register again
+  const k = body.key;
+  if (!key && typeof k === 'string' && k.length >= 12 && k !== KEY_PLACEHOLDER) {
+    PropertiesService.getScriptProperties().setProperty('UPLOAD_KEY', k);
+  }
+  return null;
+}
 
 const HEAD = {
   Vehicles: ['Vehicle', 'Customer', 'Phone', 'Last seen', 'Mode', 'BMS', 'SOC %', 'Range km', 'Today km',
@@ -70,7 +104,7 @@ const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '' };
  */
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION });
+  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING' });
   return HtmlService.createHtmlOutput(dashboardHtml_())
     .setTitle('EcoSafar Fleet')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -89,7 +123,8 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad json' });
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
-  if (!body || body.key !== UPLOAD_KEY) return json_({ ok: false, error: 'wrong key' });
+  const no = refused_(body);
+  if (no) return json_({ ok: false, error: no });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
   if (body.poll) return json_(phonePoll_(body)); // remote commands, messages, live mode (fast, no spreadsheet)
   if (body.pos) return json_(phonePos_(body)); // live position while the owner watches (fast)
