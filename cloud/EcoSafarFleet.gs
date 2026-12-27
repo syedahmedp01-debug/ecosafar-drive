@@ -3529,6 +3529,7 @@ function dashboardHtml_() {
     "  .mnav .nav.on{background:none}",
     "  .mnav .nav .badge{position:absolute;margin:0 0 0 26px;top:3px}",
     "}",
+    "@media (pointer:coarse){input,select,textarea{font-size:16px}}",
     "@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}",
     ".lead{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-start;padding:16px 0;border-top:1px solid var(--line)}.lead:first-child{border-top:0;padding-top:4px}.lead .grow{flex:1 1 320px;min-width:0}.lead .btn{text-decoration:none}",
     "textarea{width:100%;font:inherit}",
