@@ -14,6 +14,7 @@ function load(uploadKey = 'test-key-123', startProps = {}) {
   const files = {}; // "folder/name" -> text
   const sheets = {}; // tab -> rows (array of arrays), row 0 = header
   const cache = {};
+  const lock = { held: false };
   const props = Object.assign({}, startProps); // Script Properties (startProps: kept from an earlier script)
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
@@ -89,7 +90,13 @@ function load(uploadKey = 'test-key-123', startProps = {}) {
       DigestAlgorithm: { SHA_256: 'sha256' },
       Charset: { UTF_8: 'utf8' },
     },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    // held by one request at a time; asking again for a lock this request already holds fails, so a nested
+    // lock (Google does not say what happens then) shows up in the tests
+    LockService: { getScriptLock: () => {
+      let mine = false;
+      return { tryLock: () => { if (lock.held) return false; lock.held = mine = true; return true; },
+        releaseLock() { if (mine) lock.held = mine = false; } };
+    } },
     DriveApp: { getRootFolder: () => folder('root'), getFileById: () => ({ moveTo() {} }) },
     SpreadsheetApp: { create: () => ss, openById: () => ss, newConditionalFormatRule: rule },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); },
@@ -124,18 +131,14 @@ function load(uploadKey = 'test-key-123', startProps = {}) {
     doGet: () => JSON.parse(ctx.__doGet({ parameter: { json: '1' } }).text),
     page: () => ctx.__doGet({ parameter: {} }).html,
     dashboardCall: (body) => JSON.parse(JSON.stringify(ctx.__dash(body))),
-    state: { files, sheets, props, web },
+    state: { files, sheets, props, web, cache, lock },
   };
 }
 
-module.exports = { load };
-
-if (require.main === module && process.argv[2] === 'serve') {
+function serve(port, srv) {
   const http = require('http');
-  const port = Number(process.argv[3] || 8787);
-  let srv = load(process.argv[4] || 'test-key-123');
   let posts = 0;
-  http.createServer((req, res) => {
+  return http.createServer((req, res) => {
     let data = '';
     req.on('data', (c) => { data += c; });
     req.on('end', () => {
@@ -178,3 +181,7 @@ if (require.main === module && process.argv[2] === 'serve') {
     });
   }).listen(port, '0.0.0.0', () => console.log('fake EcoSafar Fleet server on port', port));
 }
+
+module.exports = { load, serve };
+
+if (require.main === module && process.argv[2] === 'serve') serve(Number(process.argv[3] || 8787), load(process.argv[4] || 'test-key-123'));

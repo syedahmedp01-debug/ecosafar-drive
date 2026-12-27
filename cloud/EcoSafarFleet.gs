@@ -13,6 +13,9 @@
  *  The same link opened in a browser is the owner's web dashboard: live map, cars, routes,
  *  charts, customers and keys, alerts, settings (owner password).
  *
+ *  The EcoSafar website (folder site/) also talks to this script: enquiries, customers' own car in
+ *  the browser (car number + key), links to a live trip, and battery passports.
+ *
  *  Storage, all in the owner's Google Drive:
  *    EcoSafar Fleet / <vehicle> / gps_YYYY-MM-DD.csv, battery_YYYY-MM-DD.csv
  *    EcoSafar Fleet / EcoSafar Fleet Data (Google Sheet): Vehicles, Trips, Charging, Daily, Events,
@@ -26,7 +29,7 @@
 // a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 10;
+const VERSION = 11;
 const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
 
 /**
@@ -79,6 +82,7 @@ const HEAD = {
   Messages: ['Id', 'Vehicle', 'Sent', 'Message', 'Raw'],
   Logs: ['Phone', 'Vehicle', 'Time', 'Phone model', 'Log'],
   Calibration: ['Vehicle', 'Time', 'Value', 'Corrected', 'Measured', 'Reason', 'Raw'],
+  Enquiries: ['Id', 'Time', 'Name', 'Phone', 'City', 'Car', 'km a month', 'Message', 'Status', 'Note', 'Raw'],
   Deleted: ['Time', 'What', 'Name', 'Detail', 'Raw'],
 };
 
@@ -96,7 +100,8 @@ const CMD_LIFE_MS = 24 * 3600000; // not done within a day: expired
 // Settings the owner sets in EcoSafar Admin; every customer app follows them.
 //   esp: 'off' | 'optional' | 'required'  (the EcoSafar box in the car; 'off' until the box exists)
 //   petrol, kwh: prices in Rs (empty = each app keeps its own)
-const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '' };
+//   site: address of the EcoSafar website (empty = no website; the apps then hide links to it)
+const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '', site: '' };
 
 /**
  * Opening the link in a browser shows the owner's web dashboard (EcoSafar Fleet control).
@@ -123,6 +128,7 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad json' });
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
+  if (body && body.web) return json_(web_(body)); // the website: every request has its own check
   const no = refused_(body);
   if (no) return json_({ ok: false, error: no });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone
@@ -478,7 +484,7 @@ function phoneRead_(b) {
   const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
   const measured = v && parse_(PropertiesService.getScriptProperties().getProperty('AN:' + normVid_(v.vehicle)));
   if (measured) v.summary = summary_(measured, v.status || {});
-  const mine = phones_(ss).filter(p => p.vehicle === ph.vehicle && p.status === 'active');
+  const mine = phones_(ss).filter(p => p.vehicle === ph.vehicle && p.status === 'active' && p.kind !== 'web');
   const label = {};
   mine.forEach(p => { label[p.id] = p.model || p.name || 'another phone'; });
   // which phone recorded it: "mine" (this phone) or the other phone's model; ids stay on the server
@@ -588,6 +594,390 @@ function normKey_(s) {
 
 function normVid_(s) {
   return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+// ======================================================================= website (server v11)
+//
+// Requests of the EcoSafar website, { web: '...' }. The page is public and has no upload key, so every
+// request here has its own check and its own limit:
+//   hello                      prices and support number for the calculators (nothing private)
+//   lead                       an enquiry from the contact form (limited per phone number and per day)
+//   login                      a customer's browser signs in with the car number and key, like a phone
+//   car, live, track, curve    that car only, for a signed-in browser or a phone (device id + token)
+//   share, passport            make or stop a link; the driver app uses these two as well
+//   view, pass                 what such a link shows to anybody who has it
+// Wrong keys and enquiries are counted in the cache, never in the script's properties: a stranger
+// must not be able to fill those.
+
+const WEB_LOGINS = 8; // browsers per car; a new one takes the place of the oldest
+const WEB_WRONG = 10; // wrong keys per car in 15 minutes
+const LEADS_DAY = 60; // enquiries a day for the whole site
+const SHARE_HOURS = 24, SHARE_MAX = 5; // a live link ends by itself after a day at most; links per car
+
+function web_(b) {
+  const what = String(b.web);
+  if (what === 'hello') return webHello_();
+  if (what === 'lead') return lead_(b);
+  if (what === 'login') return webLogin_(b);
+  if (what === 'view') return shareView_(b);
+  if (what === 'pass') return passView_(b);
+  const vid = quickPhone_(b);
+  if (!vid) return { ok: false, error: 'Please sign in again', login: true };
+  if (what === 'live') return live_({ vehicle: vid });
+  if (what === 'share') return locked_(() => share_(b, vid));
+  if (what === 'passport') return locked_(() => passport_(vid, b.on));
+  if (what === 'read') {
+    if (Array.isArray(b.ids)) readMsgs_(vid, b.ids);
+    return { ok: true };
+  }
+  if (what !== 'car' && what !== 'track' && what !== 'curve' && what !== 'logout') return { ok: false, error: 'unknown request' };
+  const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
+  const ss = book_(root);
+  const ph = phoneOk_(ss, b.dev, b.tok);
+  if (!ph) return { ok: false, error: 'Please sign in again', login: true };
+  if (what === 'logout') {
+    if (ph.kind === 'web') dropPhone_(ss, ph.id);
+    return { ok: true };
+  }
+  const tz = Session.getScriptTimeZone(), car = clean_(ph.vehicle);
+  if (what === 'car') return webCar_(root, ss, ph, b, tz);
+  const s = Number(b.start), e = Number(b.end || b.start);
+  if (!(s > 0) || !(e >= s) || e - s > 3 * 86400000) return { ok: false, error: 'bad time range' };
+  if (what === 'curve') return chargeCurve_(ss, root, car, { start: s, end: e }, tz);
+  return Object.assign({ ok: true }, track_(root, car, { start: s - 60000, end: e + 60000, from: s - 60000, to: e + 60000 }, tz));
+}
+
+function webHello_() {
+  const s = settings_();
+  return { ok: true, version: VERSION, petrol: s.petrol, kwh: s.kwh, support: s.support };
+}
+
+/** Runs [work] while no other request changes anything. Never call it from work that already holds the lock. */
+function locked_(work) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+  try {
+    return work();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Counts something in the cache for [secs] seconds. Returns how often it happened, this time included. */
+function tally_(key, secs, step) {
+  const c = CacheService.getScriptCache(), k = 'N:' + key;
+  const n = (Number(c.get(k)) || 0) + (step == null ? 1 : step);
+  if (step !== 0) c.put(k, String(n), secs);
+  return n;
+}
+
+/** Text typed by a stranger: one line, no control characters, never longer than [max]. */
+function line_(s, max) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim().slice(0, max);
+}
+
+// ---- enquiries
+
+function lead_(b) {
+  if (line_(b.hp, 10)) return { ok: true }; // a field people can't see was filled in: a robot
+  const name = line_(b.name, 60), phone = line_(b.phone, 25).replace(/[^0-9+ -]/g, '');
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (name.length < 2) return { ok: false, error: 'Please enter your name', field: 'name' };
+  if (digits.length < 10 || digits.length > 15) return { ok: false, error: 'Please check the phone number', field: 'phone' };
+  if (tally_('LEADP:' + digits, 21600) > 3) return { ok: false, error: 'We already have your enquiry and will contact you.', limit: true };
+  const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (tally_('LEADS:' + day, 21600) > LEADS_DAY) return { ok: false, error: 'Too many enquiries right now. Please use WhatsApp.', limit: true };
+  return locked_(() => {
+    const km = Number(b.km);
+    const o = { id: Utilities.getUuid(), t: Date.now(), name: name, phone: phone, city: line_(b.city, 40), car: line_(b.car, 60),
+      km: km > 0 && km < 100000 ? Math.round(km) : null, text: line_(b.text, 500), lang: b.lang === 'ur' ? 'ur' : 'en', status: 'new', note: '' };
+    const ss = book_(folder_(DriveApp.getRootFolder(), ROOT_NAME));
+    saveLead_(ss, o);
+    countLeads_(ss);
+    return { ok: true };
+  });
+}
+
+function saveLead_(ss, o) {
+  saveRow_(ss, 'Enquiries', 0, o.id, [o.id, ts_(o.t, Session.getScriptTimeZone()), txt_(o.name), "'" + o.phone, txt_(o.city), txt_(o.car),
+    o.km == null ? '' : o.km, txt_(o.text), o.status, txt_(o.note), JSON.stringify(o)]);
+}
+
+function leads_(ss) {
+  return rawRows_(ss, 'Enquiries').map(x => x.o).sort((x, y) => y.t - x.t);
+}
+
+/** How many enquiries nobody has looked at yet (kept, so the fleet list needn't read the tab). */
+function countLeads_(ss) {
+  const n = leads_(ss).filter(x => x.status === 'new').length;
+  PropertiesService.getScriptProperties().setProperty('LEADS_NEW', String(n));
+  return n;
+}
+
+const LEAD_STATES = ['new', 'contacted', 'won', 'lost'];
+
+/** Owner: change an enquiry's state or note, or delete it. */
+function ownerLead_(ss, b) {
+  const o = leads_(ss).filter(x => x.id === String(b.id || ''))[0];
+  if (!o) return { ok: false, error: 'Enquiry not found' };
+  if (b.action === 'deleteLead') {
+    dropRows_(ss, 'Enquiries', r => String(r[0]) === o.id);
+  } else {
+    if (b.status != null && LEAD_STATES.indexOf(b.status) < 0) return { ok: false, error: 'Unknown state' };
+    if (b.status != null) o.status = b.status;
+    if (b.note != null) o.note = line_(b.note, 500);
+    o.changed = Date.now();
+    saveLead_(ss, o);
+  }
+  return { ok: true, new: countLeads_(ss), leads: leads_(ss).slice(0, 300) };
+}
+
+// ---- a customer's browser
+
+function webLogin_(b) {
+  const dev = b.dev || {}, id = String(dev.id || '').trim();
+  if (!/^web-[A-Za-z0-9-]{16,60}$/.test(id)) return { ok: false, error: 'missing device id' };
+  const wrong = { ok: false, error: 'The car number or the key is wrong' };
+  const wait = { ok: false, error: 'Too many wrong tries. Try again in 15 minutes.' };
+  const nv = normVid_(b.vehicle);
+  if (!nv || !normKey_(b.code)) return wrong;
+  // counted per car and for the whole site, so changing the browser or the car number doesn't help a guesser
+  if (tally_('WEBCAR:' + nv, 900, 0) >= WEB_WRONG || tally_('WEBALL', 900, 0) >= WEB_WRONG * 12) return wait;
+  return locked_(() => {
+    const ss = book_(folder_(DriveApp.getRootFolder(), ROOT_NAME));
+    const c = customerOf_(ss, nv);
+    if (!c || normKey_(c.key) !== normKey_(b.code)) {
+      tally_('WEBCAR:' + nv, 900);
+      tally_('WEBALL', 900);
+      return wrong;
+    }
+    if (c.status === 'disabled') return { ok: false, error: 'This customer is switched off. Please call EcoSafar.' };
+    const all = phones_(ss), old = all.filter(x => x.id === id)[0] || null;
+    if (old && old.status === 'blocked') return { ok: false, error: 'This browser is blocked. Please call EcoSafar.' };
+    all.filter(x => x.kind === 'web' && x.id !== id && x.status === 'active' && normVid_(x.vehicle) === nv)
+      .sort((x, y) => Number(y.activated || 0) - Number(x.activated || 0)).slice(WEB_LOGINS - 1).forEach(x => dropPhone_(ss, x.id));
+    const now = Date.now();
+    const p = { id: id, kind: 'web', vehicle: c.vehicle, status: 'active', via: 'key', requested: now, activated: now, seen: now,
+      token: Utilities.getUuid(), name: c.name, phone: c.phone, app: 'website', model: line_(dev.model, 40) || 'Browser', code: code_(id) };
+    savePhone_(ss, p);
+    cachePhone_(p);
+    return { ok: true, version: VERSION, token: p.token, vehicle: c.vehicle, name: c.name };
+  });
+}
+
+function dropPhone_(ss, id) {
+  dropRows_(ss, 'Phones', r => String(r[0]) === id);
+  PropertiesService.getScriptProperties().deleteProperty('PH:' + id);
+}
+
+/**
+ * The customer's own car for the website. b.more: also the figures worked out from the logs (slower,
+ * so the page asks for them second).
+ */
+function webCar_(root, ss, ph, b, tz) {
+  const car = clean_(ph.vehicle);
+  const v = freshFleet_(vehicles_(ss).filter(x => x.vehicle === car), car)[0] || null;
+  const c = customerOf_(ss, ph.vehicle) || {};
+  const trips = raws_(ss, 'Trips', car, 500), charges = raws_(ss, 'Charging', car, 200), daily = daily_(ss, car, tz);
+  const plain = list => list.map(o => {
+    const x = Object.assign({}, o);
+    delete x.dev;
+    return x;
+  });
+  const out = { ok: true, version: VERSION, now: Date.now(), vehicle: ph.vehicle, name: c.name || ph.name || '', settings: settings_(),
+    car: { model: c.model || '', cells: c.cells || null, ah: c.ah || null, date: c.date || '', cost: c.cost || 0 },
+    messages: msgs_(ph.vehicle), shares: shares_(ph.vehicle), passport: passId_(ph.vehicle) };
+  if (v) {
+    // only what the car itself reports: no phone ids, no BMS address, no app password
+    const st = Object.assign({}, v.status);
+    delete st.phone;
+    out.status = st;
+    out.seen = v.seen;
+    out.age_s = v.age_s;
+    out.fresh = v.fresh;
+    out.summary = v.summary || null;
+    out.cal = v.cal || null;
+  }
+  if (b.more && v) {
+    try {
+      const a = analysis_(ss, folder_(root, car), car, v, trips, charges, daily, tz);
+      delete a.link;
+      out.analysis = a;
+    } catch (err) {
+      out.analysis = null; // the page still shows what the car reported
+    }
+  }
+  out.daily = daily;
+  out.trips = plain(trips.slice(0, 120));
+  out.charges = plain(charges.slice(0, 60));
+  if (Date.now() - Number(ph.seen || 0) > 6 * 3600000) {
+    ph.seen = Date.now();
+    savePhone_(ss, ph);
+  }
+  return out;
+}
+
+// ---- links to a live trip
+
+function shareKey_(vehicle) {
+  return 'SHARES:' + normVid_(vehicle);
+}
+
+/** The car's links that have not ended: [{ id, until, made, name }]. */
+function shares_(vehicle) {
+  const now = Date.now();
+  return (parse_(PropertiesService.getScriptProperties().getProperty(shareKey_(vehicle))) || []).filter(x => Number(x.until) > now);
+}
+
+/** Makes ({ hours, name }) or stops ({ stop: id or 'all' }) a link; without either it lists them. */
+function share_(b, vid) {
+  const props = PropertiesService.getScriptProperties();
+  const was = parse_(props.getProperty(shareKey_(vid))) || [], now = Date.now();
+  const gone = x => {
+    props.deleteProperty('SH:' + x.id);
+    CacheService.getScriptCache().remove('SHC:' + x.id);
+  };
+  was.filter(x => !(Number(x.until) > now)).forEach(gone);
+  let list = was.filter(x => Number(x.until) > now), made = null;
+  if (b.stop) {
+    list.filter(x => b.stop === 'all' || x.id === String(b.stop)).forEach(gone);
+    list = list.filter(x => b.stop !== 'all' && x.id !== String(b.stop));
+  } else if (b.hours != null) {
+    const h = Number(b.hours);
+    if (!(h > 0 && h <= SHARE_HOURS)) return { ok: false, error: 'Choose 1 to ' + SHARE_HOURS + ' hours' };
+    made = { id: secret_(), until: now + Math.round(h * 3600000), made: now, name: line_(b.name, 30) };
+    list.push(made);
+    list.slice(0, Math.max(0, list.length - SHARE_MAX)).forEach(gone);
+    list = list.slice(-SHARE_MAX);
+    props.setProperty('SH:' + made.id, JSON.stringify({ v: vid, until: made.until, made: now, name: made.name }));
+  }
+  if (list.length || was.length) props.setProperty(shareKey_(vid), JSON.stringify(list));
+  return { ok: true, version: VERSION, share: made, shares: list, site: settings_().site };
+}
+
+/** A long random id nobody can guess. */
+function secret_() {
+  return sha_(Utilities.getUuid() + Utilities.getUuid() + Date.now()).slice(0, 24);
+}
+
+/**
+ * What a live link shows: where the car is, how fast, how full, and until when. No name of the owner,
+ * no car number. While somebody looks, the phone in the car sends its position about every 10 s.
+ */
+function shareView_(b) {
+  const id = String(b.id || '');
+  const ended = { ok: false, ended: true, error: 'This link has ended' };
+  if (!/^[0-9a-f]{24}$/.test(id)) return ended;
+  const cache = CacheService.getScriptCache(), props = PropertiesService.getScriptProperties(), now = Date.now();
+  let s = parse_(cache.get('SHC:' + id));
+  if (!s) {
+    s = parse_(props.getProperty('SH:' + id));
+    if (!s) return ended;
+    cache.put('SHC:' + id, JSON.stringify(s), 120); // asked for every few seconds: saves daily quota
+  }
+  if (!(Number(s.until) > now)) return ended;
+  if (!cache.get('SHL:' + id)) {
+    props.setProperty('LIVE:' + s.v, String(now + LIVE_MS));
+    cache.put('SHL:' + id, '1', 60);
+  }
+  const pos = o => ({ at: Number(o.at), lat: o.lat, lon: o.lon, spd: o.spd, soc: o.soc, mode: o.mode });
+  let o = parse_(cache.get('LV:' + s.v));
+  if (!o || !(Number(o.at) > s.made - 15 * 60000)) {
+    o = parse_(cache.get('SHP:' + id));
+    if (!o) {
+      // nothing live yet: the last place the car reported, looked up at most once a minute
+      const v = vehicles_(book_(folder_(DriveApp.getRootFolder(), ROOT_NAME))).filter(x => normVid_(x.vehicle) === s.v)[0];
+      const st = (v && v.status) || {};
+      o = { at: Number(st.gps_t || (v && v.seen) || 0), lat: st.lat == null ? null : st.lat, lon: st.lon == null ? null : st.lon,
+        spd: null, soc: st.soc == null ? null : st.soc, mode: st.mode || '' };
+      cache.put('SHP:' + id, JSON.stringify(o), 60);
+    }
+  }
+  return { ok: true, version: VERSION, now: now, until: s.until, made: s.made, name: s.name || '', pos: pos(o) };
+}
+
+// ---- battery passport
+
+function passId_(vehicle) {
+  return PropertiesService.getScriptProperties().getProperty('PASSOF:' + normVid_(vehicle)) || '';
+}
+
+/** Switches a car's battery passport link on (keeps the same link) or off (the link is dead for good). */
+function passport_(vehicle, on) {
+  const props = PropertiesService.getScriptProperties(), v = normVid_(vehicle);
+  let id = passId_(v);
+  if (on === false) {
+    if (id) {
+      props.deleteProperty('PASS:' + id);
+      props.deleteProperty('PASSOF:' + v);
+      CacheService.getScriptCache().remove('PASSC:' + id);
+    }
+    id = '';
+  } else if (on === true && !id) {
+    id = secret_();
+    props.setProperty('PASS:' + id, v);
+    props.setProperty('PASSOF:' + v, id);
+  }
+  return { ok: true, version: VERSION, passport: id, site: settings_().site };
+}
+
+function passView_(b) {
+  const id = String(b.id || ''), none = { ok: false, ended: true, error: 'This battery passport does not exist any more' };
+  if (!/^[0-9a-f]{24}$/.test(id)) return none;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('PASSC:' + id);
+  if (hit) return parse_(hit);
+  const v = PropertiesService.getScriptProperties().getProperty('PASS:' + id);
+  if (!v) return none;
+  const out = passFacts_(v);
+  if (out.ok) cache.put('PASSC:' + id, JSON.stringify(out), 1800);
+  return out;
+}
+
+/**
+ * The battery's measured facts, each with where it comes from. A value EcoSafar corrected by hand is
+ * shown as corrected, next to the measured one. No owner, no car number, no places, no times of trips.
+ */
+function passFacts_(vid) {
+  const root = folder_(DriveApp.getRootFolder(), ROOT_NAME), ss = book_(root), tz = Session.getScriptTimeZone();
+  const car = vehicles_(ss).filter(x => normVid_(x.vehicle) === vid)[0];
+  if (!car) return { ok: false, error: 'This car has not sent any data yet' };
+  analysed_(root, ss, car);
+  const c = customerOf_(ss, vid) || {}, st = car.status || {}, bt = st.battery || {}, h = bt.health || {}, a = car.analysis || {};
+  const cap = a.capacity || {}, he = a.health || {}, en = a.energy || {}, n = x => (x == null || x === '' || !isFinite(Number(x)) ? null : Number(x));
+  const cells = n(c.cells) || (bt.cells || []).length || 24, ah = n(c.ah) || n(h.rated_ah) || 305;
+  const ss_ = (a.sessions || []).slice(0, 60), ends = ss_.map(x => x.soc_real_end).filter(x => x != null), hot = ss_.map(x => x.max_temp).filter(x => x != null);
+  const ir = (h.cell_ir || []).filter(x => x > 0);
+  const days = (a.soc_daily || []).filter(x => x.used > 0).slice(0, 60);
+  const mid = list => (list.length ? median_(list) : null);
+  const cal = Object.keys(car.cal || {}).map(k => ({ what: CAL_FIELDS[k] ? CAL_FIELDS[k].name : k, unit: CAL_FIELDS[k] ? CAL_FIELDS[k].unit : '',
+    value: car.cal[k].value, measured: car.cal[k].measured, reason: car.cal[k].reason, t: car.cal[k].t }));
+  return {
+    ok: true, version: VERSION, made: Date.now(), seen: car.seen,
+    car: { model: c.model || 'Suzuki Mehran EV', converted: c.date || '' },
+    pack: { chemistry: 'LiFePO4', cells: cells, ah: ah, volts: r1_(cells * 3.2), kwh: r1_(cells * 3.2 * ah / 1000), bms: line_((bt.info || {}).model, 30) },
+    capacity: cap.real_ah ? { ah: cap.real_ah, kwh: r1_(cells * 3.2 * cap.real_ah / 1000), soh: cap.soh, from: cap.from, to: cap.to, sessions: cap.sessions,
+      confidence: cap.confidence, basis: cap.basis } : null,
+    health: { bms: he.bms, expected: he.expected, years_left: he.years_left },
+    corrected: cal,
+    use: { cycles: he.cycles, kwh_out: n(st.energy_kwh) || n(h.out_kwh), odo_km: n(st.odo_km), daily_pct: days.length >= 5 ? Math.round(mid(days.map(x => x.used))) : null,
+      charges: ss_.length, charge_to: mid(ends), charge_hot: hot.length ? Math.max.apply(null, hot) : null, wh_km: en.km > 20 ? Math.round(en.kwh_used * 1000 / en.km) : null },
+    cells: { ir: ir.length ? { min: r2_(Math.min.apply(null, ir)), max: r2_(Math.max.apply(null, ir)), mid: r2_(median_(ir)) } : null,
+      ir_each: (h.cell_ir || []).length === cells ? h.cell_ir : null, spread_mv: passSpread_(folder_(root, clean_(car.vehicle)), tz) },
+    alarms: line_(st.alarms, 200),
+  };
+}
+
+/** How far the cells are apart when no current flows (mV): the middle value of the last ten days with readings. */
+function passSpread_(vf, tz) {
+  const list = [];
+  daysOf_(Date.now() - 10 * 86400000, Date.now(), tz).forEach(day => {
+    csvRows_(dayFile_(vf, 'cells', day), tz).forEach(r => {
+      const cells = r.slice(5, 5 + r[4]).filter(x => x > 1.5);
+      if (Math.abs(r[2]) < 3 && cells.length > 1 && r[1] > 15 && r[1] < 95) list.push((Math.max.apply(null, cells) - Math.min.apply(null, cells)) * 1000);
+    });
+  });
+  return list.length ? Math.round(median_(list)) : null;
 }
 
 // ======================================================================= uploads
@@ -816,8 +1206,10 @@ function admin_(b) {
   }
   if (!hash) return { ok: false, error: 'no password', needSetup: true };
   const until = Number(props.getProperty('ADMIN_LOCK_UNTIL') || 0);
-  if (Date.now() < until) return { ok: false, error: 'Too many wrong passwords. Try again in 30 minutes.' };
+  const mine = trusted_(props, b.trust);
+  if (Date.now() < until && !mine) return { ok: false, error: 'Too many wrong passwords. Try again in 30 minutes.' };
   if (sha_(props.getProperty('ADMIN_SALT') + String(b.password || '')) !== hash) {
+    if (mine && tally_('TRUST:' + mine, 1800) < 20) return { ok: false, error: 'wrong password' };
     const fails = Number(props.getProperty('ADMIN_FAILS') || 0) + 1;
     props.setProperty('ADMIN_FAILS', String(fails));
     if (fails >= 8) {
@@ -826,7 +1218,7 @@ function admin_(b) {
     }
     return { ok: false, error: 'wrong password' };
   }
-  if (props.getProperty('ADMIN_FAILS') !== '0') props.setProperty('ADMIN_FAILS', '0');
+  if (props.getProperty('ADMIN_FAILS') !== '0' && !mine) props.setProperty('ADMIN_FAILS', '0');
   // a live map asks every few seconds: answered without opening the spreadsheet
   if (b.action === 'live') return live_(b);
   const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
@@ -834,9 +1226,25 @@ function admin_(b) {
   const tz = Session.getScriptTimeZone();
   switch (b.action) {
     case 'login':
-      return { ok: true, sheet: ss.getUrl(), folder: root.getUrl() };
+      return Object.assign({ ok: true, version: VERSION, sheet: ss.getUrl(), folder: root.getUrl() }, b.device && !mine ? { trust: trust_(props) } : {});
     case 'fleet':
-      return { ok: true, now: Date.now(), vehicles: freshFleet_(vehicles_(ss)), alerts: events_(ss, null, 80, true, tz) };
+      return { ok: true, version: VERSION, now: Date.now(), vehicles: freshFleet_(vehicles_(ss)), alerts: events_(ss, null, 80, true, tz),
+        leads_new: Number(props.getProperty('LEADS_NEW') || 0) };
+    case 'leads':
+      return { ok: true, version: VERSION, new: Number(props.getProperty('LEADS_NEW') || 0), leads: leads_(ss).slice(0, 300) };
+    case 'saveLead':
+    case 'deleteLead':
+    case 'passport': {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      try {
+        if (b.action !== 'passport') return ownerLead_(ss, b);
+        const c = customerOf_(ss, b.vehicle);
+        return c ? passport_(c.vehicle, b.on) : { ok: false, error: 'Customer not found' };
+      } finally {
+        lock.releaseLock();
+      }
+    }
     case 'vehicle': {
       const vid = String(b.vehicle || '');
       const v = freshFleet_(vehicles_(ss).filter(x => x.vehicle === vid), vid)[0] || null;
@@ -858,6 +1266,7 @@ function admin_(b) {
         commands: cmdList_(ss, vid),
         messages: msgs_(vid),
         cal_history: calHistory_(ss, vid),
+        passport: passId_(vid), shares: shares_(vid).map(x => ({ until: x.until, made: x.made })),
         logs: logs_(ss, vid).map(l => ({ phone: l.phone, t: l.t, model: l.model, size: l.text.length })),
       };
     }
@@ -928,6 +1337,24 @@ function admin_(b) {
     default:
       return { ok: false, error: 'unknown action' };
   }
+}
+
+/**
+ * The owner's own phones and browsers. After the right password each gets a secret of its own, and from
+ * then on wrong passwords typed by somebody else cannot lock it out. Only the hashes are kept.
+ */
+function trust_(props) {
+  const token = Utilities.getUuid() + '-' + Utilities.getUuid().slice(0, 8);
+  const list = parse_(props.getProperty('TRUST')) || [];
+  list.push(sha_('trust:' + token).slice(0, 32));
+  props.setProperty('TRUST', JSON.stringify(list.slice(-30)));
+  return token;
+}
+
+function trusted_(props, token) {
+  if (typeof token !== 'string' || token.length < 40) return '';
+  const h = sha_('trust:' + token).slice(0, 32);
+  return (parse_(props.getProperty('TRUST')) || []).indexOf(h) >= 0 ? h : '';
 }
 
 function customersReply_(ss) {
@@ -1004,6 +1431,11 @@ function ownerChange_(ss, b) {
     if ('petrol' in x) s.petrol = price(x.petrol);
     if ('kwh' in x) s.kwh = price(x.kwh);
     if ('support' in x) s.support = String(x.support || '').trim().slice(0, 25);
+    if ('site' in x) {
+      const site = String(x.site || '').trim().replace(/\/+$/, '');
+      if (site && !/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~\/-]*)?$/i.test(site)) return 'The website address must start with https://';
+      s.site = site.slice(0, 120);
+    }
     PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
     return null;
   }
@@ -1153,7 +1585,7 @@ function phonesOf_(ss, vid) {
   const v = normVid_(vid);
   return phones_(ss).filter(p => normVid_(p.vehicle) === v).map(p => ({
     id: p.id, name: p.name || '', phone: p.phone || '', model: p.model || '', app: p.app || '', status: p.status,
-    seen: p.seen || 0, via: p.via || '', st: p.st || null,
+    seen: p.seen || 0, via: p.via || '', st: p.st || null, kind: p.kind || 'app',
   }));
 }
 
@@ -2265,7 +2697,9 @@ function deleteCar_(root, ss, b) {
   dropRows_(ss, 'Phones', r => mine.some(p => p.id === String(r[0])));
   dropRows_(ss, 'Customers', isCar);
   dropRows_(ss, 'Vehicles', isCar);
-  [cmdKey_(v), msgKey_(v), calKey_(v), aiTextKey_(v), 'LIVE:' + v, 'AN:' + v].forEach(k => props.deleteProperty(k));
+  share_({ stop: 'all' }, v);
+  passport_(v, false);
+  [cmdKey_(v), msgKey_(v), calKey_(v), aiTextKey_(v), shareKey_(v), 'LIVE:' + v, 'AN:' + v].forEach(k => props.deleteProperty(k));
   CacheService.getScriptCache().remove('LV:' + v);
   let detail = mine.length + ' phone(s); recorded data kept';
   if (b.data === true) {
