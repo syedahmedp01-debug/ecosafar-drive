@@ -110,7 +110,7 @@ const see = web('view', { id: sh.share.id });
 assert.ok(see.ok && Math.abs(see.pos.lat - 33.7) < 0.2 && see.pos.soc > 0 && see.pos.mode === 'Driving', JSON.stringify(see));
 assert.strictEqual(see.name, 'Bilal on the way');
 none(see, ['ES-01', 'ES01', '0300', 'dev-sample'], 'on the public page');
-delete props['LIVE:ES01']; delete props.LIVE_ALL; Object.keys(cache).filter(k => k.startsWith('SHL:')).forEach(k => delete cache[k]);
+delete cache['LIVE:ES01']; delete cache.LIVE_ALL;
 web('view', { id: sh.share.id });
 assert.ok(post({ key: KEY, dev: c1.dev, tok: c1.tok, poll: 1 }).live > 60, 'while somebody looks, the phone sends its position');
 // without a live position: the last place the car reported
@@ -178,5 +178,28 @@ assert.strictEqual(owner('deleteCar', { vehicle: 'ES-01', confirm: 'ES-01' }).ok
 assert.strictEqual(web('view', { id: s2 }).ended, true); assert.strictEqual(web('pass', { id: pass2 }).ended, true);
 assert.ok(!Object.keys(props).some(k => /^(SH|PASS|SHARES|PASSOF):/.test(k) && /ES01/.test(k + props[k])));
 assert.strictEqual(srv.state.lock.held, false, 'every lock was given back');
+
+// ---- a free Google account may use the settings store 50,000 times a day: what comes every few seconds costs
+// nothing, everything else one look (and an upload its few marks), so about 28 cars fit into the free limit
+{
+  const fresh = f.owner('saveCustomer', { customer: { vehicle: 'ES-09', name: 'Quota', phone: '0', cells: 24, ah: 305 } }).customers.find(x => x.vehicle === 'ES-09');
+  const phone = post({ key: KEY, reg: 'register', dev: { id: 'dev-quota-123', app: '3.1.0', model: 'x' }, vehicle: 'ES-09', code: fresh.key }), as = { key: KEY, dev: 'dev-quota-123', tok: phone.token };
+  const tab = browser(77), me = { dev: tab.id, tok: web('login', { dev: tab, vehicle: 'ES-09', code: fresh.key }).token }, link = web('share', Object.assign({ hours: 1 }, me)).share.id;
+  const cost = (n, fn) => { fn(); fn(); const a = srv.state.use.props; for (let i = 0; i < n; i++) { const r = fn(); assert.ok(r.ok, r.error); } return (srv.state.use.props - a) / n; };
+  let t = Date.now();
+  const upload = () => { t += 90000; return post(Object.assign({ v: 1, device: { id: as.dev, vehicle: 'ES-09' }, status: { t, mode: 'Driving', soc: 60 }, gps: [[t, 33.7, 73, 40, 5, 1]], samples: [[t, 79, -40, 60, 3.3, 3.31, 25, 30, 40, 33.7, 73]], trips: [], charges: [], events: [], daily: [] }, as)); };
+  assert.strictEqual(cost(20, () => post(Object.assign({ pos: { lat: 33.7, lon: 73, spd: 40, soc: 60, mode: 'Driving' } }, as))), 0, 'live position');
+  assert.strictEqual(cost(20, () => web('live', me)), 0, 'a customer watching');
+  assert.strictEqual(cost(20, () => web('view', { id: link })), 0, 'the family watching');
+  assert.ok(cost(20, () => post(Object.assign({ poll: 1 }, as))) <= 1, 'the question for messages, every minute');
+  assert.ok(cost(20, () => owner('live', {})) <= 1, 'the owner watching');
+  assert.ok(cost(5, () => owner('fleet', {})) <= 1.5 && cost(3, () => web('car', me)) <= 1.5, 'a page');
+  assert.ok(cost(10, upload) <= 5, 'an upload with new rows');
+  // what is kept in the cache never keeps a blocked phone or a signed-out browser in
+  owner('block', { device: as.dev });
+  assert.strictEqual(post(Object.assign({ poll: 1 }, as)).ok, false, 'blocked at once');
+  assert.strictEqual(web('logout', me).ok, true);
+  assert.strictEqual(web('live', me).login, true, 'signed out at once');
+}
 
 console.log('Website test: PASS (prices, enquiries and their limits, customer in a browser, own car only, blocking, key guessing, live links, battery passport, owner never locked out, website address)');

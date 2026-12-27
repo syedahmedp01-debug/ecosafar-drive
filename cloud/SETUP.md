@@ -164,5 +164,8 @@ older servers go on working as before.)
 - Phones keep everything when offline and send it when they have internet: every 3 minutes while the
   car is used, every 15 minutes when parked. That is roughly 50–100 MB of mobile data a month per car
   (a small part of a normal mobile package; Wi-Fi is used when available).
-- A free Google account is fine for a few dozen cars. A bigger fleet can move to a dedicated server later.
+- **How many cars fit on a free Google account:** about 25, each on or charging 7 hours a day, with you watching 3 hours. The limit is
+  Google's 50,000 uses a day of the script's settings store. Version 11 needs about 1,700 for such a car; older versions needed
+  several times as much, so with more than a few cars update to 11. (`tool/ci/gs_web_test.js` keeps watch over it.) A bigger fleet can
+  use a Google Workspace account (ten times the limit) or move to a server of its own.
 - Keep the upload key and the owner password private.

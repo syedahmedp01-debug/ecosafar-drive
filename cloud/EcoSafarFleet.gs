@@ -33,16 +33,50 @@ const VERSION = 11;
 const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
 
 /**
+ * The script's own settings store ("script properties"), fetched with one call per request. A free Google account may
+ * read and write it 50,000 times a day, and phones, browsers and dashboards ask all day long. So the first question of
+ * a request fetches everything, the rest is answered from that copy, and a write that changes nothing is left out.
+ */
+let KEPT = null; // the copy: thrown away when a request begins and when it gets the lock
+const STORE = {
+  getProperty: k => {
+    if (!KEPT) KEPT = PropertiesService.getScriptProperties().getProperties();
+    return Object.prototype.hasOwnProperty.call(KEPT, k) ? KEPT[k] : null;
+  },
+  setProperty: (k, v) => {
+    if (STORE.getProperty(k) === String(v)) return;
+    PropertiesService.getScriptProperties().setProperty(k, String(v));
+    KEPT[k] = String(v);
+  },
+  deleteProperty: k => {
+    if (STORE.getProperty(k) === null) return;
+    PropertiesService.getScriptProperties().deleteProperty(k);
+    delete KEPT[k];
+  },
+};
+
+/** Waits up to [ms] for the script's lock. Whoever had it may have changed the store, so it is read again. */
+function lockNow_(lock, ms) {
+  if (!lock.tryLock(ms)) return false;
+  KEPT = null;
+  return true;
+}
+
+/**
  * The upload key in use: the one on the line above, or the one remembered from an earlier script.
- * quick: the small requests that come every few seconds don't store it (Google limits reads and writes per day).
+ * quick: the small requests that come every few seconds don't store it.
  */
 function uploadKey_(quick) {
   const code = String(UPLOAD_KEY || '').trim();
   const real = code && code !== KEY_PLACEHOLDER;
   if (real && quick) return code;
-  const props = PropertiesService.getScriptProperties();
-  const kept = props.getProperty('UPLOAD_KEY') || '';
-  if (real && kept !== code) props.setProperty('UPLOAD_KEY', code);
+  const cache = CacheService.getScriptCache(), mark = sha_('key:' + code).slice(0, 16);
+  if (real && cache.get('UKEY') === mark) return code; // remembered already
+  const kept = STORE.getProperty('UPLOAD_KEY') || '';
+  if (real) {
+    STORE.setProperty('UPLOAD_KEY', code);
+    cache.put('UKEY', mark, 21600);
+  }
   return real ? code : kept;
 }
 
@@ -58,7 +92,7 @@ function refused_(body) {
   // pasted without the key and nothing remembered yet: the registered phone has it, so new phones can register again
   const k = body.key;
   if (!key && typeof k === 'string' && k.length >= 12 && k !== KEY_PLACEHOLDER) {
-    PropertiesService.getScriptProperties().setProperty('UPLOAD_KEY', k);
+    STORE.setProperty('UPLOAD_KEY', k);
   }
   return null;
 }
@@ -108,6 +142,7 @@ const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '', sit
  * Add ?json=1 to the link for the plain server check.
  */
 function doGet(e) {
+  KEPT = null;
   const p = (e && e.parameter) || {};
   if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING' });
   return HtmlService.createHtmlOutput(dashboardHtml_())
@@ -117,10 +152,12 @@ function doGet(e) {
 
 /** Called by the web dashboard (google.script.run). Same owner-password checks as the Admin app. */
 function dashboardCall(body) {
+  KEPT = null;
   return admin_(body || {});
 }
 
 function doPost(e) {
+  KEPT = null;
   let body;
   try {
     body = JSON.parse(e.postData.contents);
@@ -147,7 +184,7 @@ function doPost(e) {
     }
   }
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return json_({ ok: false, error: 'busy, retry later' });
+  if (!lockNow_(lock, 30000)) return json_({ ok: false, error: 'busy, retry later' });
   try {
     const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
     const ss = book_(root);
@@ -210,9 +247,9 @@ function phoneReg_(b) {
   const id = String(dev.id || '').trim();
   if (id.length < 8) return { ok: false, error: 'missing device id' };
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+  if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
   try {
-    const props = PropertiesService.getScriptProperties();
+    const props = STORE;
     const root = folder_(DriveApp.getRootFolder(), ROOT_NAME);
     const ss = book_(root);
     const now = Date.now();
@@ -311,13 +348,17 @@ function hasCar_(st) {
 /** Remembers token -> car for the quick command check (no spreadsheet needed for it). */
 function cachePhone_(p) {
   if (!p || !p.id) return;
-  const props = PropertiesService.getScriptProperties();
-  if (!p.token || p.status !== 'active') {
-    if (props.getProperty('PH:' + p.id)) props.setProperty('PH:' + p.id, '');
-    return;
-  }
-  const v = sha_('tok:' + p.token) + '|' + normVid_(p.vehicle);
-  if (props.getProperty('PH:' + p.id) !== v) props.setProperty('PH:' + p.id, v);
+  const k = 'PH:' + p.id, was = STORE.getProperty(k) || '';
+  const v = p.token && p.status === 'active' ? sha_('tok:' + p.token) + '|' + normVid_(p.vehicle) : '';
+  if (v === was) return;
+  STORE.setProperty(k, v);
+  CacheService.getScriptCache().remove(k); // a blocked phone is out at once
+}
+
+/** A phone or browser that is deleted: its token is worth nothing any more. */
+function forgetPhone_(id) {
+  STORE.deleteProperty('PH:' + id);
+  CacheService.getScriptCache().remove('PH:' + id);
 }
 
 /** Quick check from the phone that is connected to the car: any remote commands? */
@@ -331,7 +372,14 @@ function phonePoll_(b) {
 
 /** The car (normalised id) of a registered, active phone, checked without the spreadsheet. */
 function quickPhone_(b) {
-  const v = String(PropertiesService.getScriptProperties().getProperty('PH:' + String(b.dev || '')) || '');
+  const id = String(b.dev || ''), cache = CacheService.getScriptCache();
+  if (!id || id.length > 100) return null;
+  // asked every few seconds while somebody watches: the answer is kept for 5 minutes
+  let v = cache.get('PH:' + id);
+  if (!v) {
+    v = String(STORE.getProperty('PH:' + id) || '');
+    if (v) cache.put('PH:' + id, v, 300);
+  }
   const i = v.indexOf('|');
   if (i < 0 || v.slice(0, i) !== sha_('tok:' + String(b.tok || ''))) return null;
   return v.slice(i + 1);
@@ -356,30 +404,37 @@ function phonePos_(b) {
     vehicle: vid, at: Date.now(), t: num(p.t) || Date.now(), lat: num(p.lat), lon: num(p.lon), spd: num(p.spd),
     soc: num(p.soc), kw: num(p.kw), v: num(p.v), i: num(p.i), mode: String(p.mode || '').slice(0, 20),
   };
-  CacheService.getScriptCache().put('LV:' + vid, JSON.stringify(o), 600);
-  const props = PropertiesService.getScriptProperties();
-  const idx = parse_(props.getProperty('LVIDX')) || [];
+  const cache = CacheService.getScriptCache();
+  cache.put('LV:' + vid, JSON.stringify(o), 600);
+  const idx = parse_(cache.get('LVIDX')) || [];
   if (idx.indexOf(vid) < 0) {
     idx.push(vid);
-    props.setProperty('LVIDX', JSON.stringify(idx.slice(-200)));
+    cache.put('LVIDX', JSON.stringify(idx.slice(-200)), 21600);
   }
   return { ok: true, live: liveLeft_(vid) };
 }
 
-/** Seconds of live mode left for a car (0 = the owner is not watching). */
+/**
+ * Somebody watches a car (or, without [vid], all cars): its phone sends its position for the next 2 minutes. Kept in
+ * the cache, not in the store: whoever watches asks again every few seconds.
+ */
+function watch_(vid) {
+  CacheService.getScriptCache().put(vid ? 'LIVE:' + vid : 'LIVE_ALL', String(Date.now() + LIVE_MS), Math.ceil(LIVE_MS / 1000));
+}
+
+/** Seconds of live mode left for a car (0 = nobody is watching). */
 function liveLeft_(vehicle) {
-  const props = PropertiesService.getScriptProperties();
-  const until = Math.max(Number(props.getProperty('LIVE_ALL') || 0), Number(props.getProperty('LIVE:' + normVid_(vehicle)) || 0));
+  const k = 'LIVE:' + normVid_(vehicle), got = CacheService.getScriptCache().getAll(['LIVE_ALL', k]);
+  const until = Math.max(Number(got.LIVE_ALL || 0), Number(got[k] || 0));
   return Math.max(0, Math.round((until - Date.now()) / 1000));
 }
 
 /** The owner watches: live positions of all cars (or one), and live mode kept on for 2 minutes. */
 function live_(b) {
-  const props = PropertiesService.getScriptProperties();
-  const one = b.vehicle ? normVid_(b.vehicle) : '';
-  props.setProperty(one ? 'LIVE:' + one : 'LIVE_ALL', String(Date.now() + LIVE_MS));
-  const idx = one ? [one] : (parse_(props.getProperty('LVIDX')) || []);
-  const got = idx.length ? CacheService.getScriptCache().getAll(idx.map(v => 'LV:' + v)) : {};
+  const one = b.vehicle ? normVid_(b.vehicle) : '', cache = CacheService.getScriptCache();
+  watch_(one);
+  const idx = one ? [one] : (parse_(cache.get('LVIDX')) || []);
+  const got = idx.length ? cache.getAll(idx.map(v => 'LV:' + v)) : {};
   const out = [];
   Object.keys(got).forEach(k => {
     const o = parse_(got[k]);
@@ -402,7 +457,7 @@ function msgKey_(v) {
 
 /** The car's messages from EcoSafar, newest last, with the time each was read on a phone. */
 function msgs_(vehicle) {
-  return parse_(PropertiesService.getScriptProperties().getProperty(msgKey_(vehicle))) || [];
+  return parse_(STORE.getProperty(msgKey_(vehicle))) || [];
 }
 
 function readMsgs_(vehicle, ids) {
@@ -414,7 +469,7 @@ function readMsgs_(vehicle, ids) {
       changed = true;
     }
   });
-  if (changed) PropertiesService.getScriptProperties().setProperty(msgKey_(vehicle), JSON.stringify(list));
+  if (changed) STORE.setProperty(msgKey_(vehicle), JSON.stringify(list));
 }
 
 /** The owner's message to one car or to all. Returns an error message, or null when sent. */
@@ -425,7 +480,7 @@ function ownerMsg_(ss, b) {
   const cars = b.all ? customers_(ss).map(c => c.vehicle) : [String(b.vehicle || '')];
   if (!b.all && !customerOf_(ss, cars[0])) return 'Customer not found';
   const tz = Session.getScriptTimeZone();
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   cars.forEach(v => {
     const m = { id: Utilities.getUuid(), t: Date.now(), text: text, level: level, read: 0 };
     const list = msgs_(v);
@@ -465,7 +520,7 @@ function phoneRead_(b) {
   const tz = Session.getScriptTimeZone();
   if (b.cmdres) {
     const lock = LockService.getScriptLock();
-    if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+    if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
     try {
       cmdResults_(ss, ph, Array.isArray(b.cmdres) ? b.cmdres : []);
     } finally {
@@ -482,7 +537,7 @@ function phoneRead_(b) {
   const q = b.sync || {};
   const after = k => Number(q[k]) || 0;
   const v = vehicles_(ss).filter(x => x.vehicle === vid)[0] || null;
-  const measured = v && parse_(PropertiesService.getScriptProperties().getProperty('AN:' + normVid_(v.vehicle)));
+  const measured = v && parse_(STORE.getProperty('AN:' + normVid_(v.vehicle)));
   if (measured) v.summary = summary_(measured, v.status || {});
   const mine = phones_(ss).filter(p => p.vehicle === ph.vehicle && p.status === 'active' && p.kind !== 'web');
   const label = {};
@@ -567,7 +622,7 @@ function rawRows_(ss, tab) {
 }
 
 function settings_() {
-  const s = parse_(PropertiesService.getScriptProperties().getProperty('SETTINGS')) || {};
+  const s = parse_(STORE.getProperty('SETTINGS')) || {};
   return Object.assign({}, DEFAULT_SETTINGS, s);
 }
 
@@ -655,7 +710,7 @@ function webHello_() {
 /** Runs [work] while no other request changes anything. Never call it from work that already holds the lock. */
 function locked_(work) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+  if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
   try {
     return work();
   } finally {
@@ -710,7 +765,7 @@ function leads_(ss) {
 /** How many enquiries nobody has looked at yet (kept, so the fleet list needn't read the tab). */
 function countLeads_(ss) {
   const n = leads_(ss).filter(x => x.status === 'new').length;
-  PropertiesService.getScriptProperties().setProperty('LEADS_NEW', String(n));
+  STORE.setProperty('LEADS_NEW', String(n));
   return n;
 }
 
@@ -754,7 +809,8 @@ function webLogin_(b) {
     if (c.status === 'disabled') return { ok: false, error: 'This customer is switched off. Please call EcoSafar.' };
     const all = phones_(ss), old = all.filter(x => x.id === id)[0] || null;
     if (old && old.status === 'blocked') return { ok: false, error: 'This browser is blocked. Please call EcoSafar.' };
-    all.filter(x => x.kind === 'web' && x.id !== id && x.status === 'active' && normVid_(x.vehicle) === nv)
+    // newest first; two of the same moment keep the order of the sheet, where the newer one is lower down
+    all.filter(x => x.kind === 'web' && x.id !== id && x.status === 'active' && normVid_(x.vehicle) === nv).reverse()
       .sort((x, y) => Number(y.activated || 0) - Number(x.activated || 0)).slice(WEB_LOGINS - 1).forEach(x => dropPhone_(ss, x.id));
     const now = Date.now();
     const p = { id: id, kind: 'web', vehicle: c.vehicle, status: 'active', via: 'key', requested: now, activated: now, seen: now,
@@ -767,7 +823,7 @@ function webLogin_(b) {
 
 function dropPhone_(ss, id) {
   dropRows_(ss, 'Phones', r => String(r[0]) === id);
-  PropertiesService.getScriptProperties().deleteProperty('PH:' + id);
+  forgetPhone_(id);
 }
 
 /**
@@ -826,12 +882,12 @@ function shareKey_(vehicle) {
 /** The car's links that have not ended: [{ id, until, made, name }]. */
 function shares_(vehicle) {
   const now = Date.now();
-  return (parse_(PropertiesService.getScriptProperties().getProperty(shareKey_(vehicle))) || []).filter(x => Number(x.until) > now);
+  return (parse_(STORE.getProperty(shareKey_(vehicle))) || []).filter(x => Number(x.until) > now);
 }
 
 /** Makes ({ hours, name }) or stops ({ stop: id or 'all' }) a link; without either it lists them. */
 function share_(b, vid) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const was = parse_(props.getProperty(shareKey_(vid))) || [], now = Date.now();
   const gone = x => {
     props.deleteProperty('SH:' + x.id);
@@ -868,18 +924,15 @@ function shareView_(b) {
   const id = String(b.id || '');
   const ended = { ok: false, ended: true, error: 'This link has ended' };
   if (!/^[0-9a-f]{24}$/.test(id)) return ended;
-  const cache = CacheService.getScriptCache(), props = PropertiesService.getScriptProperties(), now = Date.now();
+  const cache = CacheService.getScriptCache(), now = Date.now();
   let s = parse_(cache.get('SHC:' + id));
   if (!s) {
-    s = parse_(props.getProperty('SH:' + id));
+    s = parse_(STORE.getProperty('SH:' + id));
     if (!s) return ended;
-    cache.put('SHC:' + id, JSON.stringify(s), 120); // asked for every few seconds: saves daily quota
+    cache.put('SHC:' + id, JSON.stringify(s), 120); // asked for every few seconds
   }
   if (!(Number(s.until) > now)) return ended;
-  if (!cache.get('SHL:' + id)) {
-    props.setProperty('LIVE:' + s.v, String(now + LIVE_MS));
-    cache.put('SHL:' + id, '1', 60);
-  }
+  watch_(s.v);
   const pos = o => ({ at: Number(o.at), lat: o.lat, lon: o.lon, spd: o.spd, soc: o.soc, mode: o.mode });
   let o = parse_(cache.get('LV:' + s.v));
   if (!o || !(Number(o.at) > s.made - 15 * 60000)) {
@@ -899,12 +952,12 @@ function shareView_(b) {
 // ---- battery passport
 
 function passId_(vehicle) {
-  return PropertiesService.getScriptProperties().getProperty('PASSOF:' + normVid_(vehicle)) || '';
+  return STORE.getProperty('PASSOF:' + normVid_(vehicle)) || '';
 }
 
 /** Switches a car's battery passport link on (keeps the same link) or off (the link is dead for good). */
 function passport_(vehicle, on) {
-  const props = PropertiesService.getScriptProperties(), v = normVid_(vehicle);
+  const props = STORE, v = normVid_(vehicle);
   let id = passId_(v);
   if (on === false) {
     if (id) {
@@ -927,7 +980,7 @@ function passView_(b) {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('PASSC:' + id);
   if (hit) return parse_(hit);
-  const v = PropertiesService.getScriptProperties().getProperty('PASS:' + id);
+  const v = STORE.getProperty('PASS:' + id);
   if (!v) return none;
   const out = passFacts_(v);
   if (out.ok) cache.put('PASSC:' + id, JSON.stringify(out), 1800);
@@ -988,7 +1041,7 @@ function store_(b, root, ss) {
   const vid = clean_(dev.vehicle || dev.id || 'unknown');
   const dk = clean_(dev.id || vid); // de-duplication key: one per phone install
   const vf = folder_(root, vid);
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const res = {};
   res.gps = appendCsv_(vf, dk, 'gps', b.gps || [], 'time,lat,lon,speed_kmh,accuracy_m,trip,t_ms',
     r => [ts_(r[0], tz), r[1], r[2], r[3], r[4], r[5] == null ? '' : r[5], r[0]], props, tz);
@@ -1186,12 +1239,12 @@ function upsertVehicle_(ss, dev, st) {
  * server for 30 minutes.
  */
 function admin_(b) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const hash = props.getProperty('ADMIN_HASH');
   if (b.action === 'hello') return { ok: true, version: VERSION, hasPassword: !!hash };
   if (b.action === 'setup') {
     const lock = LockService.getScriptLock();
-    if (!lock.tryLock(10000)) return { ok: false, error: 'busy, retry later' };
+    if (!lockNow_(lock, 10000)) return { ok: false, error: 'busy, retry later' };
     try {
       if (props.getProperty('ADMIN_HASH')) return { ok: false, error: 'The owner password is already set' };
       const pw = String(b.password || '');
@@ -1236,7 +1289,7 @@ function admin_(b) {
     case 'deleteLead':
     case 'passport': {
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
       try {
         if (b.action !== 'passport') return ownerLead_(ss, b);
         const c = customerOf_(ss, b.vehicle);
@@ -1274,7 +1327,7 @@ function admin_(b) {
       return { ok: true, logs: logs_(ss, String(b.vehicle || '')) };
     case 'message': {
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
       try {
         const err = ownerMsg_(ss, b);
         return err ? { ok: false, error: err } : { ok: true, messages: b.all ? [] : msgs_(String(b.vehicle || '')) };
@@ -1287,7 +1340,7 @@ function admin_(b) {
     case 'command':
     case 'cancelCommand': {
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
       try {
         const err = ownerCmd_(ss, b);
         return err ? { ok: false, error: err } : { ok: true, version: VERSION, commands: cmdList_(ss, String(b.vehicle || '')) };
@@ -1301,7 +1354,7 @@ function admin_(b) {
       return chargeCurve_(ss, root, String(b.vehicle || ''), b, tz);
     case 'copyCar': {
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
       try {
         return copyCar_(ss, root, String(b.from || ''), String(b.to || ''), b.confirm === true, tz);
       } finally {
@@ -1318,7 +1371,7 @@ function admin_(b) {
     case 'block':
     case 'settings': {
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+      if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
       try {
         const err = ownerChange_(ss, b);
         return err ? { ok: false, error: err } : customersReply_(ss);
@@ -1436,7 +1489,7 @@ function ownerChange_(ss, b) {
       if (site && !/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~\/-]*)?$/i.test(site)) return 'The website address must start with https://';
       s.site = site.slice(0, 120);
     }
-    PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
+    STORE.setProperty('SETTINGS', JSON.stringify(s));
     return null;
   }
   return 'unknown action';
@@ -1450,7 +1503,7 @@ function cmdKey_(vehicle) {
 
 /** Commands not finished yet for a car (pending, or waiting for the car to stop), oldest first. */
 function activeCmds_(vehicle) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const list = parse_(props.getProperty(cmdKey_(vehicle))) || [];
   const now = Date.now();
   const live = list.filter(c => now - Number(c.created) < CMD_LIFE_MS);
@@ -1459,7 +1512,7 @@ function activeCmds_(vehicle) {
 }
 
 function saveCmds_(vehicle, list) {
-  PropertiesService.getScriptProperties().setProperty(cmdKey_(vehicle), JSON.stringify(list));
+  STORE.setProperty(cmdKey_(vehicle), JSON.stringify(list));
 }
 
 function logCmd_(ss, x) {
@@ -1941,7 +1994,7 @@ function deriveGps_(text, still) {
 
 /** The car's derived days, brought up to date (as far as the time allows). */
 function derived_(vf, vid, tz) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const key = 'DIRTY:' + normVid_(vid);
   const it = vf.getFilesByName('derived.json');
   const file = it.hasNext() ? it.next() : null;
@@ -2341,7 +2394,7 @@ function analysis_(ss, vf, vid, v, trips, charges, daily, tz) {
     link: { stops_7d: week.length, off_7d: week.filter(x => /off or restarted/.test(x.why)).length,
       missing_h_7d: r2_(week.reduce((a, x) => a + x.to - x.from, 0) / 3600000) },
   };
-  PropertiesService.getScriptProperties().setProperty('AN:' + normVid_(vid),
+  STORE.setProperty('AN:' + normVid_(vid),
     JSON.stringify({ t: Date.now(), off: r2_(chk.now), real_ah: cap.real_ah, soh: cap.soh, app_wrong: cap.app_wrong }));
   return out;
 }
@@ -2408,7 +2461,7 @@ function copyCar_(ss, root, from, to, confirm, tz) {
   }
   copied.files = files;
   there.files = same;
-  if (confirm) markDirty_(PropertiesService.getScriptProperties(), clean_(to), Object.keys(days));
+  if (confirm) markDirty_(STORE, clean_(to), Object.keys(days));
   return { ok: true, done: confirm, from: from, to: to, copied: copied, already: there, days: Object.keys(days).sort() };
 }
 
@@ -2587,8 +2640,7 @@ function daysOf_(s, e, tz) {
  * the owner stops looking), so nobody has to press refresh. "fresh": live, recent or old.
  */
 function freshFleet_(vehicles, one) {
-  const props = PropertiesService.getScriptProperties();
-  props.setProperty(one ? 'LIVE:' + normVid_(one) : 'LIVE_ALL', String(Date.now() + LIVE_MS));
+  watch_(one ? normVid_(one) : '');
   const got = vehicles.length ? CacheService.getScriptCache().getAll(vehicles.map(v => 'LV:' + normVid_(v.vehicle))) : {};
   vehicles.forEach(v => {
     const id = normVid_(v.vehicle), s = v.status, o = parse_(got['LV:' + id]);
@@ -2606,7 +2658,7 @@ function freshFleet_(vehicles, one) {
     const age = Math.max(0, Math.round((Date.now() - Number(v.seen || 0)) / 1000));
     v.age_s = age;
     v.fresh = age < 180 ? 'live' : age < 1200 ? 'recent' : 'old';
-    const a = parse_(props.getProperty('AN:' + id));
+    const a = parse_(STORE.getProperty('AN:' + id));
     if (a) v.summary = summary_(a, s);
   });
   return vehicles;
@@ -2633,7 +2685,7 @@ function ownerTool_(root, ss, b) {
   if (b.action === 'ask') return ask_(root, ss, b);
   if (b.action === 'aiStatus') return aiStatus_();
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return { ok: false, error: 'busy, retry later' };
+  if (!lockNow_(lock, 30000)) return { ok: false, error: 'busy, retry later' };
   try {
     if (b.action === 'aiKey') return aiKey_(b);
     if (b.action === 'calibrate') return calibrate_(ss, b);
@@ -2676,7 +2728,7 @@ function deletePhone_(ss, b) {
   const p = phones_(ss).filter(x => x.id === String(b.device || ''))[0];
   if (!p) return 'Phone not found';
   dropRows_(ss, 'Phones', r => String(r[0]) === p.id);
-  PropertiesService.getScriptProperties().deleteProperty('PH:' + p.id);
+  forgetPhone_(p.id);
   logDeleted_(ss, 'Phone', p.model || p.name || 'phone', [p.vehicle, p.name, p.app].filter(Boolean).join(' · '));
   return null;
 }
@@ -2693,9 +2745,9 @@ function deleteCar_(root, ss, b) {
   const c = customerOf_(ss, v);
   const car = vehicles_(ss).filter(x => normVid_(x.vehicle) === v)[0];
   if (!c && !car) return 'Car not found';
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const mine = phones_(ss).filter(p => normVid_(p.vehicle) === v);
-  mine.forEach(p => props.deleteProperty('PH:' + p.id));
+  mine.forEach(p => forgetPhone_(p.id));
   const isCar = r => normVid_(r[0]) === v;
   dropRows_(ss, 'Phones', r => mine.some(p => p.id === String(r[0])));
   dropRows_(ss, 'Customers', isCar);
@@ -2703,7 +2755,7 @@ function deleteCar_(root, ss, b) {
   share_({ stop: 'all' }, v);
   passport_(v, false);
   [cmdKey_(v), msgKey_(v), calKey_(v), aiTextKey_(v), shareKey_(v), 'LIVE:' + v, 'AN:' + v].forEach(k => props.deleteProperty(k));
-  CacheService.getScriptCache().remove('LV:' + v);
+  ['LV:' + v, 'LIVE:' + v].forEach(k => CacheService.getScriptCache().remove(k));
   let detail = mine.length + ' phone(s); recorded data kept';
   if (b.data === true) {
     props.deleteProperty('DIRTY:' + v);
@@ -2726,7 +2778,7 @@ function calKey_(v) {
 
 /** The owner's corrected values of a car: { soh: { value, measured, reason, t } }, or null. */
 function cal_(vehicle) {
-  const o = parse_(PropertiesService.getScriptProperties().getProperty(calKey_(vehicle)));
+  const o = parse_(STORE.getProperty(calKey_(vehicle)));
   return o && Object.keys(o).length ? o : null;
 }
 
@@ -2758,7 +2810,7 @@ function calibrate_(ss, b) {
     all[b.field] = { value: r2_(val), measured: measured, reason: reason, t: now };
     text = def.name + ': EcoSafar corrected it to ' + show(r2_(val)) + ' (measured by the app: ' + show(measured) + '). Reason: ' + reason;
   }
-  PropertiesService.getScriptProperties().setProperty(calKey_(car.vehicle), JSON.stringify(all));
+  STORE.setProperty(calKey_(car.vehicle), JSON.stringify(all));
   tab_(ss, 'Calibration').appendRow([car.vehicle, ts_(now, Session.getScriptTimeZone()), def.name,
     b.value === null ? 'removed' : r2_(b.value), measured == null ? '' : measured, txt_(reason),
     JSON.stringify({ t: now, field: b.field, value: b.value === null ? null : r2_(b.value), measured: measured, reason: reason })]);
@@ -2780,12 +2832,12 @@ function aiStatus_() {
 
 /** The saved Google AI Studio key. A Claude key saved by an earlier version does not count. */
 function aiKeySaved_() {
-  const k = PropertiesService.getScriptProperties().getProperty('AI_KEY') || '';
+  const k = STORE.getProperty('AI_KEY') || '';
   return /^sk-/.test(k) ? '' : k;
 }
 
 function aiKey_(b) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const key = String(b.key || '').trim();
   if (!key) {
     props.deleteProperty('AI_KEY');
@@ -2894,7 +2946,7 @@ function askGemini_(key, system, turns, schema) {
 }
 
 function insights_(root, ss, b) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const vid = String(b.vehicle || '');
   const last = parse_(props.getProperty(aiTextKey_(vid)));
   if (last && !b.fresh && Date.now() - Number(last.t) < AI_REUSE_MS) return Object.assign({ ok: true }, last);
@@ -2940,8 +2992,8 @@ const ASK_CARS = 6; // cars in one question about the whole fleet: Google must a
 
 /** Takes (or with -1 gives back) one of today's questions. Returns how many are left, or -1 when there was none. */
 function askCount_(step) {
-  const lock = LockService.getScriptLock(), props = PropertiesService.getScriptProperties();
-  lock.tryLock(10000);
+  const lock = LockService.getScriptLock(), props = STORE;
+  lockNow_(lock, 10000);
   try {
     const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
     const was = parse_(props.getProperty('ASKS')) || {}, used = was.day === day ? Number(was.n) || 0 : 0;
@@ -2997,7 +3049,7 @@ function ask_(root, ss, b) {
 // ======================================================================= helpers
 
 function book_(root) {
-  const props = PropertiesService.getScriptProperties();
+  const props = STORE;
   const id = props.getProperty('SHEET_ID');
   if (id) {
     try {

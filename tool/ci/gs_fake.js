@@ -17,6 +17,7 @@ function load(uploadKey = 'test-key-123', startProps = {}, frozen = 0) {
   const lock = { held: false };
   const now = () => frozen || Date.now();
   const props = Object.assign({}, startProps); // Script Properties (startProps: kept from an earlier script)
+  const use = { props: 0 }; // accesses to them: a free Google account may do 50,000 a day (see gs_web_test.js)
 
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
   const file = (k) => ({ getBlob: () => ({ getDataAsString: () => files[k] }), setContent: (t) => { files[k] = t; } });
@@ -100,8 +101,8 @@ function load(uploadKey = 'test-key-123', startProps = {}, frozen = 0) {
     } },
     DriveApp: { getRootFolder: () => folder('root'), getFileById: () => ({ moveTo() {} }) },
     SpreadsheetApp: { create: () => ss, openById: () => ss, newConditionalFormatRule: rule },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); },
-      deleteProperty: (k) => { delete props[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => { use.props++; return props[k] ?? null; }, setProperty: (k, v) => { use.props++; props[k] = String(v); },
+      deleteProperty: (k) => { use.props++; delete props[k]; }, getProperties: () => { use.props++; return Object.assign({}, props); } }) },
     UrlFetchApp: { fetch: (url, o) => {
       web.calls.push({ url, ...o });
       const r = web.reply(url, o);
@@ -136,7 +137,7 @@ function load(uploadKey = 'test-key-123', startProps = {}, frozen = 0) {
     doGet: () => JSON.parse(ctx.__doGet({ parameter: { json: '1' } }).text),
     page: () => ctx.__doGet({ parameter: {} }).html,
     dashboardCall: (body) => JSON.parse(JSON.stringify(ctx.__dash(body))),
-    state: { files, sheets, props, web, cache, lock },
+    state: { files, sheets, props, web, cache, lock, use },
   };
 }
 

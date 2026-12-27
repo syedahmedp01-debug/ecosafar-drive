@@ -319,7 +319,7 @@ assert.ok(sheets.Messages.length >= 18, 'every message is in the Messages tab');
 // live map: positions only while the owner watches (an open fleet or car page counts as watching)
 own('fleet');
 assert.ok(post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, poll: 1 }).live > 0, 'the open fleet page asks for fresh data');
-Object.keys(srv.state.props).filter(k => /^LIVE/.test(k)).forEach(k => { srv.state.props[k] = '0'; });
+Object.keys(srv.state.cache).filter(k => /^LIVE/.test(k)).forEach(k => { delete srv.state.cache[k]; });
 let pg = post({ key: K, dev: 'dev-3-cccccccc', tok: tok3, pos: { t: Date.now(), lat: 33.66, lon: 73.07, spd: 42, soc: 54, kw: 9.5, mode: 'Driving' } });
 assert.deepStrictEqual([pg.ok, pg.live], [true, 0]);
 assert.strictEqual(post({ key: K, dev: 'dev-3-cccccccc', tok: 'bad', pos: { lat: 1, lon: 2 } }).ok, false);
