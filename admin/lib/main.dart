@@ -9,6 +9,7 @@ import 'live.dart';
 import 'notify.dart';
 import 'screens/alerts.dart';
 import 'screens/customers.dart';
+import 'screens/enquiries.dart';
 import 'screens/fleet.dart';
 import 'screens/login.dart';
 import 'screens/map.dart';
@@ -63,6 +64,7 @@ class _GateState extends State<Gate> {
       Fleet.I.clear();
       Customers.I.clear();
       LiveFleet.I.clear();
+      Leads.I.clear();
       await Api.I.signOut();
       setState(() {});
     });
@@ -92,7 +94,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   /// What the owner has seen in the app is not notified about later.
   void _seen() {
-    if (Fleet.I.error == null && Fleet.I.updated != null) Notifier.I.look(Fleet.I.cars, Customers.I.pending.length, tell: false);
+    if (Fleet.I.error == null && Fleet.I.updated != null) Notifier.I.look(Fleet.I.cars, Customers.I.pending.length, leads: Fleet.I.leads, tell: false);
   }
 
   @override
@@ -147,7 +149,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         listenable: Listenable.merge([Fleet.I, Customers.I]),
         builder: (context, _) {
           final problems = Fleet.I.cars.where((c) => c.problem).length;
-          final waiting = Customers.I.pending.length;
+          final waiting = Customers.I.pending.length + Fleet.I.leads;
           return NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) {

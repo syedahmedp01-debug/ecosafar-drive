@@ -27,6 +27,7 @@ import 'control_panel.dart';
 import 'copy_panel.dart';
 import 'health_panel.dart';
 import 'insights_panel.dart';
+import 'passport_panel.dart';
 import 'route.dart';
 import 'soc_panel.dart';
 
@@ -129,7 +130,7 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
     if (c.seen != null && DateTime.now().difference(c.seen!).inMinutes < 5) return;
     for (final p in _list('phones')) {
       final id = '${p['id']}', seen = asTime(p['seen']);
-      if (p['status'] != 'active' || seen == null || DateTime.now().difference(seen).inDays >= 3) continue;
+      if (p['status'] != 'active' || p['kind'] == 'web' || seen == null || DateTime.now().difference(seen).inDays >= 3) continue;
       if (_nudged[id] != null && DateTime.now().difference(_nudged[id]!).inMinutes < 10) continue;
       _nudged[id] = DateTime.now();
       try {
@@ -260,6 +261,9 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
       Section('capacity', 'Battery health', Icons.battery_charging_full_outlined,
           (_) => HealthPanel(car: c, analysis: a, history: _list('cal_history'), version: _version, onChanged: _load),
           trailing: c.cal.isEmpty ? null : const Pill('adjusted', color: C.blue), group: 2),
+      Section('passport', 'Battery passport', Icons.verified_outlined,
+          (_) => PassportPanel(vehicle: widget.id, version: _version, id: '${data?['passport'] ?? ''}', phone: c.phone, onChanged: _load),
+          trailing: '${data?['passport'] ?? ''}'.isEmpty ? null : const Pill('Public', color: C.green), open: false, group: 2),
       Section('soc', 'Cells at every battery %', Icons.stacked_line_chart, (_) => SocMapPanel(vehicle: widget.id, version: _version), group: 2),
       Section('cells', 'Every cell and the BMS', Icons.grid_view_outlined, (_) => BatteryPanel(c.pack), open: false, bare: true, group: 2),
       // ---- charging
@@ -281,7 +285,7 @@ class _VehiclePageState extends State<VehiclePage> with WidgetsBindingObserver {
           'Phones and app logs',
           Icons.phone_android,
           (_) => PhonesControl(
-              vehicle: widget.id, version: _version, phones: _list('phones'), logs: _list('logs'), onCommands: onCmds, onReload: _load),
+              vehicle: widget.id, version: _version, phones: _list('phones'), logs: _list('logs'), shares: _list('shares'), onCommands: onCmds, onReload: _load),
           open: false,
           bare: true,
           group: 5),

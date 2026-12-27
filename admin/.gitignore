@@ -4,3 +4,4 @@
 # copied from the main app by tool/sync_admin.sh
 /assets/
 /lib/bms/
+/lib/core/qr.dart

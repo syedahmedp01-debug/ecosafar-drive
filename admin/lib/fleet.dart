@@ -15,10 +15,19 @@ class Fleet extends ChangeNotifier {
   DateTime? updated;
   String? error;
 
+  /// Of the server; 0 until known, or before v11.
+  int version = 0;
+
+  /// Enquiries from the website that nobody has looked at.
+  int leads = 0;
+
   /// Separate from the data, so the spinner does not redraw every screen.
   final busy = ValueNotifier<bool>(false);
   Timer? _timer;
   int _session = 0;
+
+  /// Something was changed from another screen (the number of new enquiries).
+  void changed() => notifyListeners();
 
   Car? car(String id) => cars.where((c) => c.id == id).firstOrNull;
 
@@ -31,6 +40,8 @@ class Fleet extends ChangeNotifier {
       if (mine != _session) return; // signed out meanwhile
       cars = r.cars;
       alerts = r.alerts;
+      version = r.version;
+      leads = r.leads;
       updated = DateTime.now();
       error = null;
       debugPrint('ADMIN: fleet ${cars.length} cars, ${alerts.length} alerts');
@@ -53,6 +64,8 @@ class Fleet extends ChangeNotifier {
         final r = Api.parseFleet(m);
         cars = r.cars;
         alerts = r.alerts;
+        version = r.version;
+        leads = r.leads;
         notifyListeners();
       }
     }
@@ -67,6 +80,7 @@ class Fleet extends ChangeNotifier {
     _session++;
     cars = [];
     alerts = [];
+    version = leads = 0;
     updated = null;
     error = null;
   }

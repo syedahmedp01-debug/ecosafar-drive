@@ -20,7 +20,7 @@ void backgroundCheck() {
       if (!Api.I.configured) return true;
       final fleet = await Api.I.fleet();
       final book = await Api.I.customers();
-      await Notifier.I.look(fleet.cars, book.phones.where((p) => p.pending).length);
+      await Notifier.I.look(fleet.cars, book.phones.where((p) => p.pending).length, leads: fleet.leads);
     } catch (e) {
       debugPrint('ADMIN: background check $e'); // no internet: the next one tries again
     }
@@ -44,7 +44,8 @@ class Notifier {
     final p = await SharedPreferences.getInstance();
     on.value = p.getBool('notify') ?? false;
     final l = p.getStringList('notify_kinds');
-    if (l != null) kinds.value = l.toSet();
+    // an owner who chose kinds before 3.1 has not been asked about enquiries yet: they are on
+    if (l != null) kinds.value = {...l, if (!(p.getBool('notify_leads') ?? false)) 'lead'};
   }
 
   Future<void> _init() async {
@@ -74,11 +75,13 @@ class Notifier {
 
   Future<void> setKind(String k, bool v) async {
     kinds.value = v ? {...kinds.value, k} : ({...kinds.value}..remove(k));
-    await (await SharedPreferences.getInstance()).setStringList('notify_kinds', kinds.value.toList());
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('notify_kinds', kinds.value.toList());
+    await p.setBool('notify_leads', true);
   }
 
   /// Compares the fleet with the last look. [tell] is false while the owner has the app open.
-  Future<void> look(List<Car> cars, int waiting, {bool tell = true}) async {
+  Future<void> look(List<Car> cars, int waiting, {int leads = 0, bool tell = true}) async {
     final p = await SharedPreferences.getInstance();
     await p.reload(); // the app and the background check are two programs
     await load();
@@ -90,8 +93,8 @@ class Notifier {
       was = null;
     }
     final now = DateTime.now();
-    final list = tell ? notices(was, cars, waiting, now, kinds.value) : const <Notice>[];
-    await p.setString('notify_state', jsonEncode(noticeState(cars, waiting, now)));
+    final list = tell ? notices(was, cars, waiting, now, kinds.value, leads: leads) : const <Notice>[];
+    await p.setString('notify_state', jsonEncode(noticeState(cars, waiting, now, leads: leads)));
     if (list.isEmpty) return;
     await _init();
     for (final x in list.take(8)) {

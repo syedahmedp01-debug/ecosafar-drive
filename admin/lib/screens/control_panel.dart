@@ -290,6 +290,9 @@ class PhonesControl extends StatefulWidget {
   final String vehicle;
   final int version;
   final List<Map<String, dynamic>> phones, logs;
+
+  /// Links to the live trip the customer gave away and that have not ended (server v11).
+  final List<Map<String, dynamic>> shares;
   final ValueChanged<List<Map<String, dynamic>>> onCommands;
   final VoidCallback onReload;
   const PhonesControl(
@@ -298,6 +301,7 @@ class PhonesControl extends StatefulWidget {
       required this.version,
       required this.phones,
       required this.logs,
+      this.shares = const [],
       required this.onCommands,
       required this.onReload});
   @override
@@ -388,6 +392,9 @@ class _PhonesControlState extends State<PhonesControl> {
             ? const EmptyNote(Icons.phone_android_outlined, 'No phone details yet (server version 5 needed).')
             : Column(children: [
                 for (final p in widget.phones) _phone(p, v6),
+                if (widget.shares.isNotEmpty)
+                  Hint('The customer shares this car live with ${widget.shares.length == 1 ? 'a link' : '${widget.shares.length} links'}, until '
+                      '${dateTimeLabel(DateTime.fromMillisecondsSinceEpoch([for (final x in widget.shares) n(x['until'])?.toInt() ?? 0].reduce((a, b) => a > b ? a : b)))}.'),
                 if (!v6) const Hint(_needV6, color: C.warn, icon: Icons.system_update_alt),
               ]),
       ),
@@ -436,7 +443,7 @@ class _PhonesControlState extends State<PhonesControl> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.phone_android, color: !active ? C.faint : (withCar ? C.green : C.muted), size: 20),
+          Icon(p['kind'] == 'web' ? Icons.language : Icons.phone_android, color: !active ? C.faint : (withCar ? C.green : C.muted), size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -451,7 +458,7 @@ class _PhonesControlState extends State<PhonesControl> {
                     if (!active) '${p['status']}',
                     if (withCar) 'with the car',
                     if (seen != null && seen > 0) 'seen ${ago(DateTime.fromMillisecondsSinceEpoch(seen.toInt()))}',
-                    if ('${p['app'] ?? ''}'.isNotEmpty) 'app ${p['app']}',
+                    if (p['kind'] == 'web') 'My EcoSafar in a browser' else if ('${p['app'] ?? ''}'.isNotEmpty) 'app ${p['app']}',
                   ].join(' · '),
                   style: tSmall),
               if (issues.isNotEmpty && issues != 'All phone settings OK')
@@ -465,7 +472,7 @@ class _PhonesControlState extends State<PhonesControl> {
           Padding(
             padding: const EdgeInsets.only(left: 30, top: 4),
             child: Wrap(spacing: 6, runSpacing: 2, children: [
-              if (active && v6)
+              if (active && v6 && p['kind'] != 'web')
                 TextButton.icon(
                   onPressed: busy != null ? null : () => _cmd(p, 'refresh'),
                   icon: const Icon(Icons.sync, size: 16),

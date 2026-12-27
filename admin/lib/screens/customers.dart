@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +11,7 @@ import '../core/theme.dart';
 import '../fleet.dart';
 import '../ui/widgets/kit.dart';
 import 'copy_panel.dart';
+import 'enquiries.dart';
 
 const kDriveApk = 'https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/latest/EcoSafar-Drive.apk';
 
@@ -26,6 +29,7 @@ Future<void> sendKeyOnWhatsApp(Customer c) async {
       'Key: ${c.key}\n\n'
       'Install the app: $kDriveApk\n'
       'Open it, tap "Start setup" and enter the car number and the key.\n\n'
+      '${Customers.I.settings.site.isEmpty ? '' : 'On an iPhone or a computer, open your car in the browser with the same number and key:\n${Customers.I.settings.site}/my/\n\n'}'
       'EcoSafar';
   final to = waNumber(c.phone);
   final uri = Uri.parse('https://wa.me/${to.isEmpty ? '' : to}?text=${Uri.encodeComponent(text)}');
@@ -40,24 +44,28 @@ class CustomersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = Customers.I;
     return ListenableBuilder(
-      listenable: b,
+      listenable: Listenable.merge([b, Fleet.I]),
       builder: (context, _) {
         final pend = b.pending;
         return RefreshIndicator(
           onRefresh: b.refresh,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-            Row(children: [
-              Expanded(child: Text('Customers', style: tHeader.copyWith(fontSize: 30))),
-              if (b.loading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerForm())),
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: const Text('Add customer'),
-              ),
+            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 6, children: [
+              Text('Customers', style: tHeader.copyWith(fontSize: 30)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                if (b.loading) const Padding(padding: EdgeInsets.only(right: 8), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+                Flexible(
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerForm())),
+                    icon: const Icon(Icons.person_add_alt_1, size: 18),
+                    label: const Text('Add customer', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ]),
             ]),
             const SizedBox(height: 12),
             if (b.error != null) Box(child: Hint(b.error!, color: C.warn, icon: Icons.cloud_off_outlined)),
+            if (Fleet.I.version >= 11) const EnquiriesTile(),
             if (pend.isNotEmpty)
               Box(
                 title: 'Waiting for you to activate',
@@ -175,20 +183,22 @@ class _CustomerCard extends StatelessWidget {
     return Box(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerPage(c.vehicle))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text(c.vehicle, style: tTitle),
-          const SizedBox(width: 10),
-          Expanded(child: Text(c.name, style: tBody, overflow: TextOverflow.ellipsis)),
-          Pill(active == 0 ? 'Not registered' : '$active phone${active == 1 ? '' : 's'}',
-              color: active == 0 ? C.warn : C.green,
-              icon: active == 0 ? Icons.hourglass_empty : Icons.phone_android),
-        ]),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, runSpacing: 6, children: [
+            Text.rich(TextSpan(children: [TextSpan(text: c.vehicle, style: tTitle), TextSpan(text: '   ${c.name}', style: tBody)]), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Pill(active == 0 ? 'Not registered' : '$active phone${active == 1 ? '' : 's'}',
+                color: active == 0 ? C.warn : C.green,
+                icon: active == 0 ? Icons.hourglass_empty : Icons.phone_android),
+          ]),
+        ),
         const SizedBox(height: 10),
         Row(children: [
           Text('KEY', style: tLabel),
           const SizedBox(width: 10),
-          Text(c.key, style: numStyle(20, color: C.green)),
-          const Spacer(),
+          Expanded(
+            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(c.key, style: numStyle(20, color: C.green))),
+          ),
           IconButton(
             tooltip: 'Copy key',
             onPressed: () {
@@ -290,13 +300,13 @@ class CustomerPage extends StatelessWidget {
                       for (final p in phones)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: Icon(p.blocked ? Icons.block : Icons.phone_android, color: p.blocked ? C.danger : C.green),
+                          leading: Icon(p.blocked ? Icons.block : (p.web ? Icons.language : Icons.phone_android), color: p.blocked ? C.danger : C.green),
                           title: Text('${p.name.isEmpty ? 'Phone' : p.name}${p.model.isEmpty ? '' : ' · ${p.model}'}',
                               style: tBody),
                           subtitle: Text(
                               [
                                 p.blocked ? 'Blocked' : (p.via == 'owner' ? 'Activated by you' : 'Registered with key'),
-                                if (p.app.isNotEmpty) 'app ${p.app}',
+                                if (p.web) 'My EcoSafar in a browser' else if (p.app.isNotEmpty) 'app ${p.app}',
                                 if (p.seen != null) 'seen ${ago(p.seen)}',
                               ].join(' · '),
                               style: tSmall),
@@ -438,7 +448,10 @@ class _DeleteCarDialogState extends State<_DeleteCarDialog> {
 /// Add a customer (the server makes the key) or edit one.
 class CustomerForm extends StatefulWidget {
   final Customer? edit;
-  const CustomerForm({super.key, this.edit});
+
+  /// A new customer who asked on the website: name, phone and car are filled in.
+  final Lead? from;
+  const CustomerForm({super.key, this.edit, this.from});
   @override
   State<CustomerForm> createState() => _CustomerFormState();
 }
@@ -446,9 +459,9 @@ class CustomerForm extends StatefulWidget {
 class _CustomerFormState extends State<CustomerForm> {
   late final c = widget.edit;
   late final vid = TextEditingController(text: c?.vehicle ?? _nextNumber());
-  late final name = TextEditingController(text: c?.name ?? '');
-  late final phone = TextEditingController(text: c?.phone ?? '');
-  late final model = TextEditingController(text: c?.model ?? 'Suzuki Mehran EV');
+  late final name = TextEditingController(text: c?.name ?? widget.from?.name ?? '');
+  late final phone = TextEditingController(text: c?.phone ?? widget.from?.phone ?? '');
+  late final model = TextEditingController(text: c?.model ?? ((widget.from?.car ?? '').isEmpty ? 'Suzuki Mehran EV' : widget.from!.car));
   late final cells = TextEditingController(text: '${c?.cells ?? 24}');
   late final ah = TextEditingController(text: (c?.ah ?? 305).toStringAsFixed(0));
   late final date = TextEditingController(text: c?.date ?? _today());
@@ -502,6 +515,7 @@ class _CustomerFormState extends State<CustomerForm> {
       Navigator.pop(context);
       return;
     }
+    if (widget.from != null) unawaited(Leads.I.save(widget.from!.id, status: 'won'));
     String norm(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final saved = Customers.I.customers.where((x) => norm(x.vehicle) == norm(vid.text)).firstOrNull;
     Navigator.pop(context);

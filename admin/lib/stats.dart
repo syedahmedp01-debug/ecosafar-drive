@@ -242,13 +242,15 @@ const kNoticeKinds = <(String, String, String)>[
   ('full', 'Charging finished', 'A car was charging and is full or unplugged'),
   ('silent', 'No data for 2 days', 'The customer\'s phone stopped sending'),
   ('phone', 'Phone waiting', 'A new phone wants to be activated'),
+  ('lead', 'New enquiry', 'Somebody asked about a conversion on the website'),
 ];
 
 typedef Notice = ({String kind, String car, String title, String body});
 
 /// The few facts that are remembered between two looks at the fleet.
-Map<String, dynamic> noticeState(List<Car> cars, int waiting, DateTime now) => {
+Map<String, dynamic> noticeState(List<Car> cars, int waiting, DateTime now, {int leads = 0}) => {
       'waiting': waiting,
+      'leads': leads,
       'cars': {
         for (final c in cars)
           c.id: {
@@ -262,7 +264,7 @@ Map<String, dynamic> noticeState(List<Car> cars, int waiting, DateTime now) => {
     };
 
 /// What is new since [was]. Nothing on the first look: the owner sees the present state in the app.
-List<Notice> notices(Map<String, dynamic>? was, List<Car> cars, int waiting, DateTime now, Set<String> on) {
+List<Notice> notices(Map<String, dynamic>? was, List<Car> cars, int waiting, DateTime now, Set<String> on, {int leads = 0}) {
   if (was == null) return const [];
   final out = <Notice>[];
   void add(String kind, String car, String title, String body) {
@@ -280,5 +282,6 @@ List<Notice> notices(Map<String, dynamic>? was, List<Car> cars, int waiting, Dat
     if (b['silent'] == true && a['silent'] != true) add('silent', c.id, '${c.id}: no data for 2 days', 'Ask the customer to open EcoSafar Drive once.');
   }
   if (waiting > (n(was['waiting']) ?? 0)) add('phone', '', 'A phone is waiting', 'Open Customers to activate it.');
+  if (leads > (n(was['leads']) ?? 0)) add('lead', '', 'New enquiry from the website', leads == 1 ? 'Somebody asked about a conversion.' : '$leads enquiries are waiting for an answer.');
   return out;
 }

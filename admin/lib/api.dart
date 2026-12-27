@@ -149,6 +149,9 @@ class Api {
   String password = '';
   String sheetUrl = '', folderUrl = '';
 
+  /// This phone's own secret from the server (v11): wrong passwords typed by strangers never lock it out.
+  String trust = '';
+
   bool get configured => server.isNotEmpty && password.isNotEmpty;
 
   Future<void> load() async {
@@ -158,6 +161,7 @@ class Api {
     password = p.getString('password') ?? '';
     sheetUrl = p.getString('sheet') ?? '';
     folderUrl = p.getString('folder') ?? '';
+    trust = p.getString('trust') ?? '';
   }
 
   Future<void> save() async {
@@ -166,10 +170,12 @@ class Api {
     await p.setString('password', password);
     await p.setString('sheet', sheetUrl);
     await p.setString('folder', folderUrl);
+    await p.setString('trust', trust);
   }
 
   Future<void> signOut() async {
     password = '';
+    trust = '';
     await save();
     await Store.clear();
   }
@@ -178,7 +184,7 @@ class Api {
   final http.Client _client = http.Client();
 
   /// Requests that only read can be repeated safely when the connection drops.
-  static const _reads = {'hello', 'fleet', 'vehicle', 'customers', 'track', 'chargeCurve', 'socMap', 'commands', 'logs', 'aiStatus'};
+  static const _reads = {'hello', 'fleet', 'vehicle', 'customers', 'track', 'chargeCurve', 'socMap', 'commands', 'logs', 'aiStatus', 'leads'};
 
   Future<Map<String, dynamic>> call(String action, [Map<String, Object?> args = const {}, String? pw]) async =>
       (await _call(action, args, pw)).json;
@@ -192,7 +198,7 @@ class Api {
 
   Future<({Map<String, dynamic> json, String body})> _call(String action, [Map<String, Object?> args = const {}, String? pw]) async {
     if (!server.startsWith('http')) throw ApiError('Enter the server link');
-    final body = jsonEncode({'action': action, 'password': pw ?? password, ...args});
+    final body = jsonEncode({'action': action, 'password': pw ?? password, if (trust.isNotEmpty) 'trust': trust, ...args});
     for (var attempt = 0;; attempt++) {
       try {
         return await _send(body, switch (action) { 'insights' || 'ask' => 100, 'copyCar' => 240, _ => 45 });
@@ -251,8 +257,9 @@ class Api {
   }
 
   Future<void> login(String pw) async {
-    final m = await call('login', const {}, pw);
+    final m = await call('login', const {'device': 1}, pw);
     password = pw;
+    if ('${m['trust'] ?? ''}'.isNotEmpty) trust = '${m['trust']}';
     sheetUrl = '${m['sheet'] ?? ''}';
     folderUrl = '${m['folder'] ?? ''}';
     await save();
@@ -263,7 +270,7 @@ class Api {
   static FleetReply parseFleet(Map<String, dynamic> m) {
     final cars = [for (final v in (m['vehicles'] as List? ?? [])) Car.from((v as Map).cast<String, dynamic>())];
     cars.sort((a, b) => (b.seen ?? DateTime(2000)).compareTo(a.seen ?? DateTime(2000)));
-    return (cars: cars, alerts: asMaps(m['alerts']));
+    return (cars: cars, alerts: asMaps(m['alerts']), version: n(m['version'])?.toInt() ?? 0, leads: n(m['leads_new'])?.toInt() ?? 0);
   }
 
   Future<Map<String, dynamic>> vehicle(String id) => cached('car:$id', 'vehicle', {'vehicle': id});
@@ -351,13 +358,47 @@ class Api {
   /// Today's questions that are left on the server, null before v9.
   Future<int?> asksLeft() async => n((await call('aiStatus'))['left'])?.round();
 
+  // ---- server v11: the website
+
+  LeadBox _leads(Map<String, dynamic> m) => (leads: [for (final x in asMaps(m['leads'])) Lead(x)], fresh: n(m['new'])?.toInt() ?? 0);
+
+  /// Enquiries from the form on the website, the newest first.
+  Future<LeadBox> leads() async => _leads(await call('leads'));
+  Future<LeadBox> saveLead(String id, {String? status, String? note}) async =>
+      _leads(await call('saveLead', {'id': id, if (status != null) 'status': status, if (note != null) 'note': note}));
+  Future<LeadBox> deleteLead(String id) async => _leads(await call('deleteLead', {'id': id}));
+
+  /// Switches a car's public battery passport on or off. Returns its id, empty when it is off.
+  Future<String> passport(String vehicle, bool on) async => '${(await call('passport', {'vehicle': vehicle, 'on': on}))['passport'] ?? ''}';
+
   Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
 
   /// Stores the Google AI Studio key on the server (empty = remove). It is not kept on this phone.
   Future<bool> saveAiKey(String key) async => (await call('aiKey', {'key': key}))['set'] == true;
 }
 
-typedef FleetReply = ({List<Car> cars, List<Map<String, dynamic>> alerts});
+/// [version] of the server (0 = before v11, which does not say it here), [leads]: enquiries nobody has looked at.
+typedef FleetReply = ({List<Car> cars, List<Map<String, dynamic>> alerts, int version, int leads});
+
+/// Somebody who asked about a conversion on the website.
+class Lead {
+  final Map<String, dynamic> m;
+  Lead(this.m);
+  String get id => '${m['id'] ?? ''}';
+  String get name => '${m['name'] ?? ''}';
+  String get phone => '${m['phone'] ?? ''}';
+  String get city => '${m['city'] ?? ''}';
+  String get car => '${m['car'] ?? ''}';
+  String get text => '${m['text'] ?? ''}';
+  String get note => '${m['note'] ?? ''}';
+  String get status => '${m['status'] ?? 'new'}';
+  bool get urdu => m['lang'] == 'ur';
+  double? get km => n(m['km']);
+  DateTime? get at => n(m['t']) == null ? null : DateTime.fromMillisecondsSinceEpoch(n(m['t'])!.toInt());
+  bool get open => status == 'new' || status == 'contacted';
+}
+
+typedef LeadBox = ({List<Lead> leads, int fresh});
 
 /// A customer the owner added. The key is what the customer types in EcoSafar Drive.
 class Customer {
@@ -395,6 +436,9 @@ class Phone {
   bool get pending => status == 'pending';
   bool get active => status == 'active';
   bool get blocked => status == 'blocked';
+
+  /// Not a phone but a browser: My EcoSafar on the website.
+  bool get web => m['kind'] == 'web';
 }
 
 /// Owner settings that every customer app follows.
@@ -402,10 +446,13 @@ class FleetSettings {
   String esp; // off | optional | required
   double? petrol, kwh;
   String support;
-  FleetSettings(this.esp, this.petrol, this.kwh, this.support);
+
+  /// The address of the website, for links to live trips and battery passports (server v11).
+  String site;
+  FleetSettings(this.esp, this.petrol, this.kwh, this.support, {this.site = ''});
   factory FleetSettings.from(Object? o) {
     final m = (o is Map ? o : const {}).cast<String, dynamic>();
-    return FleetSettings('${m['esp'] ?? 'off'}', n(m['petrol']), n(m['kwh']), '${m['support'] ?? ''}');
+    return FleetSettings('${m['esp'] ?? 'off'}', n(m['petrol']), n(m['kwh']), '${m['support'] ?? ''}', site: '${m['site'] ?? ''}');
   }
 }
 

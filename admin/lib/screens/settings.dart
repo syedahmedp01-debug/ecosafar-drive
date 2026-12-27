@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../book.dart';
 import '../core/theme.dart';
+import '../fleet.dart';
 import '../notify.dart';
 import '../stats.dart';
 import '../ui/widgets/kit.dart';
@@ -30,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
       const AiBox(),
       const NotifyBox(),
       const FleetSettingsBox(),
+      const WebsiteBox(),
       Box(
         title: 'Your data in Google Drive',
         child: Column(children: [
@@ -64,7 +66,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
       ),
-      const Hint('EcoSafar Admin 3.0 · only for the company owner. Keep this phone locked.'),
+      const Hint('EcoSafar Admin 3.1 · only for the company owner. Keep this phone locked.'),
     ]);
   }
 }
@@ -196,6 +198,74 @@ class _NotifyBoxState extends State<NotifyBox> {
                   ),
               if (on) const Hint('Android can look less often to save battery. If nothing arrives, set the battery use of EcoSafar Admin to "Unrestricted".'),
             ]),
+          );
+        },
+      );
+}
+
+/// The address of the free website. The apps need it for their links, and customers without an Android
+/// phone open their car there.
+class WebsiteBox extends StatefulWidget {
+  const WebsiteBox({super.key});
+  @override
+  State<WebsiteBox> createState() => _WebsiteBoxState();
+}
+
+class _WebsiteBoxState extends State<WebsiteBox> {
+  final site = TextEditingController();
+  bool filled = false, busy = false;
+
+  @override
+  void dispose() {
+    site.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    var v = site.text.trim();
+    if (v.isNotEmpty && !v.contains('://')) v = 'https://$v';
+    setState(() => busy = true);
+    final e = await Customers.I.change(() => Api.I.saveSettings({'site': v.replaceFirst(RegExp('^http:'), 'https:')}));
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (e == null) site.text = Customers.I.settings.site;
+    });
+    toast(context, e ?? 'Saved. The apps get it at their next upload.');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Customers.I, Fleet.I]),
+        builder: (context, _) {
+          final now = Customers.I.settings.site;
+          if (!filled && Customers.I.loaded) {
+            site.text = now;
+            filled = true;
+          }
+          Future<void> open(String path) => launchUrl(Uri.parse('$now$path'), mode: LaunchMode.externalApplication);
+          return Box(
+            title: 'Website',
+            trailing: now.isEmpty ? null : const Pill('Connected', color: C.green),
+            child: Fleet.I.version > 0 && Fleet.I.version < 11
+                ? const NeedServer('The website', version: 11)
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('With the address of your website the apps can share live trips and battery passports, and customers can '
+                        'open their car on an iPhone or a computer.', style: tSmall),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: site,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: const InputDecoration(labelText: 'Address of your website', hintText: 'https://ecosafar.pages.dev'),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      FilledButton(onPressed: !Customers.I.loaded || busy ? null : _save, child: Text(busy ? 'Saving…' : 'Save')),
+                      if (now.isNotEmpty) TextButton(onPressed: () => open('/'), child: const Text('Open website')),
+                      if (now.isNotEmpty) TextButton(onPressed: () => open('/fleet/'), child: const Text('Fleet Control')),
+                    ]),
+                  ]),
           );
         },
       );
