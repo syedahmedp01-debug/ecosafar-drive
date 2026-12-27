@@ -291,19 +291,20 @@ class Engine extends ChangeNotifier {
 
   void _calcConsumption() {
     loggedKm = 0;
+    var known = 0.0;
     final e = Ewma(200);
     for (final t in trips.reversed) {
       final km = kmOf(t), wh = (t['wh'] as num).toDouble();
       loggedKm += km;
-      if (km >= 1 && wh > 0) e.add(wh / km, km);
+      if (km >= 1 && wh > 0) {
+        e.add(wh / km, km);
+        known += km;
+      }
     }
-    if (loggedKm >= 10 && e.value != null) {
-      whPerKm = clampD(e.value!, 40, 400);
-      whKmMeasured = true;
-    } else {
-      whPerKm = cfg.defaultWhKm;
-      whKmMeasured = false;
-    }
+    whKmMeasured = known >= 10;
+    // on the first kilometres the usual figure for such a car stands in for what is missing to 10 km
+    final own = math.min(1.0, known / 10);
+    whPerKm = clampD((e.value ?? 0) * own + cfg.defaultWhKm * (1 - own), 40, 400);
   }
 
   /// The distance of a trip that can be believed: none when the battery shows that the car did not

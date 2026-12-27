@@ -301,6 +301,73 @@ void main() {
     await p.close();
   });
 
+  test('the range learns on the road: first drive, motorway day, tea break, long descent, no GPS', () async {
+    addTearDown(() => clockNow = DateTime.now);
+    var t = DateTime(2026, 12, 20, 9);
+    clockNow = () => t;
+    // amps that make [wh] per km at [kmh]
+    double amps(double wh, double kmh) => -wh * kmh / 77.6;
+
+    // a new car: nothing is known, so the usual 110 Wh/km counts. This one needs 160
+    var p = await Phone.start(Phone.tempPath());
+    var e = p.engine;
+    expect((e.whKmNow, e.whKmMeasured), (110, false));
+    expect(e.whKmBasis(50), contains('usual figure for such a car'));
+    t = drive(p, Pack(real: 280), t, 300, 60, amps: amps(160, 60)); // 5 km
+    expect(e.whKmNow, inInclusiveRange(122, 132), reason: 'a third of the way after 5 km');
+    expect(e.rangeKm, closeTo(e.usableWh / e.whKmNow, 0.01));
+    expect(e.whKmBasis(50), contains('this journey and the usual'));
+    await e.endTrip(at: t);
+    expect(e.whPerKm, inInclusiveRange(130, 140), reason: 'half of it is known, the usual figure fills the rest');
+    t = drive(p, Pack(real: 270), t.add(const Duration(minutes: 5)), 420, 60, amps: amps(160, 60), lat: 33.75); // 7 km more
+    await e.endTrip(at: t);
+    expect(e.whKmMeasured, isTrue);
+    expect(e.whPerKm, closeTo(160, 8), reason: 'measured after 10 km: only the own figure is left');
+    await p.close();
+
+    // a car that needs 110 in town (100 km known) goes on the motorway and needs 170 there
+    p = await Phone.start(Phone.tempPath());
+    e = p.engine;
+    for (var i = 0; i < 10; i++) {
+      final s = t.subtract(Duration(days: 12 - i));
+      await p.db.insert('trips', {'start_t': s.millisecondsSinceEpoch, 'end_t': s.add(const Duration(minutes: 20)).millisecondsSinceEpoch, 'km': 10.0, 'wh': 1100.0, 'ah': 14.0});
+    }
+    await e.refresh();
+    expect((e.whPerKm.round(), e.whKmNow.round(), e.whKmMeasured), (110, 110, true));
+    final town = e.fullRangeKm;
+    t = drive(p, Pack(real: 280), t.add(const Duration(hours: 5)), 900, 80, amps: amps(170, 80)); // 20 km
+    final road = e.whKmNow;
+    expect(road, inInclusiveRange(138, 150), reason: 'the motorway counts more than half after 20 km');
+    expect(e.fullRangeKm, closeTo(town, 0.5), reason: 'what a full battery usually reaches stays');
+    // tea: parked and driving on, still the same journey
+    await e.endTrip(at: t);
+    t = t.add(const Duration(minutes: 40));
+    expect(e.whKmNow, closeTo(road, 6), reason: 'no jump because of a break');
+    // home, the next morning: a new day in town
+    t = t.add(const Duration(hours: 9));
+    expect(e.whKmNow, e.whPerKm);
+    expect(e.whPerKm, inInclusiveRange(111, 120));
+
+    // down from the hills with almost no energy: the range grows a little, not without end
+    final usual = e.whPerKm;
+    t = drive(p, Pack(real: 200), t, 1500, 60, amps: amps(15, 60)); // 25 km
+    expect(e.whKmNow, closeTo(usual * 0.85, 0.01));
+    await e.endTrip(at: t);
+
+    // the GPS sees one kilometre of ten: such a figure is not used
+    t = t.add(const Duration(hours: 6));
+    final before = e.whPerKm;
+    final b = Pack(real: 180);
+    t = drive(p, b, t, 70, 60, amps: amps(120, 60));
+    for (var i = 0; i < 540; i++) {
+      t = t.add(const Duration(seconds: 1));
+      p.bms.lastFrameAt = t;
+      e.onBms(b.read(t, amps(120, 60), 1));
+    }
+    expect(e.whKmNow, closeTo(before, 8), reason: 'the kilometres are missing, not the efficiency');
+    await p.close();
+  });
+
   test('kilometres without energy are no trip', () {
     expect(isGhost(12, 40), isTrue);
     expect(isGhost(12, 1200), isFalse);

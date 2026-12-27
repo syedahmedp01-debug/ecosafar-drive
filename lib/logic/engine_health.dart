@@ -143,7 +143,42 @@ extension EngineHealth on Engine {
   // ---- range ----
   double get usableAh => math.max(0, remainingAh - cfg.reservePct / 100 * effCapacity);
   double get usableWh => usableAh * cfg.nominalPackV;
-  double get rangeKm => whPerKm > 0 ? usableWh / whPerKm : 0;
+  double get rangeKm => usableWh / whKmNow;
+
+  /// Wh/km the range is worked out with: what this car usually needs and, more with every kilometre, what the
+  /// journey under way needs. A motorway day costs more than a week in town, and nobody should learn that at its end.
+  double get whKmNow {
+    final (km, wh) = _journey;
+    if (km < 1) return whPerKm;
+    final usual = whKmMeasured ? 15.0 : 10.0; // so many kilometres of the journey count as much as the usual figure
+    // a long way down has an end: never much better than usual
+    return math.max(whPerKm * 0.85, (whPerKm * usual + wh) / (usual + km));
+  }
+
+  /// Kilometres and Wh of the running trip and of those shortly before it: after a tea break it is still the same journey.
+  (double, double) get _journey {
+    var km = 0.0, wh = 0.0;
+    var from = carTime.millisecondsSinceEpoch;
+    void add(double k, double w) {
+      if (k < 1 || w / k > 400) return; // without GPS the kilometres are missing
+      km += k;
+      wh += w;
+    }
+
+    if (tripActive) {
+      add(tripKm, tripNetWh);
+      from = tripStart?.millisecondsSinceEpoch ?? from;
+    }
+    for (final t in trips) {
+      final start = (t['start_t'] as num?)?.toInt(), end = (t['end_t'] as num?)?.toInt();
+      if (start == null || end == null) continue; // the running one
+      if (from - end > 2 * 3600000) break;
+      add(Engine.kmOf(t), ((t['wh'] as num?) ?? 0).toDouble());
+      from = start;
+    }
+    return (km, wh);
+  }
+
   double get fullRangeKm => whPerKm > 0 ? effCapacity * (1 - cfg.reservePct / 100) * cfg.nominalPackV / whPerKm : 0;
   double get kmPerAh => whPerKm > 0 ? cfg.nominalPackV / whPerKm : 0;
 
@@ -159,8 +194,17 @@ extension EngineHealth on Engine {
     return w == null ? null : usableWh / w;
   }
 
-  /// Wh/km at a speed: measured for this car where there is enough data, else from the average.
-  double whKmAt(double kmh) => binWhKm(math.min(4, kmh ~/ 20)) ?? whPerKm;
+  /// Wh/km at a speed: measured for this car where there is enough data, else what the range is worked out with.
+  double whKmAt(double kmh) => binWhKm(math.min(4, kmh ~/ 20)) ?? whKmNow;
+
+  /// Where [whKmAt] comes from, in words.
+  String whKmBasis(double kmh) {
+    if (binWhKm(math.min(4, kmh ~/ 20)) != null) return 'measured on this car at about ${f0(kmh)} km/h';
+    final now = _journey.$1 >= 1;
+    return whKmMeasured
+        ? (now ? 'your average and this journey' : 'your average so far')
+        : (now ? 'from this journey and the usual figure for such a car' : 'the usual figure for such a car, until the app knows yours');
+  }
 
   /// The percentage left after [km] more kilometres at about [kmh].
   double arriveWith(double km, double kmh) =>
@@ -182,7 +226,7 @@ extension EngineHealth on Engine {
 
   String get rangeBasis => whKmMeasured
       ? 'From your last ${f0(math.min(loggedKm, 1000))} km'
-      : 'Estimate. Learns your driving after 10 km';
+      : 'Estimate. Learns your driving in the first 10 km';
 
   // ---- life ----
   double get efc => totalOutAh / effCapacity;

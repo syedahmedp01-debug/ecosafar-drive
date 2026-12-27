@@ -79,7 +79,7 @@ class CarWidget : AppWidgetProvider() {
                 r.setProgressBar(b, 100, soc.coerceAtLeast(0), false)
             }
             r.setViewVisibility(R.id.w_bolt, if (v.optBoolean("charging")) View.VISIBLE else View.GONE)
-            r.setTextViewText(R.id.w_state, state.ifEmpty { "Open EcoSafar Drive once" })
+            r.setTextViewText(R.id.w_state, state.ifEmpty { if (wide) "No car connected yet" else "No car yet" })
             val at = v.optLong("at", 0L)
             r.setTextViewText(R.id.w_at, if (at > 0) SimpleDateFormat("EEE HH:mm", Locale.ENGLISH).format(Date(at)) else "")
             r.setViewVisibility(R.id.w_at, if (wide) View.VISIBLE else View.GONE)

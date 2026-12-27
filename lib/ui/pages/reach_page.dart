@@ -125,8 +125,7 @@ class _ReachPageState extends State<ReachPage> {
                         })),
                 const SizedBox(height: 4),
                 Choice<int>(items: const {30: 'City', 50: 'Main roads', 70: 'Highway'}, value: kmh, onChanged: (v) => setState(() => kmh = v)),
-                Note('With ${f0(soc)}% now and ${f0(whKm)} Wh/km'
-                    '${e.binWhKm(math.min(4, kmh ~/ 20)) != null ? ', measured on this car at about $kmh km/h' : ', your average so far'}. '
+                Note('With ${f0(soc)}% now and ${f0(whKm)} Wh/km, ${e.whKmBasis(kmh.toDouble())}. '
                     'The circles count roads as 1.3 times the straight line and keep ${f0(AppState.I.cfg.reservePct)}% in reserve. Hills and rain take more.'),
               ]),
       ),

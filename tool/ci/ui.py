@@ -971,8 +971,9 @@ def share_test():
     check('share')
 
 
-def widget_test():
-    """The car on the phone's home screen: added from the app with Android's own question, then looked at."""
+def widget_test(real=False):
+    """The car on the phone's home screen: added from the app with Android's own question, then looked at.
+    It shows the figures of the [real] car (here the simulated BMS), and never those of the demo."""
     print('== widget on the home screen ==')
     nav('More')
     time.sleep(1.5)
@@ -999,6 +1000,12 @@ def widget_test():
     print('  widget on the home screen:', bool(placed))
     if not placed:
         fail('widget: it is not on the home screen: ' + screen_text()[:300])
+    seen = screen_text()
+    print('  it says:', seen[:160])
+    if real and not re.search(r'Battery \d{1,3} percent, [1-9]|\b\d{1,3} ;; %.*[1-9]\d* km', seen):
+        fail('widget: no battery and range of the car: ' + seen[:300])
+    if not real and 'No car ' not in seen:
+        fail('widget: the demo must not look like a real car: ' + seen[:300])
     bad = [l for l in adb('logcat', '-d', '-s', 'EcoSafar:*', timeout=40).splitlines() if 'WIDGET:' in l]
     if bad:
         fail('widget: ' + bad[-1][-200:])
@@ -1094,6 +1101,7 @@ def main():
         screens('20')
         pages('28')
         share_test()
+        widget_test(real=True)
         # Change a BMS setting: written over Bluetooth, acknowledged, read back.
         nav('Battery')  # still on the BMS settings tab
         time.sleep(2)
