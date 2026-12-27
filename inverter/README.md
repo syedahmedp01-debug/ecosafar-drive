@@ -11,7 +11,7 @@ No cloud, no account, no subscription.
   **Wired directly, the ESP32 can burn.** A MAX3232 board must sit between them.
 - **Never plug this port into a router, switch or laptop.**
 - Only use the communication port. Do not open the inverter: its inside stays dangerous after switching off.
-- **Not confirmed on a real PV8500.** Shops list RS232 for this model, but no protocol document for it was found.
+- **Not confirmed on a real PV8500.** Shops list RS232 for this model and an RS232 Wi-Fi dongle lists it as supported, but no protocol document for it was found.
   The app expects PI30, common on this type of inverter. The ESP32 first only asks questions; settings
   appear after the inverter answered correctly in PI30.
 
@@ -30,21 +30,23 @@ No cloud, no account, no subscription.
 The RJ45 pins below come from the [esphome-pipsolar](https://github.com/syssi/esphome-pipsolar) project for
 PI30 inverters, **so check them on yours first**. Colours are for a T-568B cable.
 
-| Inverter RJ45 | Colour | MAX3232 board, RS232 side |
-|---|---|---|
-| pin 1 (inverter sends) | white-orange | receiver input: `R1IN` / `RIN` |
-| pin 2 (inverter listens) | orange | driver output: `T1OUT` / `TOUT` |
-| pin 8 (ground) | brown | `GND` |
-| pins 3, 4, 5, 6, 7 | | **connect nothing, insulate each wire.** 4, 5 or 7 can carry 12 V |
+![Wiring](wiring.svg)
 
-| MAX3232 board, TTL side | ESP32 |
+| Inverter RJ45 | Colour | MAX3232 board with DB9 socket | Board without DB9 |
+|---|---|---|---|
+| pin 1 (inverter sends) | white-orange | DB9 pin 3 | `RIN` |
+| pin 2 (inverter listens) | orange | DB9 pin 2 | `TOUT` |
+| pin 8 (ground) | brown | DB9 pin 5 | `GND` |
+| pins 3, 4, 5, 6, 7 | | **connect nothing, insulate each wire.** Some can carry 12 V | |
+
+| MAX3232 board, ESP32 side | ESP32 |
 |---|---|
 | `VCC` | `3V3` (not 5V) |
 | `GND` | `GND` |
-| receiver output: `R1OUT` / `ROUT` | GPIO 16 |
-| driver input: `T1IN` / `TIN` | GPIO 17 |
+| `TXD` and `RXD` | GPIO 16 and GPIO 17, either way round |
 
-Boards print TX and RX in both meanings, so go by receiver and driver, not by those two letters.
+The ESP32 finds out by itself which of the last two the board sends on. It cannot do that for wires 1 and 2:
+some boards have DB9 pins 2 and 3 the other way round. If the app says the inverter does not answer, swap those two.
 
 ### Check with the multimeter, before the inverter cable touches the board
 
@@ -71,6 +73,7 @@ Forgot the PIN or changed the router: hold the BOOT button for 5 seconds; Wi-Fi 
 
 ## If it says "No inverter found"
 
+- **"Does not feel the MAX3232 board":** its 3V3, GND or data wires are loose.
 - **No answer on all lines:** check that the inverter is on, then the cable, then swap wires 1 and 2 at the MAX3232 board.
 - **Letters or numbers on any line:** the inverter speaks another protocol. Send a screenshot; those lines say which.
 
@@ -92,3 +95,6 @@ changes need the PIN (five wrong tries lock it for a minute). **Do not open a ro
 
 `g++ -std=c++11 -Wall -Wextra -o /tmp/pi30_test inverter/test/pi30_test.cpp && /tmp/pi30_test`
 checks the protocol code against captured replies of real PI30 inverters.
+
+`g++ -std=c++17 -Wall -I inverter/test/sim -o /tmp/fw_test inverter/test/firmware_test.cpp && /tmp/fw_test`
+runs the whole firmware against a pretend inverter: wire order, settings, PIN, switched off, other protocol.

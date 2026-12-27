@@ -5,11 +5,12 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <driver/gpio.h>
 #include "page.h"
 #include "pi30.h"
 
-static const int PIN_RX = 16;    // from the MAX3232 board (its TTL output)
-static const int PIN_TX = 17;    // to the MAX3232 board (its TTL input)
+static const int PIN_A = 16;     // the two data wires of the MAX3232 board, either way round:
+static const int PIN_B = 17;     // openSerial() finds out which one the board sends on
 static const int PIN_BOOT = 0;   // BOOT button: hold 5 seconds to erase Wi-Fi and PIN
 static const char* AP_NAME = "EcoSafar-Inverter";
 static const char* AP_PASS = "solar12345";
@@ -19,6 +20,7 @@ struct Probe { const char* name; uint32_t baud; std::string reply; };
 // Shared between the serial task and the web server, only touched while holding stateLock.
 struct State {
   bool linked = false, everLinked = false, hasLive = false, hasSettings = false, hasPv2 = false;
+  bool board = false;  // the MAX3232 board was felt on one of the two pins
   uint32_t liveAt = 0;
   uint32_t baud = 2400;
   char mode = '?';
@@ -86,8 +88,34 @@ static void readSettings(const std::string& body) {
   state.hasSettings = true;
 }
 
+// A MAX3232 output rests high, its input floats. With the pins pulled down softly only the output stays high.
+static void openSerial() {
+  static bool swapped = false;
+  int highA = 0, highB = 0;
+  Hold h(serialLock);
+  Serial2.end();
+  pinMode(PIN_A, INPUT_PULLDOWN);
+  pinMode(PIN_B, INPUT_PULLDOWN);
+  delay(20);
+  for (int i = 0; i < 40; i++) {
+    highA += digitalRead(PIN_A) == HIGH;
+    highB += digitalRead(PIN_B) == HIGH;
+    delay(1);
+  }
+  bool a = highA > 20, b = highB > 20;
+  if (a != b) swapped = b;
+  else swapped = !swapped;  // the board has its own pull-ups, or none was felt: try both ways in turn
+  int rx = swapped ? PIN_B : PIN_A, tx = swapped ? PIN_A : PIN_B;
+  Serial2.setRxBufferSize(512);
+  Serial2.begin(2400, SERIAL_8N1, rx, tx);
+  gpio_set_drive_capability((gpio_num_t)tx, GPIO_DRIVE_CAP_0);  // weakest, harmless if it meets the board's output
+  Hold s(stateLock);
+  state.board = a || b;
+}
+
 // Only questions are sent here, never a setting.
 static bool findInverter() {
+  openSerial();
   static const uint8_t modbusRead[] = {0x01, 0x03, 0x00, 0xC9, 0x00, 0x01, 0x54, 0x34};
   for (int i = 0; i < 4; i++) {
     std::string raw, body;
@@ -206,6 +234,7 @@ static void handleStatus() {
   String o = "{\"linked\":";
   o += s.linked ? "true" : "false";
   o += ",\"everLinked\":"; o += s.everLinked ? "true" : "false";
+  o += ",\"board\":"; o += s.board ? "true" : "false";
   o += ",\"baud\":" + String(s.baud);
   o += ",\"setup\":"; o += pin.length() ? "true" : "false";
   o += ",\"uptime\":" + String(millis() / 1000);
@@ -374,8 +403,6 @@ void setup() {
   pinMode(PIN_BOOT, INPUT_PULLUP);
   stateLock = xSemaphoreCreateMutex();
   serialLock = xSemaphoreCreateMutex();
-  Serial2.setRxBufferSize(512);
-  Serial2.begin(2400, SERIAL_8N1, PIN_RX, PIN_TX);
 
   prefs.begin("inverter");
   wifiName = prefs.getString("ssid", "");

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1220" font-family="Roboto,Arial,sans-serif" fill="#143642">
+<rect width="1000" height="1220" fill="#fff"/>
+<style>.t{font-size:26px;font-weight:700}.l{font-size:21px}.s{font-size:18px;fill:#54707a}.b{fill:#f3f7f7;stroke:#143642;stroke-width:3}.w{fill:none;stroke-width:9;stroke-linejoin:round}.o{fill:none;stroke:#143642;stroke-width:13;stroke-linejoin:round}</style>
+<text x="40" y="50" style="font-size:32px;font-weight:700">ESP32 to Ziewnic Diamond PV8500</text>
+<text x="40" y="82" class="s">Colours are for a T-568B cable. Measure with a multimeter before connecting (step 1 below).</text>
+<rect x="40" y="120" width="330" height="150" rx="10" class="b"/><text x="40" y="112" class="l"></text>
+<rect x="59" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="70" y="215" text-anchor="middle" class="l" style="font-weight:700">1</text>
+<rect x="97" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="108" y="215" text-anchor="middle" class="l" style="font-weight:700">2</text>
+<rect x="135" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="146" y="215" text-anchor="middle" class="l" style="font-weight:400">3</text>
+<rect x="173" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="184" y="215" text-anchor="middle" class="l" style="font-weight:400">4</text>
+<rect x="211" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="222" y="215" text-anchor="middle" class="l" style="font-weight:400">5</text>
+<rect x="249" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="260" y="215" text-anchor="middle" class="l" style="font-weight:400">6</text>
+<rect x="287" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="298" y="215" text-anchor="middle" class="l" style="font-weight:400">7</text>
+<rect x="325" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="336" y="215" text-anchor="middle" class="l" style="font-weight:700">8</text>
+<text x="205" y="252" text-anchor="middle" class="s">Gold side facing you, clip behind</text>
+<text x="400" y="150" class="t">Inverter port (RS232)</text><text x="400" y="182" class="l">Only wires 1, 2 and 8 are used.</text><text x="400" y="212" class="l" style="fill:#b3261e;font-weight:700">Insulate wires 3, 4, 5, 6 and 7 one by one.</text><text x="400" y="240" class="s">Some of them can carry 12 V.</text>
+<path class="o" d="M146 272V312"/><path class="w" stroke="#fff" d="M146 272V312"/>
+<path class="w" stroke="#2f9e44" stroke-dasharray="14 14" d="M146 272V312"/>
+<path d="M137 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
+<path class="o" d="M184 272V312"/><path class="w" stroke="#1f6fd0" d="M184 272V312"/>
+<path d="M175 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
+<path class="o" d="M222 272V312"/><path class="w" stroke="#fff" d="M222 272V312"/>
+<path class="w" stroke="#1f6fd0" stroke-dasharray="14 14" d="M222 272V312"/>
+<path d="M213 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
+<path class="o" d="M260 272V312"/><path class="w" stroke="#2f9e44" d="M260 272V312"/>
+<path d="M251 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
+<path class="o" d="M298 272V312"/><path class="w" stroke="#fff" d="M298 272V312"/>
+<path class="w" stroke="#7a4a24" stroke-dasharray="14 14" d="M298 272V312"/>
+<path d="M289 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
+<rect x="230" y="500" width="540" height="190" rx="12" class="b"/><text x="500" y="592" text-anchor="middle" class="t">MAX3232 board</text><text x="500" y="620" text-anchor="middle" class="s">RS232 socket (DB9) on top, ESP32 pins below</text>
+<circle cx="330" cy="520" r="9" fill="#143642"/><text x="330" y="556" text-anchor="middle" class="l">DB9 pin 3</text>
+<circle cx="500" cy="520" r="9" fill="#143642"/><text x="500" y="556" text-anchor="middle" class="l">DB9 pin 2</text>
+<circle cx="670" cy="520" r="9" fill="#143642"/><text x="670" y="556" text-anchor="middle" class="l">DB9 pin 5</text>
+<path class="o" d="M70 272V440H330V512"/><path class="w" stroke="#fff" d="M70 272V440H330V512"/>
+<path class="w" stroke="#e87b1c" stroke-dasharray="14 14" d="M70 272V440H330V512"/>
+<path class="o" d="M108 272V400H500V512"/><path class="w" stroke="#e87b1c" d="M108 272V400H500V512"/>
+<path class="o" d="M336 272V360H670V512"/><path class="w" stroke="#7a4a24" d="M336 272V360H670V512"/>
+<text x="345" y="470" class="s">wire 1</text><text x="515" y="470" class="s">wire 2</text><text x="685" y="470" class="s">wire 8 (ground)</text>
+<circle cx="290" cy="672" r="9" fill="#143642"/><text x="290" y="652" text-anchor="middle" class="l">VCC</text>
+<circle cx="430" cy="672" r="9" fill="#143642"/><text x="430" y="652" text-anchor="middle" class="l">GND</text>
+<circle cx="570" cy="672" r="9" fill="#143642"/><text x="570" y="652" text-anchor="middle" class="l">TXD</text>
+<circle cx="710" cy="672" r="9" fill="#143642"/><text x="710" y="652" text-anchor="middle" class="l">RXD</text>
+<rect x="230" y="850" width="540" height="140" rx="12" class="b"/><text x="500" y="950" text-anchor="middle" class="t">ESP32 DevKit</text>
+<path class="o" d="M290 680V862"/><path class="w" stroke="#c92a2a" d="M290 680V862"/>
+<circle cx="290" cy="868" r="9" fill="#143642"/><text x="290" y="904" text-anchor="middle" class="l" style="font-weight:700">3V3</text>
+<path class="o" d="M430 680V862"/><path class="w" stroke="#222" d="M430 680V862"/>
+<circle cx="430" cy="868" r="9" fill="#143642"/><text x="430" y="904" text-anchor="middle" class="l" style="font-weight:700">GND</text>
+<path class="o" d="M570 680V862"/><path class="w" stroke="#1f6fd0" d="M570 680V862"/>
+<circle cx="570" cy="868" r="9" fill="#143642"/><text x="570" y="904" text-anchor="middle" class="l" style="font-weight:700">GPIO 16</text>
+<path class="o" d="M710 680V862"/><path class="w" stroke="#2f9e44" d="M710 680V862"/>
+<circle cx="710" cy="868" r="9" fill="#143642"/><text x="710" y="904" text-anchor="middle" class="l" style="font-weight:700">GPIO 17</text>
+<text x="785" y="760" class="s">GPIO 16 and 17 may be</text><text x="785" y="784" class="s">swapped. The ESP32</text><text x="785" y="808" class="s">finds out by itself.</text><text x="60" y="760" class="s">3V3 only.</text><text x="60" y="784" class="s">Never 5V or VIN.</text>
+<text x="785" y="910" class="s">USB cable to a</text><text x="785" y="934" class="s">phone charger</text>
+<text x="40" y="1040" class="t">Before you connect</text>
+<text x="40" y="1076" class="l">1. Plug in the inverter end only. Multimeter on DC volts, black lead on wire 8, red on wire 1:</text>
+<text x="64" y="1104" class="l">it should show about -5 to -12 V. If not, stop: this port is wired differently.</text>
+<text x="40" y="1140" class="l">2. Unplug it, join all wires as drawn, power the ESP32, and plug the inverter in last.</text>
+<text x="40" y="1176" class="l">3. App says "the inverter does not answer"? Swap wires 1 and 2 at the DB9 socket. Boards differ.</text></svg>

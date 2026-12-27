@@ -93,7 +93,7 @@ function draw(s){
   $("warnList").replaceChildren(...s.warnings.map(t=>{const e=document.createElement("li");e.textContent=t;return e}));
   if(!s.linked){
     const heard=s.probes.some(p=>p.hex);
-    put("searchText",heard?"Something answered, but not in the language this app knows. Send these lines to your developer. Control stays off.":s.everLinked?"The inverter stopped answering. Check that it is on and the cable is in.":"No answer on the cable. Check that the inverter is on, then swap wires 1 and 2 of the RJ45 cable at the MAX3232 board.");
+    put("searchText",heard?"Something answered, but not in the language this app knows. Send these lines to your developer. Control stays off.":s.everLinked?"The inverter stopped answering. Check that it is on and the cable is in.":!s.board?"The ESP32 does not feel the MAX3232 board. Check its 3V3 and GND wires, and its two data wires on GPIO 16 and 17.":"The MAX3232 board is there, but the inverter does not answer. Check that the inverter is on, then swap wires 1 and 2 of the RJ45 cable at the MAX3232 board.");
     $("probes").replaceChildren(...s.probes.map(p=>{const e=document.createElement("p"),c=document.createElement("code");e.append(p.name+" at "+p.baud+": ");c.textContent=p.hex?p.text+" ["+p.hex.trim()+"]":"no answer";e.append(c);return e}));
   }
   if(l){
