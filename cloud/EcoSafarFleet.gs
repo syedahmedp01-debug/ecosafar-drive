@@ -29,6 +29,7 @@
 // a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
+// The apps read the whole number and show functions by it: 10.1 was a repair of version 10, new functions make the next whole number.
 const VERSION = 11;
 const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
 
@@ -137,6 +138,37 @@ const CMD_LIFE_MS = 24 * 3600000; // not done within a day: expired
 //   site: address of the EcoSafar website (empty = no website; the apps then hide links to it)
 const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '', site: '' };
 
+// Google's permission to use the internet ("Connect to an external service"). Only the AI needs it. Google lets the owner
+// leave its box empty, and never asks again by itself while the phones and apps use the server: all works then, except the AI.
+const NET_SCOPE = 'https://www.googleapis.com/auth/script.external_request';
+
+/**
+ * Run this once in the script editor when the AI says that Google has not allowed the internet: choose allowInternet
+ * next to Run, press Run, and tick every box Google shows. The log then says DONE.
+ */
+function allowInternet() {
+  KEPT = null;
+  // while the permission is missing this shows Google's box and ends the run
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [NET_SCOPE]);
+  // a permission belongs to one Google account: given with another one than the server's, it changes nothing
+  const me = runsAs_();
+  let server = '';
+  try {
+    server = DriveApp.getFileById(STORE.getProperty('SHEET_ID')).getOwner().getEmail();
+  } catch (err) {
+    // no fleet sheet yet, or this account can't see it
+  }
+  if (me && server && me !== server) {
+    console.log('NOT DONE: you are signed in as ' + me + ', but the server works as ' + server +
+      '. Open the script with ' + server + ' and run allowInternet again.');
+  } else if (netAllowed_() === false) {
+    console.log('NOT DONE: Google still says no. Run allowInternet again and tick every box Google shows.');
+  } else {
+    console.log('DONE. Google allows the internet' + (me ? ' for ' + me : '') + '. ' + (aiKeySaved_() ? 'Ask your question again in EcoSafar Admin.'
+      : 'Now save your Google AI Studio key in EcoSafar Admin: Settings, AI insights.'));
+  }
+}
+
 /**
  * Opening the link in a browser shows the owner's web dashboard (EcoSafar Fleet control).
  * Add ?json=1 to the link for the plain server check.
@@ -144,7 +176,11 @@ const DEFAULT_SETTINGS = { esp: 'off', petrol: null, kwh: null, support: '', sit
 function doGet(e) {
   KEPT = null;
   const p = (e && e.parameter) || {};
-  if (p.json) return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING' });
+  if (p.json) {
+    const net = netAllowed_();
+    return json_({ ok: true, service: 'EcoSafar Fleet', version: VERSION, uploadKey: uploadKey_() ? 'set' : 'MISSING',
+      internet: net ? 'allowed' : (net === false ? 'NOT ALLOWED' : 'unknown') });
+  }
   return HtmlService.createHtmlOutput(dashboardHtml_())
     .setTitle('EcoSafar Fleet')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -2827,7 +2863,58 @@ function calHistory_(ss, vehicle) {
 // it is never sent to a phone, a browser or the sheet.
 
 function aiStatus_() {
-  return { ok: true, set: !!aiKeySaved_(), model: AI_MODELS[0], limit: ASK_PER_DAY, left: askCount_(0) };
+  const net = netAllowed_();
+  return Object.assign({ ok: true, set: !!aiKeySaved_(), model: AI_MODELS[0], limit: ASK_PER_DAY, left: askCount_(0), internet: net },
+    net === false ? netHelp_() : {});
+}
+
+/** Google refused a request because the permission is missing. Its text comes in the owner's language, the scope's name does not. */
+function noNet_(err) {
+  return /external_request|permission|authori/i.test(String(err));
+}
+
+/** May the script use the internet? true, false, or null when that can't be told. Where Google's list says no, a real request decides. */
+function netAllowed_() {
+  try {
+    const status = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL, [NET_SCOPE]).getAuthorizationStatus();
+    if (status !== ScriptApp.AuthorizationStatus.REQUIRED) return true;
+  } catch (err) {
+    // the request below tells
+  }
+  try {
+    UrlFetchApp.fetch('https://www.google.com/generate_204', { muteHttpExceptions: true });
+    return true;
+  } catch (err) {
+    return noNet_(err) ? false : null;
+  }
+}
+
+/** What the owner needs to give the permission: Google's own page for it, the account it must be done with, the script's page. */
+function netHelp_() {
+  const r = { allowUrl: '', account: runsAs_(), script: '' };
+  try {
+    r.script = 'https://script.google.com/d/' + ScriptApp.getScriptId() + '/edit';
+    r.allowUrl = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL, [NET_SCOPE]).getAuthorizationUrl() || '';
+  } catch (err) {
+    // the apps then show the way through the script editor
+  }
+  return r;
+}
+
+/** The answer while Google refuses the internet. The text says it all by itself: apps before 3.0.1 show nothing else. */
+function notAllowed_() {
+  const help = netHelp_();
+  return Object.assign({ needAllow: true, error: 'Google has not allowed the script to use the internet yet. Open the script' +
+    (help.account ? ' as ' + help.account : '') + ', choose allowInternet next to Run, press Run, and tick every box Google shows.' }, help);
+}
+
+/** The Google account this script works as. Session.getEffectiveUser() would need one more permission from the owner, Drive does not. */
+function runsAs_() {
+  try {
+    return DriveApp.getRootFolder().getOwner().getEmail() || '';
+  } catch (err) {
+    return '';
+  }
 }
 
 /** The saved Google AI Studio key. A Claude key saved by an earlier version does not count. */
@@ -2927,8 +3014,7 @@ function askGemini_(key, system, turns, schema) {
       code = res.getResponseCode();
       j = parse_(res.getContentText()) || {};
     } catch (err) {
-      if (/permission|authori/i.test(String(err))) return { error: 'Google has not allowed the script to use the internet yet. Open the script, deploy it again and tap Allow.' };
-      return { error: 'The AI did not answer in time. Try again in a minute.' };
+      return noNet_(err) ? notAllowed_() : { error: 'The AI did not answer in time. Try again in a minute.' };
     }
     const e = j.error || {};
     if (code === 401 || /API_KEY_INVALID/.test(JSON.stringify(e))) {
@@ -2955,9 +3041,10 @@ function insights_(root, ss, b) {
   if (!key) return { ok: false, error: 'Add your Google AI Studio key first (Settings › AI insights)', needKey: true };
   const car = vehicles_(ss).filter(x => x.vehicle === vid)[0];
   if (!car) return { ok: false, error: 'Car not found' };
+  if (netAllowed_() === false) return Object.assign({ ok: false }, notAllowed_()); // at once, not after a minute of analysis
   analysed_(root, ss, car);
   const ask = askGemini_(key, AI_SYSTEM, [{ role: 'user', text: 'Car data (JSON):\n' + JSON.stringify(aiFacts_(ss, car)) }], AI_SCHEMA);
-  if (ask.error) return { ok: false, error: ask.error, needKey: !!ask.needKey };
+  if (ask.error) return Object.assign({ ok: false }, ask);
   const out = parse_(ask.text);
   if (!out || !Array.isArray(out.findings)) return { ok: false, error: 'The AI gave no usable answer this time. Try again.' };
   const cut = (s, k) => String(s || '').slice(0, k);
@@ -3031,6 +3118,7 @@ function ask_(root, ss, b) {
     return t.replace(/\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s-]{8,}[\d\u0660-\u0669\u06F0-\u06F9]/g, '(number)');
   };
   const show = text => ids.slice().reverse().reduce((t, id) => t.replace(new RegExp(label(id) + '(?![A-Za-z0-9])', 'g'), id), text);
+  if (netAllowed_() === false) return Object.assign({ ok: false, limit: ASK_PER_DAY, left: askCount_(0) }, notAllowed_());
   const left = askCount_(1);
   if (left < 0) return { ok: false, limit: ASK_PER_DAY, left: 0, error: 'Today\'s ' + ASK_PER_DAY + ' questions are used. New ones tomorrow.' };
   const facts = {};
@@ -3042,7 +3130,7 @@ function ask_(root, ss, b) {
   turns.push({ role: 'user', text: hide(question) });
   const ask = askGemini_(key, ASK_SYSTEM, turns, null);
   // a question without an answer does not count
-  if (ask.error) return { ok: false, limit: ASK_PER_DAY, left: askCount_(-1), error: ask.error, needKey: !!ask.needKey };
+  if (ask.error) return Object.assign({ ok: false, limit: ASK_PER_DAY, left: askCount_(-1) }, ask);
   return { ok: true, limit: ASK_PER_DAY, left: left, answer: show(ask.text).slice(0, 4000), model: ask.model, cars: cars.length, of: b.vehicle ? 1 : all.length };
 }
 
@@ -3265,6 +3353,8 @@ function dashboardHtml_() {
     ".sec.flush:not(.shut){display:flex;flex-direction:column}.sec.flush:not(.shut)>.bd{flex:1;display:flex;flex-direction:column;min-width:0}.sec.flush>.bd>.map{flex:1 0 auto}",
     ".h3{font-size:14px;font-weight:700;margin:18px 0 8px}",
     ".note{font-size:13.5px;color:var(--muted);margin-top:10px}",
+    ".allow{border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent);border-radius:12px;padding:14px 16px;margin-bottom:14px}",
+    ".allow ol{margin:10px 0 0;padding-left:20px}.allow li{margin:4px 0;overflow-wrap:anywhere}",
     "",
     ".figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:var(--r)}",
     ".fig{padding:14px 18px;border-left:1px solid var(--line)}",
@@ -3539,7 +3629,7 @@ function dashboardHtml_() {
     "  const trust = load('es_trust'), body = Object.assign({action: action, password: S.pw}, trust ? {trust: trust} : {}, args || {});",
     "  if (window.EcoApi) return EcoApi.call(body); // on the EcoSafar website: through its own door to the server",
     "  return new Promise((resolve, reject) => {",
-    "    const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); reject(e); };",
+    "    const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); e.net = r && r.needAllow ? r : null; reject(e); };",
     "    if (window.google && google.script && google.script.run) {",
     "      google.script.run.withSuccessHandler(done).withFailureHandler(e => reject(new Error(e && e.message ? e.message : String(e)))).dashboardCall(body);",
     "    } else {",
@@ -4782,13 +4872,37 @@ function dashboardHtml_() {
     "ACT.evType = t => { S.evType = t; render(true); };",
     "",
     "// ------------------------------------------------------------------ AI analysis (runs on the server, with the owner's own key)",
-    "const AI = {data: {}, busy: {}};",
+    "const AI = {data: {}, busy: {}, still: false};",
+    "const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net});",
+    "",
+    "// Google has not given the server its permission for the internet, which only the AI needs. net: the server's reply with",
+    "// allowUrl (Google's own page for it), account (the one the server works as) and script (its page in the editor).",
+    "function allowBox(net) {",
+    "  const who = net.account ? '<b>' + esc(net.account) + '</b>' : 'the Google account that holds the script';",
+    "  const steps = net.allowUrl ? ['Open Google\\'s page and choose ' + who + '.', 'Tick every box it shows, then press Continue or Allow.', 'Come back to this page.']",
+    "    : ['Open the script with ' + who + '.', 'Choose <b>allowInternet</b> next to Run and press Run.', 'Tick every box Google shows, then come back to this page.'];",
+    "  return '<div class=\"allow\"><p><b>Google must allow this once</b></p><p class=\"muted\">Your server is not allowed to use the internet yet. Only the AI needs it: everything else works.</p><ol>' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol>' +",
+    "    (AI.still ? '<p class=\"err\">Still not allowed. Google\\'s page must show ' + who + ', and every box must be ticked.' + (net.allowUrl && net.script ? ' If that does not help, ' + out(net.script, 'open the script') + ', choose allowInternet next to Run and press Run.' : '') + '</p>' : '') +",
+    "    '<div class=\"toolbar\" style=\"margin:14px 0 0\"><a class=\"btn primary\" target=\"_blank\" rel=\"noopener\" href=\"' + esc(net.allowUrl || net.script || 'https://script.google.com/home') + '\">' + (net.allowUrl ? 'Allow on Google' : 'Open the script') + '</a>' + btn('allowed', 'Check again') + '</div>' +",
+    "    '<p class=\"note\">Google may warn that it has not verified the app. It is your own script: press Advanced, then Go to EcoSafar Fleet.</p></div>';",
+    "}",
+    "// asked again when the owner comes back from Google's page, then on with what they wanted",
+    "ACT.allowed = () => api('aiStatus').then(r => {",
+    "  const mine = AI.data[S.car], again = S.view === 'car' && mine && mine.net;",
+    "  S.ai = r; AI.still = r.internet === false;",
+    "  Object.keys(AI.data).forEach(v => { if (AI.data[v] && AI.data[v].net) { if (AI.still) AI.data[v].net = r; else delete AI.data[v]; } });",
+    "  if (!AI.still) toast('Google allows it now');",
+    "  if (again && !AI.still) ACT.ai(); else render(true);",
+    "}, oops);",
+    "document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pw && $('.allow')) ACT.allowed(); });",
+    "",
     "function aiDef(c) {",
     "  const v = c.vehicle;",
-    "  if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); }); }",
+    "  if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); }); }",
     "  const a = AI.data[v], busy = AI.busy[v] === 2;",
     "  return {id: 'ai', title: 'AI analysis', w: 6, meta: () => (a && a.t ? ago(a.t) : ''), html: () => {",
     "    const go1 = '<div class=\"toolbar\" style=\"margin:14px 0 0\">' + btn('ai', busy ? '<span class=\"spin\"></span> Reading the data' : ic('spark') + (a && a.t ? ' Analyse again' : ' Analyse this car'), 'primary', busy ? 'disabled' : '') + '</div>';",
+    "    if (a && a.net) return allowBox(a.net);",
     "    if (a && a.err) return '<p class=\"muted\">' + esc(a.err) + '</p>' + (a.needKey ? '<div class=\"toolbar\" style=\"margin:14px 0 0\">' + btn('go', 'Add the key in Settings', 'primary', arg('settings')) + '</div>' : go1);",
     "    if (!a) return '<p class=\"muted\">Google\\'s Gemini reads this car\\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number, location or trip time.</p>' + go1;",
     "    const col = {good: 'var(--green)', watch: 'var(--warn)', act: 'var(--danger)'}, word = {good: 'Good', watch: 'Watch', act: 'Act'};",
@@ -4797,7 +4911,7 @@ function dashboardHtml_() {
     "}",
     "ACT.ai = () => {",
     "  const v = S.car; AI.busy[v] = 2; render(true);",
-    "  api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); });",
+    "  api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); });",
     "};",
     "// ------------------------------------------------------------------ every cell at every battery level, daily use, expected health",
     "// action socMap -> rows: [{soc, n, t, cells: [V] or null, ir: [m\u03a9] or null, v_lo, v_hi}], one row per whole percent seen.",
@@ -5083,12 +5197,12 @@ function dashboardHtml_() {
     "    defs: [",
     "      {id: 'price', title: 'Prices for the savings', w: 6, html: () => '<div class=\"row2\"><label class=\"f\"><span>Petrol, Rs per litre</span><input id=\"pp\" type=\"number\" value=\"' + esc(s.petrol) + '\" placeholder=\"each car keeps its own\"></label><label class=\"f\"><span>Electricity, Rs per unit</span><input id=\"pk\" type=\"number\" value=\"' + esc(s.kwh) + '\" placeholder=\"each car keeps its own\"></label></div><label class=\"f\"><span>EcoSafar support number, shown in the customer app</span><input id=\"ps2\" type=\"tel\" value=\"' + esc(s.support || '') + '\" placeholder=\"each car keeps its own\"></label>' + btn('savePrices', 'Save for all cars', 'primary') + '<p class=\"note\">' + basis() + '</p>'},",
     "      siteSection(s),",
-    "      {id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? 'key saved' : ''), html: () => {",
+    "      {id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? (S.ai.internet === false ? 'not allowed yet' : 'key saved') : ''), html: () => {",
     "        const a = S.ai;",
     "        if (!a) return loading();",
     "        if (a.old) return '<p class=\"muted\">Your server script is older than this feature. Paste the newest script once, then add the key here.</p>';",
     "        if (a.err) return '<p class=\"muted\">' + esc(a.err) + '</p>';",
-    "        return '<p class=\"muted\" style=\"margin-bottom:14px\">' + (a.set ? 'A Google AI Studio key is saved on your server. ' : 'Add a Google AI Studio key to get an analysis of each car. The free tier is enough. ') + 'It goes straight to your own server, is never shown again and is not kept in this browser. On the free tier Google may use what is sent to improve its products, and people may read it. So only battery, trip and charging numbers are sent: no name, phone number, car number, place or trip time.</p><p style=\"margin-bottom:14px\">' + out('https://aistudio.google.com/apikey', 'Get a key from Google AI Studio') + '</p><label class=\"f\"><span>' + (a.set ? 'Replace the key' : 'Google AI Studio key') + '</span><input id=\"ak\" type=\"password\" autocomplete=\"off\"></label><div class=\"toolbar\" style=\"margin:0\">' + btn('saveKey', 'Save key', 'primary') + (a.set ? btn('dropKey', 'Remove key', 'danger') : '') + '</div>';",
+    "        return (a.set && a.internet === false ? allowBox(a) : '') + '<p class=\"muted\" style=\"margin-bottom:14px\">' + (a.set ? 'A Google AI Studio key is saved on your server. ' : 'Add a Google AI Studio key to get an analysis of each car. The free tier is enough. ') + 'It goes straight to your own server, is never shown again and is not kept in this browser. On the free tier Google may use what is sent to improve its products, and people may read it. So only battery, trip and charging numbers are sent: no name, phone number, car number, place or trip time.</p><p style=\"margin-bottom:14px\">' + out('https://aistudio.google.com/apikey', 'Get a key from Google AI Studio') + '</p><label class=\"f\"><span>' + (a.set ? 'Replace the key' : 'Google AI Studio key') + '</span><input id=\"ak\" type=\"password\" autocomplete=\"off\"></label><div class=\"toolbar\" style=\"margin:0\">' + btn('saveKey', 'Save key', 'primary') + (a.set ? btn('dropKey', 'Remove key', 'danger') : '') + '</div>';",
     "      }},",
     "      {id: 'data', title: 'Your data in Google Drive', w: 6, html: () => (S.sheet ? '<p>' + out(S.sheet, ic('sheet') + ' EcoSafar Fleet Data') + '<br><span class=\"muted sm-t\">Every car, trip, charge, day, event, customer and phone</span></p>' : '') + (S.folder ? '<p style=\"margin-top:12px\">' + out(S.folder, ic('folder') + ' EcoSafar Fleet folder') + '<br><span class=\"muted sm-t\">Daily GPS and battery files for each car</span></p>' : '') + '<p class=\"note\">Phones record all the time, even without internet, and send everything every 3 minutes while the car is used and every 15 minutes when parked. While this page is open, connected cars also send their position and battery every few seconds. A car is offline after 20 minutes of silence.</p>'},",
     "      {id: 'box', title: 'EcoSafar box in the car', w: 6, html: () => '<p class=\"muted\" style=\"margin-bottom:12px\">For later, when the EcoSafar box (ESP32) is fitted. It is not built yet, so this changes nothing in the apps today.</p><div class=\"seg\">' + ['off', 'optional', 'required'].map(k => '<button type=\"button\" class=\"' + (s.esp === k ? 'on' : '') + '\" data-do=\"box\" ' + arg(k) + '>' + k.charAt(0).toUpperCase() + k.slice(1) + '</button>').join('') + '</div>'},",

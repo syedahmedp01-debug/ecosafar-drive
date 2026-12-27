@@ -6,7 +6,7 @@ const { load } = require('./gs_fake');
 
 const K = 'test-key-123', OW = 'Owner-Pass-1';
 const srv = load(K);
-const { files, sheets, props, web } = srv.state;
+const { files, sheets, props, web, auth, logged } = srv.state;
 const post = srv.doPost;
 const own = (action, args = {}) => post({ action, password: OW, ...args });
 own('setup');
@@ -109,13 +109,74 @@ assert.ok(r.ok && r.cars === 1 && !q.contents[0].parts[0].text.includes('Car A"'
 assert.strictEqual(own('ask', { question: 'x', vehicle: 'ES-99' }).ok, false);
 own('ask', { question: 'Call ۰۳۰۰ ۱۲۳۴۵۶۷' });
 assert.strictEqual(q.contents[q.contents.length - 1].parts[0].text, 'Call (number)');
-// a daily limit: a failed question is given back, and past the limit Google is not called
+// ---- Google has not allowed the internet (its box was left empty): the reason, and the way to allow it
 const answers = web.reply;
+const help = [auth.page, 'owner@example.com', 'https://script.google.com/d/SCRIPT-1/edit'];
+const helpOf = x => [x.allowUrl, x.account, x.script];
+assert.deepStrictEqual([own('aiStatus').internet, own('aiStatus').allowUrl, srv.doGet().internet], [true, undefined, 'allowed']);
+auth.internet = false;
+n0 = web.calls.length;
+r = own('ask', { question: 'How is it?' });
+assert.deepStrictEqual([r.ok, r.needAllow, !!r.needKey, r.left, ...helpOf(r)], [false, true, false, 17, ...help], JSON.stringify(r));
+assert.strictEqual(r.error, 'Google has not allowed the script to use the internet yet. Open the script as owner@example.com, choose allowInternet ' +
+  'next to Run, press Run, and tick every box Google shows.', 'complete by itself: older apps show only this');
+r = own('insights', { vehicle: 'ES-01', fresh: true });
+assert.deepStrictEqual([r.ok, r.needAllow, ...helpOf(r)], [false, true, ...help]);
+assert.strictEqual(own('insights', { vehicle: 'ES-01' }).summary, 'Fine.', 'what the AI said before is still shown');
+[own('aiStatus'), own('aiKey', { key: secret })].forEach(x => assert.deepStrictEqual([x.ok, x.set, x.internet, ...helpOf(x)], [true, true, false, ...help]));
+// the public check says it too, but not whose account it is
+assert.strictEqual(srv.doGet().internet, 'NOT ALLOWED');
+assert.ok(!JSON.stringify([srv.doGet(), post({ action: 'hello' }), post({ action: 'aiStatus', password: 'nope' })]).includes('owner@'));
+own('fleet');
+// Google's list says yes, but the request is refused, in the owner's language: the question is given back, the editor's way is shown
+auth.says = true;
+auth.refusal = 'Exception: No cuentas con el permiso para llamar a UrlFetchApp.fetch. Permisos necesarios: https://www.googleapis.com/auth/script.external_request';
+r = own('ask', { question: 'x' });
+assert.deepStrictEqual([r.ok, r.needAllow, r.left, ...helpOf(r)], [false, true, 17, '', help[1], help[2]], JSON.stringify(r));
+// Google's list can't be asked: a real request decides
+auth.says = null;
+assert.deepStrictEqual([own('aiStatus').internet, own('aiStatus').allowUrl], [false, '']);
+assert.strictEqual(web.calls.length, n0, 'nothing reached the internet');
+auth.internet = true;
+assert.strictEqual(own('aiStatus').internet, true);
+// Google's list says no, but requests get through: the AI goes on
+auth.says = false;
+r = own('ask', { question: 'x' });
+assert.deepStrictEqual([r.ok, r.left], [true, 16], JSON.stringify(r));
+auth.says = undefined;
+
+// allowInternet, run by hand in the editor: Google's box while the permission is missing, then a clear last line
+const say = () => { logged.length = 0; srv.run('allowInternet'); return logged.join('|'); };
+auth.internet = false;
+assert.throws(say, /Authorization is required/);
+auth.internet = true;
+assert.strictEqual(say(), 'DONE. Google allows the internet for owner@example.com. Ask your question again in EcoSafar Admin.');
+auth.me = 'second@example.com';
+assert.strictEqual(say(), 'NOT DONE: you are signed in as second@example.com, but the server works as owner@example.com. ' +
+  'Open the script with owner@example.com and run allowInternet again.');
+auth.me = 'owner@example.com';
+delete props.AI_KEY;
+assert.ok(/^DONE.*Now save your Google AI Studio key/.test(say()));
+own('aiKey', { key: secret });
+
+// Every Google service the script uses needs a permission the owner has already given. One more permission is refused until the
+// owner allows it, as the internet was: before adding one here, ask for it in allowInternet and tell the owner to run it.
+{
+  const code = require('fs').readFileSync(require('path').join(__dirname, '../../cloud/EcoSafarFleet.gs'), 'utf8')
+    .replace(/\/\/ ==== DASHBOARD PAGE[\s\S]*?END OF DASHBOARD PAGE ====/, '').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '');
+  const used = [...new Set([...code.matchAll(/\b([A-Z]\w*(?:App|Service)|Session|Utilities|Maps|Jdbc|Drive|Sheets|Gmail|Calendar|People)\.(\w+)/g)]
+    .map(m => (['Session', 'ScriptApp'].includes(m[1]) ? m[0] : m[1])))].sort();
+  assert.deepStrictEqual(used, ['CacheService', 'ContentService', 'DriveApp', 'HtmlService', 'LockService', 'PropertiesService',
+    'ScriptApp.AuthMode', 'ScriptApp.AuthorizationStatus', 'ScriptApp.getAuthorizationInfo', 'ScriptApp.getScriptId', 'ScriptApp.requireScopes',
+    'Session.getScriptTimeZone', 'SpreadsheetApp', 'UrlFetchApp', 'Utilities']);
+}
+
+// a daily limit: a failed question is given back, and past the limit Google is not called
 web.reply = () => ({ code: 429, body: '{}' });
 r = own('ask', { question: 'x' });
-assert.deepStrictEqual([r.ok, r.limit, r.left], [false, 20, 17]);
+assert.deepStrictEqual([r.ok, r.limit, r.left], [false, 20, 16]);
 web.reply = answers;
-for (let i = 16; i >= 0; i--) assert.strictEqual(own('ask', { question: 'x' }).left, i);
+for (let i = 15; i >= 0; i--) assert.strictEqual(own('ask', { question: 'x' }).left, i);
 n0 = web.calls.length;
 r = own('ask', { question: 'x' });
 assert.ok(!r.ok && r.left === 0 && /20 questions/.test(r.error));
@@ -151,4 +212,4 @@ assert.deepStrictEqual(sheets.Trips.slice(1).map(x => x[0]), ['ES-02']);
 assert.ok(files['root/EcoSafar Fleet/ES-02/gps_2026-12-10.csv'] && car('ES-02'), 'the other car is untouched');
 assert.strictEqual(sheets.Deleted.length, 4, 'every deletion is written down');
 
-console.log('Owner tools test: PASS (corrected values with history and customer message, AI key kept on the server, no personal data sent to the AI, delete phone, delete car)');
+console.log('Owner tools test: PASS (corrected values with history and customer message, AI key kept on the server, no personal data sent to the AI, Google\'s permission for the internet, no new permission needed, delete phone, delete car)');

@@ -91,7 +91,7 @@ function api(action, args) {
 const trust = load('es_trust'), body = Object.assign({action: action, password: S.pw}, trust ? {trust: trust} : {}, args || {});
 if (window.EcoApi) return EcoApi.call(body); // on the EcoSafar website: through its own door to the server
 return new Promise((resolve, reject) => {
-const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); reject(e); };
+const done = r => { if (r && r.ok) { resolve(r); return; } const e = new Error((r && r.error) || 'No reply from the server'); e.needKey = !!(r && r.needKey); e.net = r && r.needAllow ? r : null; reject(e); };
 if (window.google && google.script && google.script.run) {
 google.script.run.withSuccessHandler(done).withFailureHandler(e => reject(new Error(e && e.message ? e.message : String(e)))).dashboardCall(body);
 } else {
@@ -1246,13 +1246,32 @@ const evs = (r && r.events) || [], types = [...new Set(evs.map(e => e.type))], p
 return [{id: 'ev', title: 'Events', flush: true, html: () => wait(r, () => '<div class="toolbar pad"><div class="seg">' + ['all'].concat(types).map(t => '<button type="button" class="' + (pick === t ? 'on' : '') + '" data-do="evType" ' + arg(t) + '>' + (t === 'all' ? 'All' : esc(evt(t)[2])) + '</button>').join('') + '</div></div>' + eventList(evs.filter(e => pick === 'all' || e.type === pick), false))}];
 }
 ACT.evType = t => { S.evType = t; render(true); };
-const AI = {data: {}, busy: {}};
+const AI = {data: {}, busy: {}, still: false};
+const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net});
+function allowBox(net) {
+const who = net.account ? '<b>' + esc(net.account) + '</b>' : 'the Google account that holds the script';
+const steps = net.allowUrl ? ['Open Google\'s page and choose ' + who + '.', 'Tick every box it shows, then press Continue or Allow.', 'Come back to this page.']
+: ['Open the script with ' + who + '.', 'Choose <b>allowInternet</b> next to Run and press Run.', 'Tick every box Google shows, then come back to this page.'];
+return '<div class="allow"><p><b>Google must allow this once</b></p><p class="muted">Your server is not allowed to use the internet yet. Only the AI needs it: everything else works.</p><ol>' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+(AI.still ? '<p class="err">Still not allowed. Google\'s page must show ' + who + ', and every box must be ticked.' + (net.allowUrl && net.script ? ' If that does not help, ' + out(net.script, 'open the script') + ', choose allowInternet next to Run and press Run.' : '') + '</p>' : '') +
+'<div class="toolbar" style="margin:14px 0 0"><a class="btn primary" target="_blank" rel="noopener" href="' + esc(net.allowUrl || net.script || 'https://script.google.com/home') + '">' + (net.allowUrl ? 'Allow on Google' : 'Open the script') + '</a>' + btn('allowed', 'Check again') + '</div>' +
+'<p class="note">Google may warn that it has not verified the app. It is your own script: press Advanced, then Go to EcoSafar Fleet.</p></div>';
+}
+ACT.allowed = () => api('aiStatus').then(r => {
+const mine = AI.data[S.car], again = S.view === 'car' && mine && mine.net;
+S.ai = r; AI.still = r.internet === false;
+Object.keys(AI.data).forEach(v => { if (AI.data[v] && AI.data[v].net) { if (AI.still) AI.data[v].net = r; else delete AI.data[v]; } });
+if (!AI.still) toast('Google allows it now');
+if (again && !AI.still) ACT.ai(); else render(true);
+}, oops);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pw && $('.allow')) ACT.allowed(); });
 function aiDef(c) {
 const v = c.vehicle;
-if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); }); }
+if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); }); }
 const a = AI.data[v], busy = AI.busy[v] === 2;
 return {id: 'ai', title: 'AI analysis', w: 6, meta: () => (a && a.t ? ago(a.t) : ''), html: () => {
 const go1 = '<div class="toolbar" style="margin:14px 0 0">' + btn('ai', busy ? '<span class="spin"></span> Reading the data' : ic('spark') + (a && a.t ? ' Analyse again' : ' Analyse this car'), 'primary', busy ? 'disabled' : '') + '</div>';
+if (a && a.net) return allowBox(a.net);
 if (a && a.err) return '<p class="muted">' + esc(a.err) + '</p>' + (a.needKey ? '<div class="toolbar" style="margin:14px 0 0">' + btn('go', 'Add the key in Settings', 'primary', arg('settings')) + '</div>' : go1);
 if (!a) return '<p class="muted">Google\'s Gemini reads this car\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number, location or trip time.</p>' + go1;
 const col = {good: 'var(--green)', watch: 'var(--warn)', act: 'var(--danger)'}, word = {good: 'Good', watch: 'Watch', act: 'Act'};
@@ -1261,7 +1280,7 @@ return '<p style="font-size:16.5px">' + esc(a.summary) + '</p>' + (a.findings ||
 }
 ACT.ai = () => {
 const v = S.car; AI.busy[v] = 2; render(true);
-api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); });
+api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); });
 };
 const CM = {data: {}, mode: 'v'};
 const socMapToggle = () => '<div class="seg" style="margin-right:8px">' + [['v', 'Voltage'], ['ir', 'Resistance']].map(x => '<button type="button" data-do="cellMode" class="' + (CM.mode === x[0] ? 'on' : '') + '" ' + arg(x[0]) + '>' + x[1] + '</button>').join('') + '</div>';
@@ -1535,12 +1554,12 @@ title: 'Settings', sub: 'For all cars',
 defs: [
 {id: 'price', title: 'Prices for the savings', w: 6, html: () => '<div class="row2"><label class="f"><span>Petrol, Rs per litre</span><input id="pp" type="number" value="' + esc(s.petrol) + '" placeholder="each car keeps its own"></label><label class="f"><span>Electricity, Rs per unit</span><input id="pk" type="number" value="' + esc(s.kwh) + '" placeholder="each car keeps its own"></label></div><label class="f"><span>EcoSafar support number, shown in the customer app</span><input id="ps2" type="tel" value="' + esc(s.support || '') + '" placeholder="each car keeps its own"></label>' + btn('savePrices', 'Save for all cars', 'primary') + '<p class="note">' + basis() + '</p>'},
 siteSection(s),
-{id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? 'key saved' : ''), html: () => {
+{id: 'ai', title: 'AI analysis', w: 6, meta: () => (S.ai && S.ai.set ? (S.ai.internet === false ? 'not allowed yet' : 'key saved') : ''), html: () => {
 const a = S.ai;
 if (!a) return loading();
 if (a.old) return '<p class="muted">Your server script is older than this feature. Paste the newest script once, then add the key here.</p>';
 if (a.err) return '<p class="muted">' + esc(a.err) + '</p>';
-return '<p class="muted" style="margin-bottom:14px">' + (a.set ? 'A Google AI Studio key is saved on your server. ' : 'Add a Google AI Studio key to get an analysis of each car. The free tier is enough. ') + 'It goes straight to your own server, is never shown again and is not kept in this browser. On the free tier Google may use what is sent to improve its products, and people may read it. So only battery, trip and charging numbers are sent: no name, phone number, car number, place or trip time.</p><p style="margin-bottom:14px">' + out('https://aistudio.google.com/apikey', 'Get a key from Google AI Studio') + '</p><label class="f"><span>' + (a.set ? 'Replace the key' : 'Google AI Studio key') + '</span><input id="ak" type="password" autocomplete="off"></label><div class="toolbar" style="margin:0">' + btn('saveKey', 'Save key', 'primary') + (a.set ? btn('dropKey', 'Remove key', 'danger') : '') + '</div>';
+return (a.set && a.internet === false ? allowBox(a) : '') + '<p class="muted" style="margin-bottom:14px">' + (a.set ? 'A Google AI Studio key is saved on your server. ' : 'Add a Google AI Studio key to get an analysis of each car. The free tier is enough. ') + 'It goes straight to your own server, is never shown again and is not kept in this browser. On the free tier Google may use what is sent to improve its products, and people may read it. So only battery, trip and charging numbers are sent: no name, phone number, car number, place or trip time.</p><p style="margin-bottom:14px">' + out('https://aistudio.google.com/apikey', 'Get a key from Google AI Studio') + '</p><label class="f"><span>' + (a.set ? 'Replace the key' : 'Google AI Studio key') + '</span><input id="ak" type="password" autocomplete="off"></label><div class="toolbar" style="margin:0">' + btn('saveKey', 'Save key', 'primary') + (a.set ? btn('dropKey', 'Remove key', 'danger') : '') + '</div>';
 }},
 {id: 'data', title: 'Your data in Google Drive', w: 6, html: () => (S.sheet ? '<p>' + out(S.sheet, ic('sheet') + ' EcoSafar Fleet Data') + '<br><span class="muted sm-t">Every car, trip, charge, day, event, customer and phone</span></p>' : '') + (S.folder ? '<p style="margin-top:12px">' + out(S.folder, ic('folder') + ' EcoSafar Fleet folder') + '<br><span class="muted sm-t">Daily GPS and battery files for each car</span></p>' : '') + '<p class="note">Phones record all the time, even without internet, and send everything every 3 minutes while the car is used and every 15 minutes when parked. While this page is open, connected cars also send their position and battery every few seconds. A car is offline after 20 minutes of silence.</p>'},
 {id: 'box', title: 'EcoSafar box in the car', w: 6, html: () => '<p class="muted" style="margin-bottom:12px">For later, when the EcoSafar box (ESP32) is fitted. It is not built yet, so this changes nothing in the apps today.</p><div class="seg">' + ['off', 'optional', 'required'].map(k => '<button type="button" class="' + (s.esp === k ? 'on' : '') + '" data-do="box" ' + arg(k) + '>' + k.charAt(0).toUpperCase() + k.slice(1) + '</button>').join('') + '</div>'},

@@ -309,13 +309,37 @@ function historyTab(c, r) {
 ACT.evType = t => { S.evType = t; render(true); };
 
 // ------------------------------------------------------------------ AI analysis (runs on the server, with the owner's own key)
-const AI = {data: {}, busy: {}};
+const AI = {data: {}, busy: {}, still: false};
+const aiErr = e => ({err: needsUpdate(e), needKey: e.needKey, net: e.net});
+
+// Google has not given the server its permission for the internet, which only the AI needs. net: the server's reply with
+// allowUrl (Google's own page for it), account (the one the server works as) and script (its page in the editor).
+function allowBox(net) {
+  const who = net.account ? '<b>' + esc(net.account) + '</b>' : 'the Google account that holds the script';
+  const steps = net.allowUrl ? ['Open Google\'s page and choose ' + who + '.', 'Tick every box it shows, then press Continue or Allow.', 'Come back to this page.']
+    : ['Open the script with ' + who + '.', 'Choose <b>allowInternet</b> next to Run and press Run.', 'Tick every box Google shows, then come back to this page.'];
+  return '<div class="allow"><p><b>Google must allow this once</b></p><p class="muted">Your server is not allowed to use the internet yet. Only the AI needs it: everything else works.</p><ol>' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+    (AI.still ? '<p class="err">Still not allowed. Google\'s page must show ' + who + ', and every box must be ticked.' + (net.allowUrl && net.script ? ' If that does not help, ' + out(net.script, 'open the script') + ', choose allowInternet next to Run and press Run.' : '') + '</p>' : '') +
+    '<div class="toolbar" style="margin:14px 0 0"><a class="btn primary" target="_blank" rel="noopener" href="' + esc(net.allowUrl || net.script || 'https://script.google.com/home') + '">' + (net.allowUrl ? 'Allow on Google' : 'Open the script') + '</a>' + btn('allowed', 'Check again') + '</div>' +
+    '<p class="note">Google may warn that it has not verified the app. It is your own script: press Advanced, then Go to EcoSafar Fleet.</p></div>';
+}
+// asked again when the owner comes back from Google's page, then on with what they wanted
+ACT.allowed = () => api('aiStatus').then(r => {
+  const mine = AI.data[S.car], again = S.view === 'car' && mine && mine.net;
+  S.ai = r; AI.still = r.internet === false;
+  Object.keys(AI.data).forEach(v => { if (AI.data[v] && AI.data[v].net) { if (AI.still) AI.data[v].net = r; else delete AI.data[v]; } });
+  if (!AI.still) toast('Google allows it now');
+  if (again && !AI.still) ACT.ai(); else render(true);
+}, oops);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pw && $('.allow')) ACT.allowed(); });
+
 function aiDef(c) {
   const v = c.vehicle;
-  if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); }); }
+  if (AI.data[v] === undefined && !AI.busy[v]) { AI.busy[v] = 1; api('insights', {vehicle: v, peek: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r.none ? null : r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); }); }
   const a = AI.data[v], busy = AI.busy[v] === 2;
   return {id: 'ai', title: 'AI analysis', w: 6, meta: () => (a && a.t ? ago(a.t) : ''), html: () => {
     const go1 = '<div class="toolbar" style="margin:14px 0 0">' + btn('ai', busy ? '<span class="spin"></span> Reading the data' : ic('spark') + (a && a.t ? ' Analyse again' : ' Analyse this car'), 'primary', busy ? 'disabled' : '') + '</div>';
+    if (a && a.net) return allowBox(a.net);
     if (a && a.err) return '<p class="muted">' + esc(a.err) + '</p>' + (a.needKey ? '<div class="toolbar" style="margin:14px 0 0">' + btn('go', 'Add the key in Settings', 'primary', arg('settings')) + '</div>' : go1);
     if (!a) return '<p class="muted">Google\'s Gemini reads this car\'s battery, charging and driving figures and says what matters. Only numbers are sent: no name, phone number, location or trip time.</p>' + go1;
     const col = {good: 'var(--green)', watch: 'var(--warn)', act: 'var(--danger)'}, word = {good: 'Good', watch: 'Watch', act: 'Act'};
@@ -324,5 +348,5 @@ function aiDef(c) {
 }
 ACT.ai = () => {
   const v = S.car; AI.busy[v] = 2; render(true);
-  api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = {err: needsUpdate(e), needKey: e.needKey}; render(true); });
+  api('insights', {vehicle: v, fresh: true}).then(r => { AI.busy[v] = 0; AI.data[v] = r; render(true); }, e => { AI.busy[v] = 0; AI.data[v] = aiErr(e); render(true); });
 };

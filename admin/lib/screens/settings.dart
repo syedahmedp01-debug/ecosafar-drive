@@ -8,6 +8,7 @@ import '../fleet.dart';
 import '../notify.dart';
 import '../stats.dart';
 import '../ui/widgets/kit.dart';
+import '../widgets/allow_card.dart';
 import '../widgets/sections.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -80,21 +81,32 @@ class AiBox extends StatefulWidget {
 
 class _AiBoxState extends State<AiBox> {
   final key_ = TextEditingController();
-  bool? ready;
   bool busy = false, old = false;
+  bool? get ready => Api.I.ai.value?.ready;
+
+  /// A key is saved, but Google does not let the server use the internet.
+  NetBlock? get block => ready == true ? Api.I.ai.value!.block : null;
 
   @override
   void initState() {
     super.initState();
-    Api.I.aiReady().then((v) {
-      if (mounted) setState(() => ready = v);
-    }).catchError((Object e) {
-      if (mounted) setState(() => old = e is ApiError && e.oldServer);
-    });
+    Api.I.ai.addListener(_changed);
+    _load();
   }
+
+  Future<void> _load() async {
+    try {
+      await Api.I.aiStatus();
+    } catch (e) {
+      if (mounted) setState(() => old = e is ApiError && e.oldServer);
+    }
+  }
+
+  void _changed() => setState(() {});
 
   @override
   void dispose() {
+    Api.I.ai.removeListener(_changed);
     key_.dispose();
     super.dispose();
   }
@@ -103,23 +115,27 @@ class _AiBoxState extends State<AiBox> {
     setState(() => busy = true);
     String? e;
     try {
-      ready = await Api.I.saveAiKey(k);
+      await Api.I.saveAiKey(k);
       key_.clear();
     } catch (x) {
       e = '$x';
     }
     if (!mounted) return;
     setState(() => busy = false);
-    toast(context, e ?? (ready == true ? 'Key saved on your server. AI insights are on.' : 'Key removed. AI insights are off.'));
+    toast(context,
+        e ?? (block != null ? 'Key saved. Google must still allow the internet.' : (ready == true ? 'Key saved on your server. AI insights are on.' : 'Key removed. AI insights are off.')));
   }
 
   @override
   Widget build(BuildContext context) => Box(
         title: 'AI insights',
-        trailing: ready == null ? null : Pill(ready! ? 'On' : 'Off', color: ready! ? C.green : C.muted),
+        trailing: ready == null
+            ? null
+            : (block != null ? const Pill('Not allowed yet', color: C.warn) : Pill(ready! ? 'On' : 'Off', color: ready! ? C.green : C.muted)),
         child: old
             ? const NeedServer('AI insights')
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (block != null) AllowCard(block!, onAllowed: () => toast(context, 'Google allows it now. AI insights are on.')),
                 Text('Google\'s Gemini reads a car\'s battery, trip and charging figures and tells you what matters. The free tier of Google AI Studio is enough.',
                     style: tSmall),
                 const SizedBox(height: 10),
