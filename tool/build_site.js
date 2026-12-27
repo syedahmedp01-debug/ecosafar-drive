@@ -73,7 +73,7 @@ const JS_TEXT = ['paid_back', 'not_back', 'months', 'years', 'there_back', 'odo'
 ['en', 'ur'].forEach(lang => {
   const t = T(lang), ur = lang === 'ur', dir = ur ? 'ur/' : '', up = ur ? '../' : '';
   const x = Object.assign({}, site, { lang, mark, qr: EcoQr.svg(site.url + '/passport/?demo') });
-  const alt = p => `<link rel="canonical" href="${site.url}/${dir}${p}"><link rel="alternate" hreflang="en" href="${site.url}/${p}"><link rel="alternate" hreflang="ur" href="${site.url}/ur/${p}">\n`;
+  const alt = p => { p = p.replace('.html', ''); return `<link rel="canonical" href="${site.url}/${dir}${p}"><link rel="alternate" hreflang="en" href="${site.url}/${p}"><link rel="alternate" hreflang="ur" href="${site.url}/ur/${p}">\n`; }; // Cloudflare serves privacy.html as /privacy
   const card = `<meta property="og:type" content="website"><meta property="og:site_name" content="EcoSafar"><meta property="og:title" content="${t('h1')}"><meta property="og:description" content="${t('lead')}"><meta property="og:url" content="${site.url}/${dir}"><meta property="og:image" content="${site.url}/img/share-${lang}.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="${ur ? 'ur_PK' : 'en_PK'}"><meta name="twitter:card" content="summary_large_image">\n`;
   const facts = { '@context': 'https://schema.org', '@type': 'AutoRepair', name: 'EcoSafar', url: site.url + '/', telephone: site.phone, image: site.url + '/img/share-en.jpg', description: t('description'), address: { '@type': 'PostalAddress', addressLocality: 'Islamabad', addressCountry: 'PK' }, areaServed: 'PK' };
   const data = { lang, petrol: site.petrol, unit: site.unit, roads: site.roads, live: true, text: Object.fromEntries(JS_TEXT.map(k => [k, t(k)])) };
@@ -86,7 +86,7 @@ const JS_TEXT = ['paid_back', 'not_back', 'months', 'years', 'there_back', 'odo'
 { const t = T('en'), u = T('ur');
   put('404.html', page({ lang: 'en', up: '/', title: t('lost_h'), css: ['site.css'], body: `<main class="text"><h1>${t('lost_h')}</h1><p>${t('lost_p')}</p><p lang="ur" dir="rtl">${u('lost_p')}</p><p><a href="/">EcoSafar</a></p></main>` })); }
 put('robots.txt', `User-agent: *\nDisallow: /fleet/\nDisallow: /live/\nDisallow: /my/\nSitemap: ${site.url}/sitemap.xml\n`);
-put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ur/', 'privacy.html', 'ur/privacy.html'].map(p => `<url><loc>${site.url}/${p}</loc></url>`).join('')}</urlset>\n`);
+put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ur/', 'privacy', 'ur/privacy'].map(p => `<url><loc>${site.url}/${p}</loc></url>`).join('')}</urlset>\n`);
 files('img').forEach(p => put(p, fs.readFileSync(path.join(WEB, p))));
 if (fs.existsSync(path.join(WEB, 'host'))) files('host').forEach(p => put(p.slice(5), fs.readFileSync(path.join(WEB, p))));
 if (fs.existsSync(path.join(WEB, 'apps.js'))) require(path.join(WEB, 'apps.js'))({ out, put, page, asset, site, mark, read, files, stamp, ROOT, WEB, slimJs, slimCss, crypto });
