@@ -201,7 +201,14 @@ function doPost(e) {
     return json_({ ok: false, error: 'bad json' });
   }
   if (body && body.action) return json_(admin_(body)); // EcoSafar Admin app
-  if (body && body.web) return json_(web_(body)); // the website: every request has its own check
+  if (body && body.web) { // the website: every request has its own check
+    try {
+      return json_(web_(body));
+    } catch (err) {
+      console.error(err); // stays in the script's list of executions; the visitor gets a sentence instead of Google's error page
+      return json_({ ok: false, error: 'That did not work. Try again in a minute.' });
+    }
+  }
   const no = refused_(body);
   if (no) return json_({ ok: false, error: no });
   if (body.reg) return json_(phoneReg_(body)); // registration from a customer phone

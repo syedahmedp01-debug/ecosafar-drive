@@ -85,7 +85,7 @@ function load(uploadKey = 'test-key-123', startProps = {}, frozen = 0) {
   const p2 = (x) => String(x).padStart(2, '0');
   // the fake runs in UTC; the real script uses the project's time zone
   const ctx = {
-    console: Object.assign({}, console, { log: (...a) => logged.push(a.join(' ')) }),
+    console: Object.assign({}, console, { log: (...a) => logged.push(a.join(' ')), error: (...a) => logged.push('ERROR ' + a.join(' ')) }),
     ScriptApp: {
       AuthMode: { FULL: 'FULL' }, AuthorizationStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' },
       getScriptId: () => 'SCRIPT-1',

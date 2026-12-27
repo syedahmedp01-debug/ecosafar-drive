@@ -52,7 +52,11 @@ export default {
       // Google answers with a redirect to the result; fetch follows it
       r = await fetch(server, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: text, redirect: 'follow' });
     } catch (e) { return reply({ ok: false, error: 'The EcoSafar server does not answer. Try again in a minute.' }, 502); }
-    if (!/json/.test(r.headers.get('content-type') || '')) return reply({ ok: false, error: 'The EcoSafar server gave no usable answer. Check its link in the website settings.' }, 502);
+    if (!/json/.test(r.headers.get('content-type') || '')) {
+      // Google knows no such script, or wants a sign-in: the link is wrong. Any other page of Google's is a passing trouble
+      const wrong = r.status === 404 || /^https:\/\/accounts\.google\./.test(r.url || '');
+      return reply({ ok: false, error: wrong ? 'The link to the EcoSafar server is wrong. Check it in the website settings.' : 'The EcoSafar server is busy. Try again in a minute.' }, 502);
+    }
     if (guess || kept) {
       const answer = await r.text();
       if (guess && answer.length < 400 && /wrong password|key is wrong|Too many wrong/.test(answer)) {

@@ -77,8 +77,13 @@ const LINK = 'https://script.google.example/macros/s/secret-link/exec', SITE = '
 
   // Google down, or a wrong link (Google's sign-in page)
   type = 'down'; assert.strictEqual((await ask({ action: 'fleet', password: 'right' })).status, 502);
-  type = 'text/html'; answer = () => '<html>Sign in</html>';
-  const r = await ask({ action: 'fleet', password: 'right' }); assert.strictEqual(r.status, 502); assert(/Check its link/.test(r.j.error));
+  type = 'text/html'; answer = () => '<html>Error</html>';
+  let r = await ask({ action: 'fleet', password: 'right' }); assert.strictEqual(r.status, 502); assert(/is busy/.test(r.j.error), 'a passing trouble at Google is no reason to doubt the link');
+  const plain = global.fetch;
+  global.fetch = async (...a) => Object.defineProperty(await plain(...a), 'url', { value: 'https://accounts.google.com/ServiceLogin' });
+  r = await ask({ action: 'fleet', password: 'right' }); assert(r.status === 502 && /link .* is wrong/.test(r.j.error), 'only for people who sign in to Google');
+  global.fetch = async (...a) => new Response('<html>Page not found</html>', { status: 404, headers: { 'content-type': 'text/html' } });
+  r = await ask({ action: 'fleet', password: 'right' }); assert(r.status === 502 && /link .* is wrong/.test(r.j.error), 'no such script');
 
   // Google's permission for the internet is missing: the pages behind the website's door (Fleet Control) still learn how to give it
   {

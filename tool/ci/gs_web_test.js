@@ -10,6 +10,7 @@ const web = (what, args) => post(Object.assign({ web: what }, args));
 const car = v => f.cars.find(c => c.vehicle === v);
 const browser = n => ({ id: 'web-' + String(n).padStart(20, 'a'), model: 'Safari on iPhone' });
 const memory = () => Object.keys(props).length;
+// 0000001 is the end of the car's phone number (its 0300 alone would also be found in a time in milliseconds)
 const none = (o, words, why) => words.forEach(w => assert.ok(JSON.stringify(o).indexOf(w) < 0, why + ': found "' + w + '"'));
 
 // ---- the calculators' prices, nothing else
@@ -109,7 +110,7 @@ c1.pos();
 const see = web('view', { id: sh.share.id });
 assert.ok(see.ok && Math.abs(see.pos.lat - 33.7) < 0.2 && see.pos.soc > 0 && see.pos.mode === 'Driving', JSON.stringify(see));
 assert.strictEqual(see.name, 'Bilal on the way');
-none(see, ['ES-01', 'ES01', '0300', 'dev-sample'], 'on the public page');
+none(see, ['ES-01', 'ES01', '0000001', 'dev-sample'], 'on the public page');
 delete cache['LIVE:ES01']; delete cache.LIVE_ALL;
 web('view', { id: sh.share.id });
 assert.ok(post({ key: KEY, dev: c1.dev, tok: c1.tok, poll: 1 }).live > 60, 'while somebody looks, the phone sends its position');
@@ -141,7 +142,7 @@ assert.strictEqual(pp.ok, true, JSON.stringify(pp));
 assert.strictEqual(pp.pack.kwh, 23.4); assert.strictEqual(pp.pack.chemistry, 'LiFePO4');
 assert.ok(pp.capacity && Math.abs(pp.capacity.ah - 285) < 12, 'measured: ' + JSON.stringify(pp.capacity));
 assert.ok(pp.use.kwh_out > 50 && pp.use.odo_km > 500 && pp.cells.ir_each.length === 24 && pp.cells.spread_mv >= 0);
-none(pp, ['ES-01', 'ES01', 'Bilal', '0300', 'dev-sample', 'C8:47', '"lat"'], 'in the public passport');
+none(pp, ['ES-01', 'ES01', 'Bilal', '0000001', 'dev-sample', 'C8:47', '"lat"'], 'in the public passport');
 assert.strictEqual(web('car', Object.assign({}, all[5])).ok, true);
 owner('calibrate', { vehicle: 'ES-01', field: 'soh', value: 97, reason: 'New busbars fitted' });
 Object.keys(cache).filter(k => k.startsWith('PASSC:')).forEach(k => delete cache[k]);
@@ -200,6 +201,14 @@ assert.strictEqual(srv.state.lock.held, false, 'every lock was given back');
   assert.strictEqual(post(Object.assign({ poll: 1 }, as)).ok, false, 'blocked at once');
   assert.strictEqual(web('logout', me).ok, true);
   assert.strictEqual(web('live', me).login, true, 'signed out at once');
+}
+
+// a request that breaks something inside: a sentence instead of Google's error page, and the owner finds it in the script's log
+{
+  srv.state.logged.length = 0;
+  const r = post({ web: { toString: 1 } });
+  assert.ok(r.ok === false && /Try again in a minute/.test(r.error) && !/TypeError/.test(JSON.stringify(r)), JSON.stringify(r));
+  assert.ok(/ERROR .*TypeError/.test(srv.state.logged.join('|')));
 }
 
 console.log('Website test: PASS (prices, enquiries and their limits, customer in a browser, own car only, blocking, key guessing, live links, battery passport, owner never locked out, website address)');

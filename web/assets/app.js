@@ -73,6 +73,12 @@
     }
   }
   A.api = b => (A.demo ? demoCall(b) : EcoApi.call(b));
+  /** A refusal or an error in the reader's language. What is not known here stays as the server said it. */
+  A.why = e => {
+    const m = String(e.message || ''), is = r => r.test(m);
+    const w = e.setup ? 'in_setup' : e.offline ? 'offline' : is(/key is wrong/) ? 'in_wrong' : is(/Too many wrong/) ? 'in_wait' : is(/switched off|is blocked/) ? 'in_off' : is(/busy|requests|does not answer|did not work/) ? 'busy' : '';
+    return w ? A.T(w) : m;
+  };
   A.link = (page, id) => { const s = id === 'demo' ? '?demo' : '#' + id, base = /^https?:/.test(location.protocol) ? new URL('../' + page + '/', location.href).href.split('?')[0].split('#')[0] : el.dataset.site + '/' + page + '/'; return base + s; };
 
   A.toast = t => { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); };

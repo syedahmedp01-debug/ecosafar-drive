@@ -28,7 +28,7 @@
       try {
         const id = deviceId(), r = await A.api({ web: 'login', vehicle: v, code: k, dev: { id, model: device() } });
         me = { dev: id, tok: r.token, vehicle: r.vehicle }; A.keep('es_me', JSON.stringify(me)); history.replaceState(null, '', location.pathname); start();
-      } catch (x) { b.disabled = false; e.textContent = x.setup ? T('in_setup') : x.offline ? T('no_net', { t: '–' }).split('.')[0] + '.' : /wrong$|is wrong/.test(x.message) ? T('in_wrong') : /Too many/.test(x.message) ? T('in_wait') : x.message; }
+      } catch (x) { b.disabled = false; e.textContent = A.why(x); }
     });
   }
   function leave(msg) { ['es_me', 'es_car'].forEach(k => A.keep(k, null)); me = D = more = live = null; login(msg); }
@@ -44,7 +44,7 @@
       paint(true);
     } catch (e) {
       if (e.login) { leave(T('in_again')); return; }
-      if (D) { stale = A.hm(D.now); paint(true); } else el.innerHTML = '<div class="boot"><div class="card" style="max-width:320px;text-align:center"><p>' + esc(e.setup ? T('in_setup') : e.message) + '</p><button class="btn dark wide" style="margin-top:14px" data-a="again">' + T('retry') + '</button></div></div>';
+      if (D) { stale = A.hm(D.now); paint(true); } else el.innerHTML = '<div class="boot"><div class="card" style="max-width:320px;text-align:center"><p>' + esc(A.why(e)) + '</p><button class="btn dark wide" style="margin-top:14px" data-a="again">' + T('retry') + '</button></div></div>';
     } finally { busy = false; }
   }
   async function start() {
@@ -227,7 +227,7 @@
     $('#hrs', d).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; h = +b.dataset.h; $$('#hrs button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('#mk', d).addEventListener('click', async () => {
       $('#mk', d).disabled = true;
-      try { const r = await ask({ web: 'share', hours: h, name: $('#sn', d).value }); D.shares = r.shares; const url = A.link('live', r.share.id); shut(); linkSheet(url, r.share); if (view === 'more') paint(true); } catch (e) { $('#mk', d).disabled = false; $('#se', d).textContent = e.message; }
+      try { const r = await ask({ web: 'share', hours: h, name: $('#sn', d).value }); D.shares = r.shares; const url = A.link('live', r.share.id); shut(); linkSheet(url, r.share); if (view === 'more') paint(true); } catch (e) { $('#mk', d).disabled = false; $('#se', d).textContent = A.why(e); }
     });
   }
   function linkSheet(url, s) { sheet('<div class="head" style="display:flex;justify-content:space-between"><h2 style="font-size:22px">' + T('sh_open') + '</h2><button data-a="shut" aria-label="' + T('close') + '">' + ic('x') + '</button></div><p class="soft">' + T('sh_until', { t: A.day(s.until) + ' ' + A.hm(s.until) }) + '</p><p dir="ltr" style="overflow-wrap:anywhere;font-weight:600"><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p><div class="row"><button class="btn go" data-a="sendurl" data-v="' + esc(url) + '">' + T('sh_send') + '</button><button class="btn" data-a="copy" data-v="' + esc(url) + '">' + T('sh_copy') + '</button></div>'); }
@@ -243,7 +243,7 @@
     passkill: async () => { shut(); await ask({ web: 'passport', on: false }); D.passport = ''; paint(true); },
     out: () => { ask({ web: 'logout' }).catch(() => {}); leave(); }, install: () => { S.install.prompt(); S.install = null; paint(true); }
   };
-  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const r = ACT[b.dataset.a](b.dataset.v); if (r && r.catch) r.catch(x => (x.login ? leave(T('in_again')) : A.toast(x.message))); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const r = ACT[b.dataset.a](b.dataset.v); if (r && r.catch) r.catch(x => (x.login ? leave(T('in_again')) : A.toast(A.why(x)))); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
   function route() { const h = location.hash.slice(1).split('/'); view = V[h[0]] ? h[0] : 'car'; arg = h[1] || ''; }
   addEventListener('hashchange', () => { if (!me) return; shut(); route(); paint(); });

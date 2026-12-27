@@ -21,5 +21,5 @@ fix.map(x => '<p class="fix">' + T('corrected', { what: T(x.unit === 'Ah' ? 'cap
 document.getElementById('lang').onclick = () => { A.setLang(A.lang === 'ur' ? 'en' : 'ur', true); draw(); }; document.getElementById('print').onclick = () => print();
 }
 const gone = (t, more) => { el.innerHTML = '<div class="boot" style="color:#eaf4f8;text-align:center;padding:24px"><div>' + mark.replace(/^<div class="boot">|<\/div>$/g, '') + '<h1 style="font-size:28px;margin:20px 0 10px">' + t + '</h1><p>' + (more || '') + '</p><p style="margin-top:14px"><a style="color:#5fd0f2" href="../">EcoSafar</a></p></div></div>'; };
-if (!A.demo && !/^[0-9a-f]{24}$/.test(id)) gone(T('pp_gone')); else A.ready.then(() => A.api({ web: 'pass', id })).then(r => { P = r; draw(); }, e => gone(e.ended ? T('pp_gone') : e.setup ? T('in_setup') : esc(e.message)));
+if (!A.demo && !/^[0-9a-f]{24}$/.test(id)) gone(T('pp_gone')); else A.ready.then(() => A.api({ web: 'pass', id })).then(r => { P = r; draw(); }, e => gone(e.ended ? T('pp_gone') : esc(A.why(e))));
 })();

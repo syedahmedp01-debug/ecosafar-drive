@@ -33,8 +33,8 @@
       if (!(r.pos && r.pos.at && (A.demo ? 0 : r.now - r.pos.at) < 18e4)) wait = 15000; // standing still or no signal: ask less often
     } catch (e) {
       if (e.ended) { end(T('lv_end'), T('lv_end_p')); return; }
-      if (e.setup) { end(T('in_setup'), ''); return; }
-      wait = Math.min(60000, 8000 * Math.pow(2, fails++)); if (!map && fails > 2) { end(esc(e.message), ''); return; }
+      if (e.setup) { end(A.why(e), ''); return; }
+      wait = Math.min(60000, 8000 * Math.pow(2, fails++)); if (!map && fails > 2) { end(esc(A.why(e)), ''); return; }
     }
     timer = setTimeout(look, wait);
   }
