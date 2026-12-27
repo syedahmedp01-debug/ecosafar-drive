@@ -147,7 +147,7 @@ let u = up('dev-1-aaaaaaaa', tok1, { device: { id: 'dev-1-aaaaaaaa', app: '2.7.0
   status: { t: t0 + 1300000, mode: 'Parked', bms: 'live', soc: 59, lat: 33.6, lon: 73.0, bms_t: Date.now(),
     battery: { cells: [3.301, 3.299], chg: true, dsg: true } } });
 assert.strictEqual(u.ok, true, JSON.stringify(u));
-assert.strictEqual(u.version, 10);
+assert.strictEqual(u.version, 10.1);
 assert.strictEqual(u.admin, undefined, 'a phone with a password gets none');
 const c1 = own('customers').customers[0];
 assert.strictEqual(c1.admin, undefined, 'the hash is not sent to the owner list');
@@ -180,7 +180,7 @@ up('dev-3-cccccccc', tok3, { device: { id: 'dev-3-cccccccc', app: '2.7.0', phone
   trips: [{ id: 1, start: t0 + 3600000, end: t0 + 3900000, km: 3, wh: 400, ah: 5, soc_start: 57, soc_end: 55 }],
   daily: [{ day: '2026-12-10', km: 3, kwh_out: 0.4, kwh_in: 0, kwh_regen: 0, drive_h: 0.1, charge_h: 0, on_h: 0.1, max_spd: 40, max_delta: 9, trips: 1 }] });
 let vv = own('vehicle', { vehicle: 'ES-01' });
-assert.strictEqual(vv.version, 10);
+assert.strictEqual(vv.version, 10.1);
 assert.strictEqual(vv.daily[0].km, 8.2, 'phone 1 (5.2 km) + phone 3 (3 km) on the same day');
 assert.strictEqual(vv.daily[0].trips, 2);
 assert.strictEqual(vv.trips.length, 2);
@@ -341,7 +341,7 @@ for (let i = 0; i < 8; i++) post({ action: 'fleet', password: 'guess' + i });
 assert.ok(/Too many/.test(post({ action: 'fleet', password: 'Owner-Pass-1' }).error), 'locked after 8 wrong tries');
 
 // ---- web dashboard
-assert.strictEqual(srv.doGet().version, 10);
+assert.strictEqual(srv.doGet().version, 10.1);
 const page = srv.page();
 assert.ok(page.includes('<title>EcoSafar Fleet</title>') && page.includes('dashboardCall'), 'dashboard page served');
 assert.ok(!page.includes('%%LOGO%%'), 'logo built in');

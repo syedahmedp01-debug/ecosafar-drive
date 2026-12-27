@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../store.dart';
 import '../ui/widgets/kit.dart';
 import '../voice.dart';
+import '../widgets/allow_card.dart';
 
 /// Opens the AI chat about one car, or about every car when [vehicle] is null.
 void askAi(BuildContext context, {String? vehicle}) =>
@@ -40,6 +41,7 @@ class _AskPageState extends State<AskPage> {
   final text = TextEditingController();
   final scroll = ScrollController();
   String? waiting, err;
+  NetBlock? block;
   int? left;
 
   static const _car = [
@@ -68,11 +70,21 @@ class _AskPageState extends State<AskPage> {
     var l = await _Quota.onPhone();
     if (mounted) setState(() => left = l);
     try {
-      l = await Api.I.asksLeft() ?? l;
+      final a = await Api.I.aiStatus();
+      l = a.left ?? l;
+      // said before the first question, not after it
+      if (a.ready && waiting == null) block = a.block ?? block;
     } catch (_) {
       return; // no internet: the phone's own count stays
     }
     if (mounted) setState(() => left = l);
+  }
+
+  /// Google allows the internet now: on with the question that was refused.
+  void _allowed() {
+    setState(() => block = null);
+    toast(context, 'Google allows it now');
+    _ask(text.text);
   }
 
   Future<void> _mic() async {
@@ -108,6 +120,7 @@ class _AskPageState extends State<AskPage> {
     setState(() {
       waiting = q;
       err = null;
+      block = null;
     });
     _down();
     try {
@@ -116,7 +129,8 @@ class _AskPageState extends State<AskPage> {
       left = a.left ?? ((left ?? _Quota.perDay) - 1).clamp(0, _Quota.perDay);
       await _Quota.save(left!);
     } on ApiError catch (e) {
-      err = e.oldServer ? 'Asking needs EcoSafar server version 8. Paste the new script in script.google.com and deploy a new version.' : e.message;
+      block = e.block;
+      if (block == null) err = e.oldServer ? 'Asking needs EcoSafar server version 8. Paste the new script in script.google.com and deploy a new version.' : e.message;
       if (mounted) text.text = q;
       _count();
     } catch (e) {
@@ -139,7 +153,7 @@ class _AskPageState extends State<AskPage> {
         child: Column(children: [
           Expanded(
             child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
-              if (talk.isEmpty && waiting == null) ...[
+              if (talk.isEmpty && waiting == null && block == null) ...[
                 const SizedBox(height: 24),
                 Center(
                   child: Container(
@@ -181,6 +195,7 @@ class _AskPageState extends State<AskPage> {
                   Expanded(child: Text('Reading the figures. This can take up to a minute.', style: tBody.copyWith(color: C.muted))),
                 ])),
               ],
+              if (block != null) AllowCard(block!, onAllowed: _allowed),
               if (err != null) Hint(err!, color: C.warn, icon: Icons.info_outline),
               const Hint('AI can be wrong. Check a figure before you act on it. Leave customers\' names out of your questions: a name in Urdu script is not recognised and would be sent to Google.'),
             ]),

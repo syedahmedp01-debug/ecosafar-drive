@@ -11,10 +11,38 @@ import 'store.dart';
 /// The EcoSafar Fleet server, built into the app from a private GitHub secret.
 const String kBuiltInServer = String.fromEnvironment('ECOSAFAR_CLOUD_URL');
 
+/// Google does not let the server's script use the internet, which only the AI needs, and what the owner needs to allow it.
+class NetBlock {
+  /// Google's own page that asks for the permission. Empty when Google gave none.
+  final String url;
+
+  /// The Google account the server works as: the permission counts only when it is given with this one.
+  final String account;
+
+  /// The script in Google's editor.
+  final String script;
+
+  /// A server before v10.1: it can't give the link.
+  final bool old;
+  const NetBlock({this.url = '', this.account = '', this.script = '', this.old = false});
+
+  factory NetBlock.from(Map<String, dynamic> m) =>
+      NetBlock(url: '${m['allowUrl'] ?? ''}', account: '${m['account'] ?? ''}', script: '${m['script'] ?? ''}');
+
+  /// From a refused request, or null when it was refused for another reason.
+  static NetBlock? of(Map<String, dynamic> m) => m['needAllow'] == true
+      ? NetBlock.from(m)
+      : ('${m['error']}'.startsWith('Google has not allowed the script') ? const NetBlock(old: true) : null);
+
+  /// What the button opens.
+  String get page => [url, script, 'https://script.google.com/home'].firstWhere((x) => x.startsWith('http'));
+}
+
 class ApiError implements Exception {
   final String message;
   final bool needSetup, wrongPassword, needKey, retry;
-  ApiError(this.message, {this.needSetup = false, this.wrongPassword = false, this.needKey = false, this.retry = false});
+  final NetBlock? block;
+  ApiError(this.message, {this.needSetup = false, this.wrongPassword = false, this.needKey = false, this.retry = false, this.block});
 
   /// The script on Google is older than this app.
   bool get oldServer => message == 'unknown action';
@@ -170,6 +198,7 @@ class Api {
 
   Future<void> signOut() async {
     password = '';
+    ai.value = null;
     await save();
     await Store.clear();
   }
@@ -227,7 +256,7 @@ class Api {
       final m = j.cast<String, dynamic>();
       if (m['ok'] != true) {
         throw ApiError('${m['error'] ?? 'Server error'}',
-            needSetup: m['needSetup'] == true, wrongPassword: m['error'] == 'wrong password', needKey: m['needKey'] == true);
+            needSetup: m['needSetup'] == true, wrongPassword: m['error'] == 'wrong password', needKey: m['needKey'] == true, block: NetBlock.of(m));
       }
       return (json: m, body: text);
     } on FormatException {
@@ -348,14 +377,20 @@ class Api {
     return (answer: '${m['answer'] ?? ''}'.trim(), left: n(m['left'])?.round());
   }
 
-  /// Today's questions that are left on the server, null before v9.
-  Future<int?> asksLeft() async => n((await call('aiStatus'))['left'])?.round();
+  /// The last [aiStatus]. The Settings page stays open behind the others: it follows what they find out.
+  final ai = ValueNotifier<AiStatus?>(null);
 
-  Future<bool> aiReady() async => (await call('aiStatus'))['set'] == true;
+  /// Is a key saved, how many of today's questions are left (null before v9), and what stands in the way (v10.1).
+  Future<AiStatus> aiStatus() async => _ai(await call('aiStatus'));
 
   /// Stores the Google AI Studio key on the server (empty = remove). It is not kept on this phone.
-  Future<bool> saveAiKey(String key) async => (await call('aiKey', {'key': key}))['set'] == true;
+  Future<AiStatus> saveAiKey(String key) async => _ai(await call('aiKey', {'key': key}));
+
+  AiStatus _ai(Map<String, dynamic> m) =>
+      ai.value = (ready: m['set'] == true, left: n(m['left'])?.round(), block: m['internet'] == false ? NetBlock.from(m) : null);
 }
+
+typedef AiStatus = ({bool ready, int? left, NetBlock? block});
 
 typedef FleetReply = ({List<Car> cars, List<Map<String, dynamic>> alerts});
 
