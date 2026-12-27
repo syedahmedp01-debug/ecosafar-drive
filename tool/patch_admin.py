@@ -27,6 +27,10 @@ for sub in ['values', 'values-night', 'values-v31', 'values-night-v31', 'drawabl
     src = ROOT / 'tool' / 'android' / 'res' / sub
     if src.exists():
         copy_tree(src, MAIN / 'res' / sub)
+# ... but the widget on the home screen and the shortcuts are only the driver app's
+for p in (MAIN / 'res').rglob('*.xml'):
+    if re.match(r'(car_widget|widget_|ic_go_|ic_mark_|shortcuts|strings)', p.name):
+        p.unlink()
 copy_tree(ADMIN / 'brand' / 'res', MAIN / 'res')
 
 # the notification icon is named only in the Dart code: keep it when unused files are removed
