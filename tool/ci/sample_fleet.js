@@ -196,7 +196,10 @@ function live(car, days, now) {
   }
   if (car.now === 'park' || car.now === 'gone') t = rest(t, end);
   if (car.now === 'charge') { t = rest(t, Math.min(end, end - 95 * MIN)); if (pc() > 70) S.ah = car.cap * 0.44; t = charge(Math.max(t, end - 95 * MIN), end, 0); status = 'Charging'; }
-  if (car.now === 'drive') { t = rest(t, end - 17 * MIN); open = drive(Math.max(t, end - 17 * MIN), ['i9-lakeview', 'lakeview-saidpur', 'saidpur-centaurus'], end); status = 'Driving'; }
+  if (car.now === 'drive') {
+    if (pc() < 14 && t + 20 * MIN < end - 20 * MIN) t = charge(t + 5 * MIN, end - 20 * MIN, 0); // nobody drives with an empty battery
+    t = rest(t, end - 17 * MIN); open = drive(Math.max(t, end - 17 * MIN), ['i9-lakeview', 'lakeview-saidpur', 'saidpur-centaurus'], end); status = 'Driving';
+  }
   const x = last, wkm = out.reduce((a, q) => a + q.sum.out, 0) / Math.max(1, out.reduce((a, q) => a + q.sum.km, 0));
   const soh = r(car.cap / 305 * 100, 1), left = S.ah / car.cap * car.cap * 78.5;
   const st = { t: x.t, mode: status, bms: status === 'Parked' ? 'offline' : 'live', soc: shown(), soc_real: Math.round(pc()), speed: Math.round(x.spd), range_km: r(left * 0.95 / wkm, 0), voltage: x.volts, current: r(x.amps, 1),
