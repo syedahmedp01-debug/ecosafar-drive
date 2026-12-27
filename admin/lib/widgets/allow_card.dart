@@ -84,7 +84,7 @@ class _AllowCardState extends State<AllowCard> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final steps = block.old
         ? const [
-            'Paste server version 11 over your script, save it and deploy a new version.',
+            'Paste server version 10.1 or newer over your script, save it and deploy a new version.',
             'Choose allowInternet next to Run, press Run, and tick every box Google shows.',
           ]
         : block.url.isNotEmpty

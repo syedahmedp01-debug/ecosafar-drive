@@ -22,7 +22,7 @@ class NetBlock {
   /// The script in Google's editor.
   final String script;
 
-  /// A server before v11: it can't give the link.
+  /// A server before v10.1: it can't give the link.
   final bool old;
   const NetBlock({this.url = '', this.account = '', this.script = '', this.old = false});
 
@@ -380,7 +380,7 @@ class Api {
   /// The last [aiStatus]. The Settings page stays open behind the others: it follows what they find out.
   final ai = ValueNotifier<AiStatus?>(null);
 
-  /// Is a key saved, how many of today's questions are left (null before v9), and what stands in the way (v11).
+  /// Is a key saved, how many of today's questions are left (null before v9), and what stands in the way (v10.1).
   Future<AiStatus> aiStatus() async => _ai(await call('aiStatus'));
 
   /// Stores the Google AI Studio key on the server (empty = remove). It is not kept on this phone.

@@ -26,7 +26,8 @@
 // a newer script later with this placeholder left in does not lock the customer phones out.
 const UPLOAD_KEY = 'CHANGE-ME-to-a-long-secret';
 const ROOT_NAME = 'EcoSafar Fleet';
-const VERSION = 11;
+// The apps read the whole number and show functions by it: 10.1 is a repair of version 10, new functions make the next whole number.
+const VERSION = 10.1;
 const KEY_PLACEHOLDER = 'CHANGE-ME-' + 'to-a-long-secret'; // written in two parts: replacing the placeholder text leaves this line alone
 
 /**

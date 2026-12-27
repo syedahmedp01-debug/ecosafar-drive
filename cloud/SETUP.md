@@ -80,9 +80,9 @@ in your script, not in the apps, and lets you leave its box empty. Then the cars
 AI is refused. Deploying again does not always ask for it. Give it once, with the **Google account the script belongs to**
 (with another account it changes nothing):
 
-- **EcoSafar Admin 3.0.1 or the web dashboard, with server version 11:** tap **Allow on Google** where the message is. It
+- **EcoSafar Admin 3.0.1 or the web dashboard, with server version 10.1:** tap **Allow on Google** where the message is. It
   opens Google's own page and names the account to choose. Tick every box, come back, and the AI goes on by itself.
-- **In the script editor (version 11):** choose **allowInternet** in the list next to *Run* and press **Run**. Tick every
+- **In the script editor (version 10.1):** choose **allowInternet** in the list next to *Run* and press **Run**. Tick every
   box Google shows. The log below the code then says `DONE`, or which account to use instead.
 
 `?json=1` at the end of the web-app link says `"internet":"allowed"` or `"NOT ALLOWED"`.
@@ -139,7 +139,7 @@ Days already recorded are worked through the first few times a car is opened.
 Version 10 takes the cells at every percent from the driver app 3.0 itself, so the percents driven without internet
 are not missing, and accepts registered phones by their own token when the upload key line is wrong. Older apps and
 older servers go on working as before.
-Version 11 says what is missing when Google has not allowed the internet, and gives the apps a link to Google's page for it.)
+Version 10.1 says what is missing when Google has not allowed the internet, and gives the apps a link to Google's page for it.)
 
 ## Notes
 

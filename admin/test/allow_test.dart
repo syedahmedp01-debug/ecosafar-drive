@@ -112,7 +112,7 @@ void main() {
   });
 
   testWidgets('the AI view of a car goes on by itself', (t) async {
-    await show(t, const Scaffold(body: SingleChildScrollView(child: InsightsPanel(vehicle: 'ES-01', version: 11, findings: []))));
+    await show(t, const Scaffold(body: SingleChildScrollView(child: InsightsPanel(vehicle: 'ES-01', version: 10, findings: []))));
     await t.tap(find.text('Ask AI'));
     await wait(t, find.byType(AllowCard));
     await google(t, allow: true);
@@ -144,12 +144,12 @@ void main() {
     expect(find.textContaining('allowInternet'), findsOneWidget);
   });
 
-  testWidgets('a server before version 11 can only be replaced', (t) async {
+  testWidgets('a server before version 10.1 can only be replaced', (t) async {
     final old = NetBlock.of({'ok': false, 'error': 'Google has not allowed the script to use the internet yet. Open the script, deploy it again and tap Allow.'})!;
     expect(old.old, isTrue);
     expect(NetBlock.of({'ok': false, 'error': 'The AI is busy. Try again in a minute.'}), isNull);
     await show(t, Scaffold(body: AllowCard(old, onAllowed: () {})));
-    expect(find.textContaining('version 11'), findsOneWidget);
+    expect(find.textContaining('version 10.1'), findsOneWidget);
     expect(find.text('Allow on Google'), findsNothing);
   });
 }
