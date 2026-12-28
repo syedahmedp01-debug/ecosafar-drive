@@ -15,7 +15,7 @@ struct WebServer {
   std::function<void()> missing;
   std::map<std::string, std::string> args, heads, out;
   std::string path, body;
-  int code = 0, port;
+  int code = 0, port, asked = 0;  // asked: requests to the box, without those to the simulation
   HTTPUpload up;
 
   explicit WebServer(int p) : port(p) {}
@@ -59,6 +59,7 @@ struct WebServer {
     code = 0;
     size_t q = target.find('?');
     path = target.substr(0, q);
+    asked += path.rfind("/api/", 0) == 0;
     if (q != std::string::npos) form(target.substr(q + 1));
     std::string type = heads.count("content-type") ? heads["content-type"] : "";
     if (type.find("urlencoded") != std::string::npos) form(data);

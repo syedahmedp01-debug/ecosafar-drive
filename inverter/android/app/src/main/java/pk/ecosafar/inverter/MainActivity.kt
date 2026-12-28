@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private val pool = Executors.newCachedThreadPool()
     @Volatile private var edges = 0 to 0  // the height of the status bar and of the navigation bar, in the page's pixels
     private var joining: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var onScreen = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
@@ -70,10 +71,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         web.onResume()
     }
 
     override fun onPause() {
+        onScreen = false
         web.onPause()
         super.onPause()
     }
@@ -235,8 +238,9 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun remember(json: String) = Watch.remember(this@MainActivity, json)
 
+        /** Only the owner's own look counts: the page may still be running for a while after the app has left the screen. */
         @JavascriptInterface
-        fun saw(t: Double) = Watch.saw(this@MainActivity, t.toLong())
+        fun saw(t: Double) { if (onScreen) Watch.saw(this@MainActivity, t.toLong()) }
 
         @JavascriptInterface
         fun askNotify() = runOnUiThread {

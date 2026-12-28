@@ -300,7 +300,7 @@ const DO = {
   kind: k => { S.kind = k; drawAlerts(); }, pinno: () => pinDone(false),
   net: i => { const u = S.setup; u.other = i === 'other'; u.ssid = u.other ? '' : u.nets[+i][0]; u.text = ''; drawSetup(); }, setupsave: saveSetup, setupdone: () => { S.screen = ''; if (Phone && S.setup.done) return startPhone(); showTab('now'); },
   signout: () => { closeSheet(); const l = S.link; l.ask({action: 'logout'}); signOut(l); }, again: () => startServer(S.link.url, S.link.token),
-  usebox: id => { S.link.box = id; store.set('box', id); if (Phone) keepPhone({box: id}); use(S.link); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
+  usebox: id => { store.set('box', id); if (Phone) keepPhone({box: id}); use(new Server(S.link.url, S.link.token, id)); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
   unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); if (Phone) keepPhone({server: '', token: ''}); closeSheet(); },
   mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
   notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
@@ -371,12 +371,18 @@ async function tick() {
     S.bad = 0;
     if (l.far && S.boxes && !S.boxes.length) { const r = await l.ask({action: 'list'}); if (r.ok) S.boxes = r.boxes; }  // it was without internet at first
     if (s.setup === false && l.kind === 'box') { if (S.screen !== 'setup') { S.screen = 'setup'; startSetup(); } return; }
-    if (!S.settings || S.settings.rev !== s.rev || (s.linked && !S.settings.list.length)) S.settings = await l.settings();
-    if (S.sawEvents !== s.events) {
-      S.events = await l.events();
-      S.sawEvents = s.events;
-      if (Phone && l.kind !== 'demo' && S.events.length) Phone.saw(Math.max(...S.events.map(e => e[1])));  // no notification for what is on the screen
+    if (!S.settings || S.settings.rev !== s.rev || (s.linked && !S.settings.list.length)) {
+      const n = await l.settings();
+      if (S.link !== l) return;  // another box by now
+      S.settings = n;
     }
+    if (S.sawEvents !== s.events) {
+      const n = await l.events();
+      if (S.link !== l) return;
+      S.events = n;
+      S.sawEvents = s.events;
+    }
+    if (Phone && l.kind !== 'demo' && S.events && S.events.length) Phone.saw(Math.max(...S.events.map(e => e[1])));  // no notification for what is on the screen. Said at every look: the app does not listen while it is not on the screen
   } catch (e) {
     if (S.link === l) S.bad++;
   } finally {

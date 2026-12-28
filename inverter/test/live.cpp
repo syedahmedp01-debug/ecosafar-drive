@@ -1,7 +1,8 @@
 // The whole firmware as a program with a web address, on a pretend inverter in a pretend house, for e2e.js and for trying the app:
 //   g++ -std=c++17 -O1 -DSIM_NET -I inverter/test/sim -o /tmp/live inverter/test/live.cpp
 //   SIM_PORT=8200 /tmp/live twin 48     (kind of inverter, hours it has already lived through) then open http://localhost:8200
-// The phone app finds it too. Lines it understands: "grid off", "grid on", "grid auto", "soc 15", "fault 7", "fault 0", "off", "on", "screen output 2", "orders"
+// The phone app finds it too. Lines it understands: "grid off", "grid on", "grid auto", "soc 15", "fault 7", "fault 0", "off", "on", "screen output 2", "orders",
+// "noclock" (the box forgets the time)
 #include "Arduino.h"
 #include "HTTPClient.h"
 #include "Update.h"
@@ -64,6 +65,7 @@ static void obey(const std::string& line) {
   else if (f[0] == "fault") { int n = atoi(arg(1).c_str()); made->p.mode = n ? 'F' : 'B'; made->p.warn = std::string(36, '0'); if (n) { made->p.warn[1] = '1'; made->p.warn[32] = '0' + n / 10; made->p.warn[33] = '0' + n % 10; } }
   else if (f[0] == "off") inverter = nullptr;
   else if (f[0] == "on") inverter = made;
+  else if (f[0] == "noclock") simClock = -1;
   else if (f[0] == "screen") { if (auto a = dynamic_cast<Axpert*>(made)) if (arg(1) == "output") a->output = atoi(arg(2).c_str()); }
   else if (f[0] == "orders") { for (auto& o : made->orders) printf("%s ", o.c_str()); printf("\n"); }
   printf("ok %s\n", line.c_str());
@@ -96,7 +98,7 @@ int main(int n, char** arg) {
   simClock = real.tv_sec - hours * 3600;
   simStore.load();
   setup();
-  web.on("/sim", HTTP_GET, [] { obey(web.arg("line").c_str()); web.send(200, "text/plain", "ok"); });  // the same lines over the web, for the phone's tests
+  web.on("/sim", HTTP_GET, [] { obey(web.arg("line").c_str()); web.send(200, "text/plain", std::to_string(web.asked).c_str()); });  // the same lines over the web, for the phone's tests. Answers how often the box has been asked
   for (uint64_t end = simMs + hours * 3600000ULL; simMs < end;) { house.live(*made); engine.step(); }
   gettimeofday(&real, nullptr);
   simClock = real.tv_sec - millis() / 1000;

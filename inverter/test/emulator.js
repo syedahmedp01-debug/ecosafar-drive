@@ -6,7 +6,7 @@ const [, , program, apk, shots] = process.argv, PORT = 80, APP = 'pk.ecosafar.in
 let good = 0, bad = 0;
 const check = (ok, what) => { ok ? good++ : bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + what); if (!ok) shot('failed-' + bad); return ok; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async (f, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(400)) { const v = await f().catch(() => null); if (v) return v; } return null; };
+const until = async (f, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(400)) { const v = await Promise.race([f().catch(() => null), wait(end - Date.now()).then(() => null)]); if (v) return v; } return null; };  // Android may freeze an app that is not on the screen, then its page answers nothing
 const adb = (...a) => execFileSync('adb', a, {encoding: 'utf8', maxBuffer: 1 << 26});
 const shell = (...a) => adb('shell', ...a);
 const get = url => new Promise((y, n) => http.get({port: PORT, path: url}, r => { let d = ''; r.on('data', c => { d += c; }); r.on('end', () => y(d)); }).on('error', n));
@@ -42,6 +42,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
       await wait(3000);
       shell('svc', 'wifi', 'enable');
     }
+    shell('logcat -G 16M || true');  // enough for the whole test
     adb('logcat', '-c');
     const [device] = await _android.devices();
     device.setDefaultTimeout(60000);
@@ -90,11 +91,13 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     shot('5-energy');
     shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
     shell('settings', 'put', 'system', 'user_rotation', '1');
-    await wait(3000);
+    await until(() => p.evaluate(() => innerWidth > innerHeight));
+    await wait(2000);
     check(await p.evaluate(() => innerWidth > innerHeight && document.documentElement.scrollWidth <= innerWidth && !!document.querySelector('#p1')), 'turned sideways, on the same page');
     shot('6-sideways');
     shell('settings', 'put', 'system', 'user_rotation', '0');
-    await wait(2000);
+    await until(() => p.evaluate(() => innerWidth < innerHeight));
+    await wait(1000);
     await p.click('#nav [data-do="tab:set"]');
     await p.click('#nav [data-do="tab:more"]');
     await p.evaluate(() => document.querySelector('[data-do="notify:gridOff"]').scrollIntoView({block: 'center'}));
@@ -105,23 +108,32 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await back();
     check(await until(async () => !onTop()), 'and then leaves the app');
 
-    // the alerts, with the app closed
+    // the alerts, with the app behind the home screen
     const job = () => shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
     check(/JOB #u0a\d+\/1[^\d]/.test(shell('dumpsys', 'jobscheduler', APP)), 'Android will look for alerts by itself');
     job();
     await wait(4000);
+    const before = (await state()).events;
     await tell('grid off');
-    await until(async () => (await state()).live.gridV < 90);
-    await wait(4000);
+    // Playwright keeps the page awake there, so the page learns of it before Android looks. The owner has not seen it all the same.
+    await until(() => p.evaluate(n => S.sawEvents > n, before));
+    await wait(1000);
     job();
     const told = () => shell('dumpsys', 'notification', '--noredact');
     check(await until(async () => /The grid went off at \d/.test(told())), 'a notification when the grid goes');
     shell('cmd', 'statusbar', 'expand-notifications');
     await wait(2500);
     shot('8-notification');
-    const place = await until(async () => { shell('uiautomator', 'dump', '/data/local/tmp/ui.xml'); return /The grid went off[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(shell('cat', '/data/local/tmp/ui.xml')); });
-    if (place) shell('input', 'tap', String(+place[1] + +place[3] >> 1), String(+place[2] + +place[4] >> 1)); else shell('cmd', 'statusbar', 'collapse');
-    check(place && await until(async () => onTop() && (await text(p, '#alerts')).includes('grid')), 'a touch on it opens the alerts');
+    const touched = await until(async () => {  // the other apps put more and more into the list, so it can move under the finger
+      shell('uiautomator', 'dump', '/data/local/tmp/ui.xml');
+      const at = /The grid went off[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(shell('cat', '/data/local/tmp/ui.xml'));
+      if (at) shell('input', 'tap', String(+at[1] + +at[3] >> 1), String(+at[2] + +at[4] >> 1));
+      if (at && await until(async () => onTop(), 8000)) return true;
+      shell('cmd', 'statusbar', 'expand-notifications');
+      return false;
+    }, 60000);
+    if (!touched) shell('cmd', 'statusbar', 'collapse');
+    check(touched && await until(async () => (await text(p, '#alerts')).includes('grid')), 'a touch on it opens the alerts');
     await tell('grid on');
     await wait(2000);
     shot('9-alerts');
@@ -140,9 +152,21 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(await until(async () => (await state()).setup), 'which starts again with its settings');
     await p.click('#nav [data-do="tab:now"]');
     check(await until(async () => (await text(p, '#pill')) === 'Live', 60000), 'and the app finds it again');
-    const crashes = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'chromium:I').split('\n').filter(l => /FATAL|Uncaught/.test(l) || /AndroidRuntime.*pk\.ecosafar/.test(l));
-    check(!crashes.length, 'no crash and no script error ' + crashes.slice(0, 5).join(' | '));
+
+    // from here on nothing keeps the page awake, as on a phone
     await device.close();
+    const asked = async () => +(await tell('')), often = async () => { const n = await asked(); await wait(12000); return await asked() - n; };
+    let n;
+    check(await until(async () => (n = await often()) > 2, 40000), `on the screen the app asks the box every few seconds: ${n} times in 12 s`);
+    shell('input', 'keyevent', 'KEYCODE_HOME');
+    await until(async () => !onTop());
+    check(await until(async () => (n = await often()) === 0, 40000), `behind the home screen it lets the box and the phone rest: ${n} times`);  // more than one look at it, as Android may just be looking for alerts
+    shell('am', 'start', '-W', '-n', APP + '/.MainActivity');
+    check(await until(async () => (n = await often()) > 2, 40000), `and goes on when it is opened again: ${n} times`);
+
+    const lines = adb('logcat', '-d', '-s', 'ActivityManager:I', 'AndroidRuntime:E', 'DEBUG:F', 'chromium:I').split('\n'), ours = lines.map(l => (l.match(/Start proc (\d+):pk\.ecosafar/) || [])[1]).filter(Boolean);
+    const crashes = lines.filter(l => (/ (AndroidRuntime|DEBUG) *:/.test(l) && l.includes(APP)) || (l.includes('Uncaught') && ours.includes(l.split(/\s+/)[2])));
+    check(ours.length && !crashes.length, 'no crash and no script error ' + crashes.slice(0, 5).join(' | '));
   } catch (e) {
     check(false, e.stack);
   } finally {

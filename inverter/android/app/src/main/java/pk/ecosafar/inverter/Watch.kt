@@ -91,7 +91,7 @@ class Watch : JobService() {
             val base = "http://" + page.optString("ip")
             if (!Net.good(base)) return null
             return try {
-                val s = JSONObject(Net.call(context, "GET", "$base/api/state", ms = 4000).text)
+                val s = JSONObject(Net.call(context, "GET", "$base/api/state?now=${System.currentTimeMillis() / 1000}", ms = 4000).text)  // a box without internet takes its clock from the phone
                 if (s.getString("id") != page.optString("id")) return null  // another house has a box at this address too
                 News(s.optString("name"), JSONArray(Net.call(context, "GET", "$base/api/events").text), 0)
             } catch (_: JSONException) {

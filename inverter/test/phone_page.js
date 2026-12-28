@@ -5,12 +5,19 @@ const HOME = 'https://appassets.androidplatform.net/index.html', PAGE = path.joi
 
 require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell, google, page, shot, text, tab, pin, part}) => {
   // where the phone is, and what it was asked to do
-  const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: ''};
+  const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: '', late: 0};
   const real = t => t.replace(/"ip":"127\.0\.0\.1"/, `"ip":"${world.ip}"`);
   const native = {
     async request(method, url, headers, body) {
       const u = new URL(url);
-      if (u.protocol === 'https:') { if (!world.internet) return [0, '']; const r = await google(method, url, body); return [r.status, real(r.text)]; }
+      if (u.protocol === 'https:') {
+        if (!world.internet) return [0, ''];
+        const late = body.includes('"action":"state"') ? world.late : 0;
+        if (late) world.late = 0;  // only the next one
+        const r = await google(method, url, body);
+        await wait(late);
+        return [r.status, real(r.text)];
+      }
       if (!(world.joined && u.hostname === '192.168.4.1') && !(world.home && !world.joined && u.hostname === world.ip)) { await wait(400); return [0, '']; }
       const r = await fetchIt(BOX, method, u.pathname + u.search, body, JSON.parse(headers));
       if (u.pathname === '/api/setup' && r.status === 200) world.ip = '192.168.1.50';
@@ -56,6 +63,8 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     check(!JSON.stringify(r).includes('2468') && !JSON.stringify(r).includes('secret12'), 'but no PIN and no Wi-Fi password');
     check(await until(async () => world.asked === 1, 12000), 'the phone asks once whether it may notify');
     check(await until(async () => world.saw > 1.7e9), 'what was seen in the app is not notified');
+    world.saw = 0;
+    check(await until(async () => world.saw > 1.7e9, 9000), 'the page says so at every look, for the app does not listen while it is not on the screen');
     await shot(p, 'a3-now');
   })) return;
 
@@ -141,6 +150,27 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     check((await tell('orders')).includes('POP01'), 'it arrived');
     await p.click('[data-do=close]');
     await shot(p, 'a5-away');
+  });
+
+  await part('two boxes on the server', async () => {
+    const ask = async o => JSON.parse((await google('POST', URL_, JSON.stringify(Object.assign({token: world.remembered.token}, o)))).text);
+    const {join} = await ask({action: 'add'}), {state, settings} = await ask({action: 'state', box: 'A1B2C3', rev: -1}), mine = settings.list.find(x => x.id === 'output').v;
+    // the other box has the same number of settings changes behind it, so the app could not tell the two by that
+    const shop = {esp: 'B0B0B0', join, state: Object.assign({}, state, {id: 'B0B0B0', name: 'Shop'}), settings: {list: settings.list.map(x => (x.id === 'output' ? Object.assign({}, x, {v: mine ? 0 : 1}) : x))}};
+    for (let i = 0; i < state.rev; i++) await google('POST', URL_, JSON.stringify(shop));
+    const shown = () => p.evaluate(() => S.state && S.settings && [S.state.name, S.state.rev, S.settings.list.find(x => x.id === 'output').v].join());
+    world.late = 6000;
+    await p.goto(HOME);
+    await until(async () => !world.late, 12000);
+    await tab(p, 'more');
+    await p.click('[data-do="usebox:B0B0B0"]');  // while the first one's answer is on its way
+    await wait(9000);
+    check(await until(async () => (await shown()) === ['Shop', state.rev, mine ? 0 : 1].join(), 9000), 'a late answer of the one is not shown for the other: ' + await shown());
+    await tab(p, 'more');
+    await p.click('[data-do="usebox:A1B2C3"]');
+    check(await until(async () => (await shown() || '').startsWith('My inverter,') && (await shown()).endsWith(',' + mine)), 'and back');
+    check((await ask({action: 'remove', box: 'B0B0B0'})).ok && world.remembered.box === 'A1B2C3', 'the other one is taken off the server again');
+    await tab(p, 'now');
   });
 
   await part('coming home', async () => {

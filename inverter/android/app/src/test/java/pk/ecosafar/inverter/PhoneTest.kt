@@ -5,7 +5,9 @@ import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Context
 import android.net.ConnectivityManager
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,10 +74,28 @@ class PhoneTest {
 
     @Test
     fun theWindow() {
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val web = (a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0) as android.webkit.WebView
+        val web = webOf(Robolectric.buildActivity(MainActivity::class.java).setup().get())
         assertEquals("https://appassets.androidplatform.net/index.html", shadowOf(web).lastLoadedUrl)
         assertTrue(web.settings.javaScriptEnabled && web.settings.domStorageEnabled)
+    }
+
+    private fun webOf(a: MainActivity) = (a.window.decorView.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) as WebView
+
+    /** The page may go on for a while after the app has left the screen. What it learns then, the owner has not seen. */
+    @Test
+    fun seenOnlyOnTheScreen() {
+        val window = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val page = shadowOf(webOf(window.get())).getJavascriptInterface("Native")
+        val saw = page.javaClass.getMethod("saw", Double::class.javaPrimitiveType).apply { isAccessible = true }
+        fun told() = app.getSharedPreferences("watch", Context.MODE_PRIVATE).getLong("told", 0)
+        saw.invoke(page, 1.8e9)
+        assertEquals("on the screen", 1800000000L, told())
+        window.pause()
+        saw.invoke(page, 1.9e9)
+        assertEquals("behind the home screen", 1800000000L, told())
+        window.resume()
+        saw.invoke(page, 1.9e9)
+        assertEquals("on the screen again", 1900000000L, told())
     }
 
     @Test
@@ -150,6 +170,16 @@ class PhoneTest {
         Watch.remember(app, page(all).replace("A1B2C3", "FFFFFF"))
         Watch.look(app)
         assertEquals("a box in another house is not ours", emptyList<String>(), shown())
+    }
+
+    /** Without internet the box does not know the time, and nobody can be told when the grid went off. */
+    @Test
+    fun theBoxTakesThePhonesClock() {
+        needSim()
+        Watch.remember(app, """{"alerts":{"gridOff":1},"ip":"${box.substring(7)}","id":"A1B2C3"}""")
+        tell("noclock")
+        Watch.look(app)
+        assertEquals(System.currentTimeMillis() / 1000.0, state().getDouble("now"), 5.0)
     }
 
     @Test
