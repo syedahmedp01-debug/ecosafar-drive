@@ -1,9 +1,7 @@
 # Your own server (free, once, about 10 minutes)
 
-```
-the box on the inverter  --encrypted-->  a script in YOUR Google account  <--encrypted--  your phone, anywhere
-                                         + a Google Sheet as the database
-```
+The box sends its readings, encrypted, to a script in **your own** Google account. The script keeps them in a Google Sheet, its
+database. From anywhere, your phone reads them there and leaves your changes for the box.
 
 Nobody else has your readings, there is no subscription, and nothing has to be left switched on at home except the box.
 It is easiest on a computer that is in the same Wi-Fi as the box.

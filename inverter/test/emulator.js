@@ -28,6 +28,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     // Just after the first start Play services renew themselves, and Android then ends every app that shows a web page, ours too.
     // On a phone one opens it again, here it would end the test.
     console.log('  ' + shell('pm disable-user --user 0 com.google.android.gms || true').trim());
+    shell('settings', 'put', 'global', 'heads_up_notifications_enabled', '0');  // the other apps now complain, on top of ours
     shell('settings', 'put', 'global', 'hide_error_dialogs', '1');  // a slow computer: "Pixel Launcher isn't responding" would cover the app
     shell('am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');  // it may be there already
     adb('install', '-r', apk);
@@ -53,7 +54,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(await until(async () => (await text(p, '#pill')) === 'Live'), 'shows the inverter live');
     const now = await state();
     check(Math.abs(parseInt(await text(p, '#v-batt')) - now.live.soc) <= 1, 'the same battery as in the inverter');
-    await wait(1500);
+    await wait(4000);
     shot('2-now');
     const edges = await p.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--st'), getComputedStyle(document.documentElement).getPropertyValue('--sb')].map(parseFloat));
     check(edges[0] > 10 && edges[0] < 80 && edges[1] >= 0, 'the page knows the status bar and the navigation bar: ' + edges);
@@ -77,6 +78,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(onTop(), 'and not the app');
     await p.click('#nav [data-do="tab:energy"]');
     check(await until(async () => (await p.locator('#p1 path').count()) > 3), 'the curve of today');
+    await wait(1500);
     shot('5-energy');
     shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
     shell('settings', 'put', 'system', 'user_rotation', '1');
