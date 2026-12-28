@@ -1,0 +1,15 @@
+fake EcoSafar Fleet server on port 8787
+2026-12-28T10:42:17.577Z admin hello {"ok":true,"version":10.1,"hasPassword":false}
+2026-12-28T10:42:17.596Z admin setup {"ok":true}
+2026-12-28T10:42:17.600Z admin saveCustomer {"ok":true,"customers":[{"key":"TGY3-Z8M4","status":"active","created":1798454537600,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:43:45.969Z phone request {"ok":true,"state":"pending","code":"2111"}
+2026-12-28T10:43:51.338Z admin customers {"ok":true,"customers":[{"key":"TGY3-Z8M4","status":"active","created":1798454537600,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:43:51.339Z admin activate {"ok":true,"customers":[{"key":"TGY3-Z8M4","status":"active","created":1798454537600,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:43:54.480Z phone status {"ok":true,"version":10.1,"state":"active","token":"9af870df-4c61-4407-be07-5dbf19b5426d","vehicle":"ES-01","settings":{"esp":"off","petrol":null,"kwh":null,"su
+2026-12-28T10:44:56.198Z upload {"ok":true,"version":10.1,"now":1798454696197,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:45:53.214Z upload {"ok":true,"version":10.1,"now":1798454753214,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:46:53.214Z upload {"ok":true,"version":10.1,"now":1798454813214,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:47:53.202Z upload {"ok":true,"version":10.1,"now":1798454873202,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:48:53.202Z upload {"ok":true,"version":10.1,"now":1798454933202,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:49:53.205Z upload {"ok":true,"version":10.1,"now":1798454993205,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
+2026-12-28T10:50:59.634Z upload {"ok":true,"version":10.1,"now":1798455059634,"vehicle":null,"trips":[],"charges":[],"events":[],"phones":[{"me":true,"name":"Uncle Test","model":"Google sdk_gp
