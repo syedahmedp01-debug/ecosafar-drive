@@ -7,9 +7,9 @@ function showTab(id) {
   const fresh = S.tab !== id || !$('#nav') || !$('#page').firstChild;
   S.tab = id;
   S.screen = '';
-  if (!$('#nav')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.filter(t => !t[4]).map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
+  if (!$('#nav')) $('#app').innerHTML = dress(`<main id="page"></main><nav id="nav">${TABS.filter(t => !t[4]).map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.do === 'tab:' + (id === 'sun' || id === 'batt' ? 'now' : id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  if (fresh) { $('#page').className = 'tab-' + id; $('#page').innerHTML = TABS.find(x => x[0] === id)[2](); scrollTo(0, 0); }
+  if (fresh) { $('#page').className = 'tab-' + id; $('#page').innerHTML = dress(TABS.find(x => x[0] === id)[2]()); scrollTo(0, 0); }
   draw();
   if (id === 'energy') loadHistory();
 }
@@ -35,7 +35,7 @@ function finder() {
 // A page of its own, without the bar below: setup, signing in, searching.
 function alone(screen, html) {
   S.screen = screen;
-  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  $('#app').innerHTML = dress(`<main id="page" class="alone"></main><button class="tongue" data-do="lang">${ic('talk')}${urdu ? named('English') : 'اردو'}</button>`);
   paint($('#page'), html || '<div class="center"><span class="spin"></span></div>');
   topColour();
 }
@@ -60,10 +60,10 @@ async function scan() {
 function drawSetup() {
   const u = S.setup, has = S.state && S.state.setup;
   if (u.done && Phone) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1>${u.text ? `<p>${esc(u.text)}</p><button class="btn main" data-do="setupdone">Look again</button>` : '<p><span class="spin"></span> This phone goes back to your Wi-Fi and looks for the box there</p>'}</div>`);
-  if (u.done) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1><p>Put this phone back into the Wi-Fi <b>${esc(u.ssid)}</b>. Then open</p><p class="code">http://inverter.local</p><p>or, if that does not open, <b>http://${esc(u.done)}</b></p><p class="dim">Tip: in Chrome choose "Add to Home screen", then it opens like an app.</p><button class="btn main" data-do="setupdone">Go on</button></div>`);
+  if (u.done) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1><p>Put this phone back into the Wi-Fi <b>${esc(named(u.ssid))}</b>. Then open</p><p class="code">http://inverter.local</p><p>or, if that does not open, <b>${esc(named('http://' + u.done))}</b></p><p class="dim">Tip: in Chrome choose "Add to Home screen", then it opens like an app.</p><button class="btn main" data-do="setupdone">Go on</button></div>`);
   const keep = {pass: $('#s-pass') && $('#s-pass').value, pin: $('#s-pin') && $('#s-pin').value, name: $('#s-name') && $('#s-name').value};
   paint($('#page'), `<div class="center"><h1>${has ? 'Change the Wi-Fi' : 'Put the box into your Wi-Fi'}</h1><p>Choose your home Wi-Fi. The box needs 2.4 GHz.</p>
-<div class="choices">${u.nets ? u.nets.map((n, i) => `<button role="radio" aria-checked="${!u.other && u.ssid === n[0]}" data-do="net:${i}"><span class="grow"><b>${esc(n[0])}</b><small>${n[1] > -60 ? 'strong' : n[1] > -75 ? 'fair' : 'weak'}${n[2] ? '' : ', open'}</small></span>${ic('wifi')}</button>`).join('') + `<button role="radio" aria-checked="${u.other}" data-do="net:other"><span class="grow"><b>Another name</b></span></button>` : '<div class="empty"><span class="spin"></span> Looking for networks</div>'}</div>
+<div class="choices">${u.nets ? u.nets.map((n, i) => `<button role="radio" aria-checked="${!u.other && u.ssid === n[0]}" data-do="net:${i}"><span class="grow"><b>${esc(named(n[0]))}</b><small>${n[1] > -60 ? 'strong' : n[1] > -75 ? 'fair' : 'weak'}${n[2] ? '' : ', open'}</small></span>${ic('wifi')}</button>`).join('') + `<button role="radio" aria-checked="${u.other}" data-do="net:other"><span class="grow"><b>Another name</b></span></button>` : '<div class="empty"><span class="spin"></span> Looking for networks</div>'}</div>
 ${u.other ? `<label class="field"><span>Name of the Wi-Fi</span><input id="s-name" autocapitalize="none" autocomplete="off" maxlength="32"></label>` : ''}
 <label class="field"><span>Wi-Fi password</span><input id="s-pass" type="text" autocapitalize="none" autocomplete="off" maxlength="63"></label>
 <label class="field"><span>${has ? 'PIN of the box' : 'Choose a PIN for the box'}</span><input id="s-pin" type="text" inputmode="numeric" autocomplete="off" maxlength="12"><small>${has ? '' : '4 to 12 digits. It is asked before every change.'}</small></label>
@@ -75,7 +75,7 @@ async function saveSetup() {
   u.ssid = u.other ? $('#s-name').value.trim() : u.ssid;
   if (!u.ssid) { u.text = ANSWER.ssid; return drawSetup(); }
   u.busy = true;
-  u.text = 'The box is joining ' + u.ssid;
+  u.text = 'The box is joining ' + named(u.ssid);
   const pass = $('#s-pass').value;
   drawSetup();
   const r = await S.link.setup({ssid: u.ssid, pass}, pin);
@@ -94,7 +94,7 @@ async function saveSetup() {
   }
   if (Phone && away > 5) { u.done = '?'; u.text = ''; drawSetup(); return backHome(); }  // the box has changed over and taken its own Wi-Fi to another channel
   u.busy = false;
-  u.text = away > 5 ? `This phone has lost the box, which is normal when it changes over. Go into the Wi-Fi ${u.ssid} and open http://inverter.local` : `The box could not join ${u.ssid}. Check the password and try again.`;
+  u.text = away > 5 ? `This phone has lost the box, which is normal when it changes over. Go into the Wi-Fi ${named(u.ssid)} and open http://inverter.local` : `The box could not join ${named(u.ssid)}. Check the password and try again.`;
   drawSetup();
 }
 
@@ -109,7 +109,7 @@ async function backHome() {  // the phone app lets go of the box's own Wi-Fi and
     const f = (await search()).find(b => !u.id || b.id === u.id) || (u.done !== '?' && await atHome(u.done) && {id: u.id, ip: u.done});
     if (f) { keepPhone({ip: f.ip, id: f.id}); return use(new Box('http://' + f.ip)); }
   }
-  u.text = `The box does not answer yet. Is this phone in the Wi-Fi ${u.ssid}?${u.done === '?' ? ' If the password was wrong, the box opens its own Wi-Fi again after a minute.' : ''}`;
+  u.text = `The box does not answer yet. Is this phone in the Wi-Fi ${named(u.ssid)}?${u.done === '?' ? ' If the password was wrong, the box opens its own Wi-Fi again after a minute.' : ''}`;
   drawSetup();
 }
 
@@ -202,7 +202,7 @@ async function startFind(known) {
     do await wait(3000); while (document.hidden && here());
   }
 }
-const foundList = () => S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(b.name)}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi yet. Still looking.</div>';
+const foundList = () => S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(boxName(b.name))}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi yet. Still looking.</div>';
 function drawFind() {
   paint($('#page'), `<div class="center"><h1>Find your inverter</h1>
 <div class="choices">${foundList()}</div>
@@ -302,15 +302,24 @@ function closeSheet(byBack) { edit = tedit = formed = runs = null; if (!$('#shee
 let toastTimer = 0;
 function toast(text, good) {
   const t = $('#toast');
-  t.innerHTML = `<div class="${good ? 'good' : 'bad'}">${ic(good ? 'check' : 'warn')}<span>${esc(text)}</span></div>`;
+  t.innerHTML = dress(`<div class="${good ? 'good' : 'bad'}">${ic(good ? 'check' : 'warn')}<span>${esc(text)}</span></div>`);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.innerHTML = ''; }, good ? 3200 : 7000);
+}
+
+function changeLang(to) {
+  store.set('lang', to || (urdu ? 'en' : 'ur'));
+  speak(chosenLang());
+  ['#sheet', '#pinbox'].forEach(s => { $(s)._html = null; });
+  if (Phone) keepPhone({});  // the notifications speak it too
+  const again = {setup: drawSetup, login: drawLogin, find: drawFind, cable: drawCable}[S.screen];
+  if (S.screen === 'none') noBoxes(S.link); else if (S.screen) { alone(S.screen); if (again) again(); } else { $('#app').innerHTML = ''; showTab(S.tab); }
 }
 
 // ---------- every button ----------
 
 const DO = {
-  tab: showTab, close: closeSheet, open: openSetting, flip, save: saveSetting, choose: v => editTo(+v),
+  lang: changeLang, tab: showTab, close: closeSheet, open: openSetting, flip, save: saveSetting, choose: v => editTo(+v),
   nudge: n => { const x = setting(edit.id), l = numbersOf(x), at = nearest(l, edit.v); editTo(l[Math.max(0, Math.min(l.length - 1, at + +n))]); },
   timer: openTimer, tsave: () => { const t = tedit, l = readTimers(), n = {on: t.on, days: t.days, minute: minutesOf('#t-time'), id: t.id, v: +$('#t-v').value}; if (t.at < 0) l.push(n); else l[t.at] = n; sendTimers(l, e => { if (tedit) { tedit.text = e; drawTimer(); } }); },
   tdrop: () => { const l = readTimers(); l.splice(tedit.at, 1); sendTimers(l, e => { if (tedit) { tedit.text = e; drawTimer(); } }); },
@@ -391,12 +400,12 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { if (e.target.id === 'slide' || e.target.id === 'time') drawEditor(); });
 // while the finger is on the slider only the numbers change, not the slider itself
 function drawDial() {
-  const w = said(edit.id, edit.v)[1].match(/^([\d.:]+)(.*)$/), o = $('.dial output'), x = setting(edit.id), b = $('[data-do=save]');
-  if (o) o.innerHTML = w ? `<b>${esc(w[1])}</b>${esc(w[2])}` : `<b class="word">${esc(said(edit.id, edit.v)[1])}</b>`;
+  const o = $('.dial output'), x = setting(edit.id), b = $('[data-do=save]');
+  if (o) o.innerHTML = dress(big(said(edit.id, edit.v)[1]));
   const same = ok(x.v) && Math.abs(edit.v - x.v) < .001;
   b.disabled = same;
   b.classList.remove('sure');
-  b.textContent = same ? 'No change' : 'Save';
+  b.innerHTML = dress(same ? 'No change' : 'Save');
 }
 
 // ---------- keeping up to date ----------
@@ -491,6 +500,7 @@ addEventListener('scroll', topColour, {passive: true});
 window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(true); return true; } if (Date.now() - closedAt < 900) return true; if (S.screen === 'cable') { if (!S.cable.step) startFind(); return true; } if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
 
 document.addEventListener('DOMContentLoaded', () => {
+  speak(chosenLang());
   const box = document.createElement('dialog');
   box.id = 'pinbox';
   document.body.append(box);

@@ -11,7 +11,7 @@ const small = d => d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'
 const tip = (cls, text, act) => `<div class="note ${cls}">${ic(cls === 'good' ? 'check' : cls ? 'warn' : 'bell')}<div>${text}${act || ''}</div></div>`;
 // What stands in the way of the two pages, or ''
 function needs() {
-  if (PAST.old === 'box' && S.state && S.state.id) return tip('warn', `The box has version ${esc(S.state.fw || '?')}. It remembers the days and counts the battery from version 3.0 on.${S.link.far ? ' Update it at home, under More.' : ''}`, S.link.far ? '' : '<button class="link" data-do="update">Update the box</button>');
+  if (PAST.old === 'box' && S.state && S.state.id) return tip('warn', `The box has version ${esc(named(S.state.fw || '?'))}. It remembers the days and counts the battery from version 3.0 on.${S.link.far ? ' Update it at home, under More.' : ''}`, S.link.far ? '' : '<button class="link" data-do="update">Update the box</button>');
   if (PAST.old === 'server') return tip('warn', 'Your Google server has the script from before. The new one is in this app: at home, More, Connect to the server, "Copy the server\'s script". Paste it over the old one at script.google.com, then Deploy, Manage deployments, pencil, New version.');
   return '';
 }
@@ -36,7 +36,7 @@ function careOf(k) {
   const b = S.state.battery || {}, out = [], now = nowS(), days = b.full ? (now - b.full) / 86400 : null, wet = home('water') != null || (setting('battType') || {}).v === 1, ah = home('ah'), last = k.uses[k.uses.length - 1], sbu = (setting('output') || {}).v === 2;
   if (days == null) out.push(['', 'batt', 'Not full yet since the box counts', 'A lead-acid battery wants to be really full at least once a week.']);
   else if (days > 7) out.push(['bad', 'batt', `Not full for ${Math.round(days)} days`, 'Lead-acid batteries lose size for good when they stay half empty. Let it get full: less load on a sunny day, or "Solar and grid together" for one night.', 'open:charger']);
-  else out.push(['good', 'batt', days < .1 ? 'It is full' : 'Full the last time ' + (days < 1 && dated(b.full) === 'Today' ? 'at ' + clock(b.full) : dated(b.full).replace(/^[TY]/, x => x.toLowerCase())), 'Once a week is what a lead-acid battery needs.']);
+  else out.push(['good', 'batt', days < .1 ? 'It is full' : 'Full the last time ' + (days < 1 && dated(b.full) === 'Today' ? 'at ' + clock(b.full) : dated(b.full).replace(/^(Today|Yesterday)$/, x => x.toLowerCase())), 'Once a week is what a lead-acid battery needs.']);
   if (last && k.z && last.missing > 0) {
     const deep = Math.round(100 * Math.min(1, last.missing / k.z.c));
     if (deep >= 5) out.push([deep > 80 ? 'bad' : deep > 55 ? 'warn' : 'good', 'down', `The last use emptied it to ${100 - deep} %`, deep <= 55 ? 'Not more than half every night, so it lives long.' : sbu ? 'The deeper every night, the shorter its life. Half is a good limit: raise "Back to the grid at" (program 12) a little.' : 'The deeper every time, the shorter its life. Half is a good limit: no heavy loads while the grid is off.', deep > 55 && sbu && setting('toGridV') ? 'open:toGridV' : '']);

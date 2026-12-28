@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------- page: sun
-const SUN = () => `${backHead('Sun')}<div id="s-need"></div><div class="cols"><section class="panel" id="s-day"><div class="seg wide-seg" id="s-days"></div><div id="s-say"></div><div class="keys" id="s-keys"></div><div class="plot" id="s-plot"></div><button class="link" data-do="suntable" id="s-tbtn"></button><div id="s-table"></div></section>
+const SUN = () => `${backHead('Sunshine')}<div id="s-need"></div><div class="cols"><section class="panel" id="s-day"><div class="seg wide-seg" id="s-days"></div><div id="s-say"></div><div class="keys" id="s-keys"></div><div class="plot" id="s-plot"></div><button class="link" data-do="suntable" id="s-tbtn"></button><div id="s-table"></div></section>
 <section class="panel" id="s-now"></section><section class="panel" id="s-way"></section><section class="panel" id="s-clean"></section><section class="panel" id="s-lost"></section><p class="dim source" id="s-from"></p></div>`;
 
 const skyWords = d => (d.clouds < 14 ? 'Clear sky' : d.clouds < 38 ? 'A few clouds' : d.clouds < 68 ? 'Cloudy at times' : 'Cloudy') + (d.rain >= 1 ? ', with rain' : '');
@@ -26,7 +26,7 @@ function waysOf(k) {
   if (turned(p.az, 180) > 40) out.push([`Half ${wayOf(p.az)}, half ${wayOf(back)}`, ...y([[.5, p.az, p.tilt], [.5, back, tilt]])], [`Half ${wayOf(p.az)}, half south-west`, ...y([[.5, p.az, p.tilt], [.5, 225, 25]])]);
   return out;
 }
-const compass = p => { const [e, n] = facing(p.az, 90), x = 48 + 30 * e, y = 48 - 30 * n, a = p.az * RAD, w = Math.min(179, p.sure) * RAD; return `<svg class="compass" viewBox="0 0 96 96" role="img" aria-label="The panels face ${wayOf(p.az)}"><circle cx="48" cy="48" r="34"/>${[['N', 48, 11], ['E', 89, 52.5], ['S', 48, 94], ['W', 7, 52.5]].map(([t, i, j]) => `<text x="${i}" y="${j}" text-anchor="middle">${t}</text>`).join('')}<path class="cone" d="M48 48L${48 + 34 * Math.sin(a - w)} ${48 - 34 * Math.cos(a - w)}A34 34 0 ${w > Math.PI / 2 ? 1 : 0} 1 ${48 + 34 * Math.sin(a + w)} ${48 - 34 * Math.cos(a + w)}Z"/><path class="arrow" d="M${48 - 10 * e} ${48 + 10 * n}L${x} ${y}"/><circle class="tipp" cx="${x}" cy="${y}" r="4.500"/></svg>`; };
+const compass = p => { const [e, n] = facing(p.az, 90), x = 48 + 30 * e, y = 48 - 30 * n, a = p.az * RAD, w = Math.min(179, p.sure) * RAD, far = urdu ? 9 : 0; return `<svg class="compass" viewBox="${-2 * far} 0 ${96 + 4 * far} 96" role="img" aria-label="The panels face ${wayOf(p.az)}"><circle cx="48" cy="48" r="34"/>${[['N', 48, 11], ['E', 89 + far, 52.5], ['S', 48, 94], ['W', 7 - far, 52.5]].map(([t, i, j]) => `<text x="${i}" y="${j}" text-anchor="middle">${t}</text>`).join('')}<path class="cone" d="M48 48L${48 + 34 * Math.sin(a - w)} ${48 - 34 * Math.cos(a - w)}A34 34 0 ${w > Math.PI / 2 ? 1 : 0} 1 ${48 + 34 * Math.sin(a + w)} ${48 - 34 * Math.cos(a + w)}Z"/><path class="arrow" d="M${48 - 10 * e} ${48 + 10 * n}L${x} ${y}"/><circle class="tipp" cx="${x}" cy="${y}" r="4.500"/></svg>`; };
 
 function drawSun() {
   if (!$('#s-day')) return;
@@ -88,5 +88,5 @@ ${(k.shade || []).map(x => `<div class="say"><span class="badge warn">${ic('clou
   for (const h of PAST.hours) if (h[0] > nowS() - 7 * 86400 && h[10] >= 40 && SKYLOG.rows[h[0]]) { seen++; if (h[3] < 55) lost += Math.max(0, (h[3] >= 15 ? h[2] / h[3] * 60 : sunWatt(k, h[0])) - h[1]); }
   show('lost', seen > 60);
   if (seen > 60) paint($('#s-lost'), `<h2>Sun without use</h2><p>${lost > 2500 ? `In the last 7 days the panels could have given <b>${units(lost)} units more</b>${price ? `, worth ${rupees(lost / 1000 * price)}` : ''}. The battery was full and the home needed little. Run heavy loads in the best hours.` : 'In the last 7 days almost everything the panels could give was used.'}</p>`);
-  paint($('#s-from'), `Weather: ${SKYLOG.by === 'norway' ? '<a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a>' : '<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>'} (CC BY 4.0) for ${esc(home('place') || 'your town')}. Ordinary years: Global Solar Atlas, Solargis for the World Bank. Towns: GeoNames.`);
+  paint($('#s-from'), `Weather: ${SKYLOG.by === 'norway' ? '<a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a>' : '<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>'} (CC BY 4.0) for ${home('place') ? esc(named(home('place'))) : 'your town'}. Ordinary years: Global Solar Atlas, Solargis for the World Bank. Towns: GeoNames.`);
 }

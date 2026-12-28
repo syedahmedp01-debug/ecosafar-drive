@@ -3,7 +3,7 @@ const fig = (id, name) => `<div class="fig ${id}"${id === 'solar' ? ' data-do="t
 const NOW = () => `<div class="hero" id="hero">${SCENE}
 <header class="top"><button class="who" data-do="boxes"><span id="name"></span></button><span class="pill" id="pill"></span></header>
 ${fig('solar', 'Solar')}${fig('grid', 'Grid')}${fig('batt', 'Battery')}${fig('home', 'Home')}</div>
-<div class="body"><p class="story" id="story"></p><div id="warns"></div><div class="cols"><section id="quick"></section><section id="todaybox"></section><section id="sunbox"></section><section id="battbox"></section><section id="readings"></section></div></div>`;
+<div class="body"><div id="ask"></div><p class="story" id="story"></p><div id="warns"></div><div class="cols"><section id="quick"></section><section id="todaybox"></section><section id="sunbox"></section><section id="battbox"></section><section id="readings"></section></div></div>`;
 
 function pillOf() {
   const s = S.state, l = S.link;
@@ -43,7 +43,7 @@ function story() {
 // the two cards that open pages of their own
 const cells = list => `<div class="four">${list.map(([n, v, c]) => `<div><span>${c ? `<i style="background:var(--${c})"></i>` : ''}${n}</span><b>${v}</b></div>`).join('')}</div>`;
 function sunCard(k) {
-  const head = `<button class="head" data-do="tab:sun"><h2>Sun</h2>${ic('next')}</button>`;
+  const head = `<button class="head" data-do="tab:sun"><h2>Sunshine</h2>${ic('next')}</button>`;
   if (PAST.old === 'box' && home('lat') == null) return '';
   if (home('lat') == null) return `<div class="panel">${head}<p>How much sun comes tomorrow? Choose your town, then the app tells it, and the best hours for heavy loads.</p><button class="btn" data-do="prefs">Choose the town</button></div>`;
   const a = k && sunDay(k, today()), b = k && sunDay(k, addDays(today(), 1));
@@ -65,7 +65,8 @@ function drawNow() {
   const s = S.state, l = live(), hero = $('#hero');
   if (!hero) return;
   dressScene(hero, s, window.sceneTime);
-  if (s) paint($('#name'), esc(s.name || 'My inverter') + (S.boxes && S.boxes.length > 1 ? ic('next') : ''));
+  paint($('#ask'), !urdu && store.get('lang') == null ? `<div class="panel"><p lang="ur" dir="rtl">یہ ایپ اب اردو میں بھی ہے۔</p><div class="two"><button class="btn" data-do="lang:ur">اردو</button><button class="btn" data-do="lang:en">English</button></div></div>` : '');
+  if (s) paint($('#name'), esc(boxName(s.name)) + (S.boxes && S.boxes.length > 1 ? ic('next') : ''));
   const p = pillOf();
   paint($('#pill'), `<i></i>${esc(p[1])}`);
   $('#pill').className = 'pill ' + p[0];
@@ -85,7 +86,7 @@ function drawNow() {
   paint($('#story'), esc(story()));
   const w = [];
   if (s.linked && s.fault) w.push(`Fault ${pad(s.fault % 100)}: ${FAULT[s.fault] || 'see the manual'}`);
-  if (s.linked) for (const c of s.warn || []) if (!(s.fault && c === 'inverterFault')) w.push(WARN[c] || c);
+  if (s.linked) for (const c of s.warn || []) if (!(s.fault && c === 'inverterFault')) w.push(WARN[c] || named(c));
   paint($('#warns'), w.length ? `<div class="note bad">${ic('warn')}<div>${w.map(esc).join('<br>')}</div></div>` : '');
 
   const pick = id => { const x = setting(id); return x ? `<button class="row" data-do="open:${id}"><span class="grow"><small>${id === 'output' ? 'The home runs on' : 'The battery charges from'}</small><b>${esc(said(id, x.v)[1])}</b></span><code>${esc(said(id, x.v)[0])}</code>${ic('next')}</button>` : ''; };

@@ -7,14 +7,15 @@ function drawMore() {
   const box = $('#more'), s = S.state || {}, i = s.inverter || {}, far = S.link.far, demo = S.link.kind === 'demo';
   if (!box) return;
   const net = s.net || {}, bars = !ok(s.rssi) || !s.rssi ? '' : s.rssi > -60 ? 'strong signal' : s.rssi > -72 ? 'fair signal' : 'weak signal, move the box nearer to the router';
-  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', s.name || 'My inverter', 'Name', 'name')}${line('wifi', s.wifi || 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}${s.memory ? line('down', 'Its own memory: ' + (s.memory.days > 60 ? 'about ' + Math.round(s.memory.days / 30) + ' months' : s.memory.days + ' days'), `A reading every ${s.memory.every < 90 ? 'minute' : Math.round(s.memory.every / 60) + ' minutes'}, also without internet` + (s.memory.since > 1e9 ? '. The oldest: ' + small(new Date(s.memory.since * 1000)) : '')) : ''}</section>`;
+  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', boxName(s.name), 'Name', 'name')}${line('wifi', s.wifi ? named(s.wifi) : 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}${s.memory ? line('down', 'Its own memory: ' + (s.memory.days > 60 ? 'about ' + Math.round(s.memory.days / 30) + ' months' : s.memory.days + ' days'), `A reading every ${s.memory.every < 90 ? 'minute' : Math.round(s.memory.every / 60) + ' minutes'}, also without internet` + (s.memory.since > 1e9 ? '. The oldest: ' + small(new Date(s.memory.since * 1000)) : '')) : ''}</section>`;
   const away = far
-    ? `<section class="panel list"><div class="grouphead"><h2>Through the internet</h2></div>${(S.boxes || []).map(b => line('home', b.name, b.id === S.link.box ? 'shown now' : b.seen < 200 ? 'online' : 'last seen ' + ago(b.seen) + ' ago', b.id === S.link.box ? '' : 'usebox:' + b.id)).join('')}${line('plus', 'Add a box', 'Makes a code for another inverter', 'addbox')}${line('mail', 'E-mail alerts', 'Grid off, low battery, faults', 'mail')}${line('key', 'Server password', 'Change it', 'serverpw')}${line('close', 'Sign out', '', 'signout')}</section>`
-    : `<section class="panel list"><div class="grouphead"><h2>Away from home</h2><p>${net.on ? 'Your readings go to your own Google account. Open the server link or this app from anywhere.' : 'Connect the box to your own free Google server, to see and control the inverter from anywhere.'}</p></div>${line('cloud', net.on ? (NET[net.state] || 'Problem: ' + net.state) : 'Connect to the server', net.on ? (net.state === 'ok' ? 'last message ' + ago(net.ago) + ' ago' : 'tap to look at it') : 'about 10 minutes, once', 'server')}</section>`;
+    ? `<section class="panel list"><div class="grouphead"><h2>Through the internet</h2></div>${(S.boxes || []).map(b => line('home', boxName(b.name), b.id === S.link.box ? 'shown now' : b.seen < 200 ? 'online' : 'last seen ' + ago(b.seen) + ' ago', b.id === S.link.box ? '' : 'usebox:' + b.id)).join('')}${line('plus', 'Add a box', 'Makes a code for another inverter', 'addbox')}${line('mail', 'E-mail alerts', 'Grid off, low battery, faults', 'mail')}${line('key', 'Server password', 'Change it', 'serverpw')}${line('close', 'Sign out', '', 'signout')}</section>`
+    : `<section class="panel list"><div class="grouphead"><h2>Away from home</h2><p>${net.on ? 'Your readings go to your own Google account. Open the server link or this app from anywhere.' : 'Connect the box to your own free Google server, to see and control the inverter from anywhere.'}</p></div>${line('cloud', net.on ? (NET[net.state] || 'Problem: ' + named(net.state)) : 'Connect to the server', net.on ? (net.state === 'ok' ? 'last message ' + ago(net.ago) + ' ago' : 'tap to look at it') : 'about 10 minutes, once', 'server')}</section>`;
   const phone = Phone ? `<section class="panel list"><div class="grouphead"><h2>Notifications</h2><p>This phone looks about every 15 minutes, also when the app is closed</p></div>${[['gridOff', 'Grid goes off or comes back'], ['low', 'Battery is low'], ['fault', 'Faults and warnings'], ['lost', 'Inverter or box is silent']].map(([k, n]) => `<div class="row"><span class="grow"><b>${n}</b></span><button class="switch" role="switch" aria-checked="${!!alertsOn()[k]}" aria-label="${n}" data-do="notify:${k}"><i></i></button></div>`).join('')}</section>` : '';
-  const info = [['Model', i.model], ['Serial number', i.serial], ['Firmware', i.firmware], ['Rated power', ok(i.ratedW) ? watt(i.ratedW) : ''], ['Battery', i.battNominal ? i.battNominal + ' V' : ''], ['Speaks', s.talks], ['Solar so far', ok(i.solarTotal) ? i.solarTotal.toLocaleString('en-PK') + ' units' : ''], ['Used so far', ok(i.loadTotal) ? i.loadTotal.toLocaleString('en-PK') + ' units' : '']].filter(x => x[1]);
-  paint(box, (demo ? `<section class="panel"><h2>This is a demo</h2><p class="dim">The numbers are made up. Try everything: the PIN is 1234.</p></section>` : '') + (far ? away : near + away) + phone
-    + `<section class="panel list"><div class="grouphead"><h2>For your home</h2></div>${line('sun', home('place') || 'Town not set', 'For the sun forecast', 'prefs')}${line('energy', home('kw') ? trim(home('kw'), 2) + ' kW of panels' : 'Size of the panels not set', home('az') == null ? 'The app finds out which way they face' : 'They face ' + wayOf(home('az')), 'prefs')}${line('batt', home('ah') ? home('ah') + ' Ah' : 'Battery size not set', 'For its health, and how long it lasts', 'prefs')}${line('tag', rupees(home('price') || 0) + ' a unit', 'Electricity price, for the savings', 'prefs')}${line('bell', home('limit') ? home('limit') + ' units a month' : 'No limit of units', 'Alert before the grid units pass it', 'prefs')}${far ? '' : line('bell', (s.low || 20) + ' %', 'Battery alert below', 'prefs')}</section>`
+  const info = [['Model', named(i.model)], ['Serial number', named(i.serial)], ['Firmware', named(i.firmware)], ['Rated power', ok(i.ratedW) ? watt(i.ratedW) : ''], ['Battery', i.battNominal ? i.battNominal + ' V' : ''], ['Speaks', named(s.talks)], ['Solar so far', ok(i.solarTotal) ? i.solarTotal.toLocaleString('en-PK') + ' units' : ''], ['Used so far', ok(i.loadTotal) ? i.loadTotal.toLocaleString('en-PK') + ' units' : '']].filter(x => x[1]);
+  const tongue = `<section class="panel list">${line('talk', urdu ? named('English') : 'اردو', urdu ? 'Show the app in English' : 'Show the app in Urdu', 'lang')}</section>`;
+  paint(box, tongue + (demo ? `<section class="panel"><h2>This is a demo</h2><p class="dim">The numbers are made up. Try everything: the PIN is 1234.</p></section>` : '') + (far ? away : near + away) + phone
+    + `<section class="panel list"><div class="grouphead"><h2>For your home</h2></div>${line('sun', home('place') ? named(home('place')) : 'Town not set', 'For the sun forecast', 'prefs')}${line('energy', home('kw') ? trim(home('kw'), 2) + ' kW of panels' : 'Size of the panels not set', home('az') == null ? 'The app finds out which way they face' : 'They face ' + wayOf(home('az')), 'prefs')}${line('batt', home('ah') ? home('ah') + ' Ah' : 'Battery size not set', 'For its health, and how long it lasts', 'prefs')}${line('tag', rupees(home('price') || 0) + ' a unit', 'Electricity price, for the savings', 'prefs')}${line('bell', home('limit') ? home('limit') + ' units a month' : 'No limit of units', 'Alert before the grid units pass it', 'prefs')}${far ? '' : line('bell', (s.low || 20) + ' %', 'Battery alert below', 'prefs')}</section>`
     + (info.length ? `<section class="panel"><h2>The inverter</h2><dl>${info.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>` : '')
     + (far || demo ? '' : `<section class="panel list"><div class="grouphead"><h2>If something is wrong</h2></div>${line('copy', 'Copy the report', 'Everything the inverter said last, to send to whoever helps you', 'report')}</section>`)
     + (Phone ? `<section class="panel list">${line('search', 'Use another box', 'Search again, or sign in to a server', 'find')}</section>` : ''));
@@ -72,7 +73,7 @@ const FORMS = {
     return e;
   }),
   prefs: () => openForm('For your home', '<p>The box keeps this, so every phone of the family knows it.</p>', [
-    ['place', 'Nearest town', 'select', home('place') || '', 'For the sun forecast. Only the place of this town goes to the weather service.', [['', 'Choose']].concat(CITIES.map(c => [c[0], c[0]]))],
+    ['place', 'Nearest town', 'select', home('place') || '', 'For the sun forecast. Only the place of this town goes to the weather service.', [['', 'Choose']].concat(CITIES.map(c => [c[0], named(c[0])]))],
     ['kw', 'All solar panels together, in watt', 'number', home('kw') ? Math.round(home('kw') * 1000) : '', '8 panels of 575 W are 4600.'],
     ['az', 'They face', 'select', home('az') == null ? '' : home('az'), 'Not sure? The app finds it out from your readings.', [['', 'Not sure'], ...WAYS.map((w, i) => [i * 45, w[0].toUpperCase() + w.slice(1)])]],
     ['ah', 'Battery size in Ah', 'number', home('ah') || '', 'Printed on the battery. Several in one row count once, a second row beside it counts double.'],
@@ -92,9 +93,9 @@ const FORMS = {
     const net = (S.state || {}).net || {};
     script = null;
     serverScript().then(t => { script = t; }, () => { script = ''; });
-    openForm('Your server', net.on ? `<p>${esc(NET[net.state] || net.state)}</p>` : `<p>Free, in your own Google account. You do this once.</p><ol class="steps">
+    openForm('Your server', net.on ? `<p>${esc(NET[net.state] || named(net.state))}</p>` : `<p>Free, in your own Google account. You do this once.</p><ol class="steps">
 <li>${matchMedia('(pointer:coarse)').matches ? 'It is easiest on a computer in the same Wi-Fi: open <b>http://inverter.local</b> there, then this page.<br>' : ''}<button type="button" class="btn" data-do="script">${ic('copy')} Copy the script</button></li>
-<li>Open <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a>, sign in, and choose <b>New project</b>. Delete what is written there, paste the script, and save it.</li>
+<li><a href="https://script.google.com" target="_blank" rel="noopener">${named('script.google.com')}</a>: sign in, and choose <b>New project</b>. Delete what is written there, paste the script, and save it.</li>
 <li>Choose <b>Deploy</b>, <b>New deployment</b>, and with the gear <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Then <b>Deploy</b>.</li>
 <li>Google asks for your permission and warns, as it does for every private script. This one is yours: <b>Advanced</b>, <b>Go to</b> the project, <b>Allow</b>.</li>
 <li>Copy the web app link, paste it here, and choose a password.</li></ol>`, [['url', 'Link of the server', 'url', store.get('serverurl', ''), 'It begins with https://script.google.com and ends in /exec'], ['pw', 'Server password', 'password', '', 'New server? Then this becomes its password. At least 8 characters.']], net.on ? 'Connect again' : 'Connect', joinServer,
@@ -113,7 +114,7 @@ const FORMS = {
         toast('Updated. The box restarts.', true);
       });
     }
-    openForm('Update the box', `<p>Choose the file <b>EcoInverter-${(S.state || {}).chip === 'esp32s3' ? 'S3-' : ''}update.bin</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile.</p>`, [['file', 'File', 'file']], 'Update', async () => {
+    openForm('Update the box', `<p>Choose the file <b>${named(`EcoInverter-${(S.state || {}).chip === 'esp32s3' ? 'S3-' : ''}update.bin`)}</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile.</p>`, [['file', 'File', 'file']], 'Update', async () => {
       const f = $('#f-file').files[0];
       if (!f) return 'Choose the file first.';
       if (!(await havePin())) return true;
@@ -126,14 +127,14 @@ const FORMS = {
   addbox: async () => {
     openForm('Add a box', '<p>One moment</p>', [], '', null);
     const r = await S.link.ask({action: 'add'});
-    openForm('Add a box', r.ok ? `<p>At the other inverter open the app on the box, then <b>More, Connect to the server</b>, with the same link and password. Or give this code to whoever sets it up. It works once, for one day.</p><p class="code">${esc(r.join)}</p>` : `<p>${esc(answer(r))}</p>`, [], '', null);
+    openForm('Add a box', r.ok ? `<p>At the other inverter open the app on the box, then <b>More, Connect to the server</b>, with the same link and password. Or give this code to whoever sets it up. It works once, for one day.</p><p class="code">${esc(named(r.join))}</p>` : `<p>${esc(answer(r))}</p>`, [], '', null);
   },
   mail: async () => {
     openForm('E-mail alerts', '<p>One moment</p>', [], '', null);
     const r = await S.link.ask({action: 'mail'}), on = r.on || {};
     if (!r.ok) return openForm('E-mail alerts', `<p>${esc(answer(r))}</p>`, [], '', null);
     S.mail = on;
-    openForm('E-mail alerts', `<p>Your server writes to <b>${esc(r.to)}</b> within a minute or two. At most 20 a day.</p>`, [], '', null, `<div class="list" id="mailrows">${mailRows()}</div>`);
+    openForm('E-mail alerts', `<p>Your server writes to <b>${esc(named(r.to))}</b> within a minute or two. At most 20 a day.</p>`, [], '', null, `<div class="list" id="mailrows">${mailRows()}</div>`);
   },
   serverpw: () => openForm('Server password', '', [['old', 'Password now', 'password'], ['a', 'New password, at least 8 characters', 'password'], ['b', 'Once more', 'password']], 'Change password', async v => {
     if (v.a !== v.b) return 'The two are not the same.';
@@ -145,7 +146,7 @@ const FORMS = {
     openForm('Report', '<p>Collecting</p>', [], '', null);
     let text = '';
     try { text = JSON.stringify(await S.link.report(), null, 1); } catch (e) { return openForm('Report', `<p>${ANSWER.nobox}</p>`, [], '', null); }
-    openForm('Report', '<p>It holds the replies of the inverter and the state of the wires. No password and no PIN is in it.</p>', [], '', null, `<textarea id="reporttext" readonly rows="10">${esc(text)}</textarea><button class="btn main" data-do="copytext">Copy</button>`);
+    openForm('Report', '<p>It holds the replies of the inverter and the state of the wires. No password and no PIN is in it.</p>', [], '', null, `<textarea id="reporttext" readonly rows="10">${esc(named(text))}</textarea><button class="btn main" data-do="copytext">Copy</button>`);
   }
 };
 const mailRows = () => [['grid', 'Grid goes off or comes back'], ['low', 'Battery is low'], ['fault', 'Faults and warnings'], ['silent', 'Box silent for 30 minutes']].map(([k, n]) => `<div class="row"><span class="grow"><b>${n}</b></span><button class="switch" role="switch" aria-checked="${!!S.mail[k]}" aria-label="${n}" data-do="mailon:${k}"><i></i></button></div>`).join('');
@@ -204,7 +205,7 @@ async function joinServer(v) {
       draw();
       return;
     }
-    if (n.on && !['waiting', 'connect', 'busy', 'trouble'].includes(n.state)) return NET[n.state] || n.state;
+    if (n.on && !['waiting', 'connect', 'busy', 'trouble'].includes(n.state)) return NET[n.state] || named(n.state);
   }
   return 'The box could not reach the server yet. Does your Wi-Fi have internet? The box goes on trying.';
 }

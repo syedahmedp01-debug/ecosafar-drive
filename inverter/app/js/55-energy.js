@@ -82,8 +82,8 @@ function shareMonth() {
   const [d, t, days] = S.monthSum || [];
   if (!t) return;
   const price = home('price') || 0, solar = Math.max(0, t[1] - t[6]), best = days.reduce((a, x) => x[1] > a[1] ? x : a, days[0]), off = Math.max(0, t[8] - t[7]);
-  const text = [`${(S.state && S.state.name) || 'My inverter'}, ${d.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'})}`, `Solar made: ${kwh(t[1])}`, `Home used: ${kwh(t[2])}`, `From the grid: ${kwh(t[5])}${price ? ', about ' + rupees(t[5] / 1000 * price) : ''}`, t[6] > 500 ? `To the grid: ${kwh(t[6])}` : '', `Solar saved about ${rupees(solar / 1000 * price)}`,
-    `The battery gave: ${kwh(t[4])}`, `Without grid: ${span(off)}`, `Best day: ${small(dayOf(best[0]))} with ${kwh(best[1])}`].filter(Boolean).join('\n');
+  const text = [`${boxName((S.state || {}).name)}, ${d.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'})}`, `Solar made: ${kwh(t[1])}`, `Home used: ${kwh(t[2])}`, `From the grid: ${kwh(t[5])}${price ? ', about ' + rupees(t[5] / 1000 * price) : ''}`, t[6] > 500 ? `To the grid: ${kwh(t[6])}` : '', `Solar saved about ${rupees(solar / 1000 * price)}`,
+    `The battery gave: ${kwh(t[4])}`, `Without grid: ${span(off)}`, `Best day: ${small(dayOf(best[0]))} with ${kwh(best[1])}`].filter(Boolean).map(words).join('\n');
   if (Phone) return Phone.share(text);
   if (navigator.share) return navigator.share({text}).catch(() => 0);
   toast(copyText(text) ? 'Copied. Paste it wherever you like.' : 'This browser does not copy.', true);

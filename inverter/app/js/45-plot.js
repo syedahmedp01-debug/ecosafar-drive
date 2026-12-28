@@ -66,7 +66,7 @@ function daysPlot(box, o) {
   const W = box.clientWidth || 328, H = 150, L = 34, R = 4, T = 10, B = 22, slot = (W - L - R) / o.rows.length, w = Math.min(18, slot - 2), top = niceTop(Math.max(500, ...o.rows.map(r => r[1]))), y = v => T + (1 - v / top) * (H - T - B), n = o.rows.length;
   const every = Math.ceil(n / 5), day = k => dayOf(k).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">` + [0, top / 2, top].map(v => `<path class="rule" d="M${L} ${y(v)}H${W - R}"/><text class="tick" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${trim(v / 1000, 2)}</text>`).join('');
-  s += o.rows.map((r, i) => `<path d="${column(L + i * slot + (slot - w) / 2, w, y(0), y(r[1]))}" fill="${o.color}"/>` + ((n - 1 - i) % every === 0 && (i > 1 || i === 0) ? `<text class="tick" x="${(L + (i + .5) * slot).toFixed(1)}" y="${H - 5}" text-anchor="middle">${day(r[0])}</text>` : '')).join('');
+  s += o.rows.map((r, i) => `<path d="${column(L + i * slot + (slot - w) / 2, w, y(0), y(r[1]))}" fill="${o.color}"/>` + ((n - 1 - i) % every === 0 && (i > 1 || i === 0) ? `<text class="tick" x="${i === n - 1 ? W : (L + (i + .5) * slot).toFixed(1)}" y="${H - 5}" text-anchor="${i === n - 1 ? 'end' : 'middle'}">${day(r[0])}</text>` : '')).join('');
   paint(box, s + '<g class="cur"></g></svg>');
   const cur = $('.cur', box);
   box._pick = px => o.rows[Math.max(0, Math.min(n - 1, Math.floor((px - L) / slot)))];

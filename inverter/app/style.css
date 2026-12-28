@@ -24,7 +24,7 @@ b{font-weight:600}
 small{font-size:14px;color:var(--muted);line-height:1.35}
 p{text-wrap:pretty}
 button,input,select,textarea{font:inherit;color:inherit}
-button{border:0;background:none;padding:0;cursor:pointer;text-align:left}
+button{border:0;background:none;padding:0;cursor:pointer;text-align:start}
 button:disabled{cursor:default;opacity:.45}
 :focus-visible{outline:3px solid var(--home);outline-offset:2px;border-radius:8px}
 .i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -33,8 +33,8 @@ button:disabled{cursor:default;opacity:.45}
 .link{color:var(--link);font-weight:600;min-height:44px}
 a{color:var(--link);font-weight:600}
 body:before{content:'';position:fixed;inset:0 0 auto;height:var(--st);background:var(--bg);z-index:1}  /* nothing runs into the phone's clock */
-.steps{margin:10px 0 0;padding-left:22px}
-.steps li{margin-bottom:12px;padding-left:4px}
+.steps{margin:10px 0 0;padding-inline-start:22px}
+.steps li{margin-bottom:12px;padding-inline-start:4px}
 .steps li::marker{font-weight:600;color:var(--muted)}
 .steps .btn{margin-top:8px}
 progress{width:100%;height:10px;margin-top:14px;border:0;border-radius:5px;background:var(--well);accent-color:var(--good);overflow:hidden}
@@ -85,10 +85,10 @@ code{font:600 14px Barlow,sans-serif;background:var(--well);color:var(--text);bo
 @keyframes turn{to{transform:rotate(1turn)}}
 dl div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-top:1px solid var(--rim)}
 dl div:first-child{border-top:0}
-dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere}
+dt{color:var(--muted)}dd{text-align:end;font-weight:600;overflow-wrap:anywhere}
 
 /* the house */
-.hero{position:relative;z-index:2;container-type:inline-size;padding-top:var(--sky);width:100%;overflow:hidden;background:linear-gradient(var(--c1) 50%,var(--c8) 50%);color:#fff;--sky:var(--st);--shadow:0 1px 8px rgba(4,16,26,.45)}
+.hero{direction:ltr;position:relative;z-index:2;container-type:inline-size;padding-top:var(--sky);width:100%;overflow:hidden;background:linear-gradient(var(--c1) 50%,var(--c8) 50%);color:#fff;--sky:var(--st);--shadow:0 1px 8px rgba(4,16,26,.45)}
 .hero:before{content:'';display:block;aspect-ratio:400/454}
 .hero.day{color:#071f2d;--shadow:0 0 10px rgba(255,255,255,.5)}
 .hero svg:not(.i){position:absolute;inset:var(--sky) 0 0;width:100%;height:calc(100% - var(--sky))}
@@ -107,10 +107,11 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .top{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + var(--sky)) 16px 0}
 .who{font-size:19px;font-weight:600;min-height:44px;text-shadow:var(--shadow);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who .i{width:16px;height:16px;vertical-align:-2px;margin-left:4px}
+.fig span,.fig small,.pill,.who span{unicode-bidi:plaintext}
 .pill{display:inline-flex;align-items:center;gap:7px;border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;background:rgba(4,18,28,.62);color:#fff;white-space:nowrap}
 .pill i{width:8px;height:8px;border-radius:50%;background:#8fdb3a}
 .pill.warn i{background:#ffc04d}.pill.bad i{background:#ff7a7d}.pill.demo i{background:#56cdee}
-.fig{position:absolute;display:flex;flex-direction:column;text-shadow:var(--shadow);max-width:46%}
+.fig{position:absolute;display:flex;flex-direction:column;text-align:left;text-shadow:var(--shadow);max-width:46%}
 .fig span{font-size:15px;font-weight:600}
 .fig b{font-size:30px;line-height:1.08;letter-spacing:-.4px;white-space:nowrap}
 .fig small{color:inherit;font-size:14px;line-height:1.25}
@@ -132,7 +133,7 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .four{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
 .four span,.sum span{color:var(--muted);font-size:15px}
 .four b{display:block;font-size:22px;line-height:1.2}
-.four i,.keys i,.sum>i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.four i,.keys i,.sum>i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
 .share{display:flex;gap:2px;height:8px;margin:16px 0 8px}
 .share i{border-radius:4px;min-width:4px}
 .under{margin-top:12px;color:var(--muted);font-size:15.5px}.under:empty{display:none}
@@ -154,7 +155,7 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .say{display:flex;gap:12px;align-items:flex-start;margin-top:4px}
 .say+.say{margin-top:14px}
 .say p{flex:1}
-.compass{width:96px;height:96px;flex:none}
+.compass{width:96px;height:96px;flex:none;overflow:visible}
 .compass>circle:first-child{fill:var(--well);stroke:var(--rim)}
 .compass text{font-size:13px;font-weight:600;fill:var(--muted)}
 .compass .cone{fill:var(--solar);opacity:.25}.compass .arrow{stroke:var(--solar);stroke-width:3.5;stroke-linecap:round}.compass .tipp{fill:var(--solar)}
@@ -171,7 +172,7 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .source{padding:0 4px 8px;font-size:14px}
 .verdicts{background:var(--well);border-radius:14px;margin:12px 0}
 .verdicts .badge{background:var(--panel)}.verdicts .badge.good{background:var(--goodbg)}.verdicts .badge.warn{background:var(--warnbg)}.verdicts .badge.bad{background:var(--badbg)}
-.row .link{display:block;min-height:36px;text-align:left}
+.row .link{display:block;min-height:36px}
 .note .link{display:block;min-height:36px}
 
 /* energy */
@@ -185,7 +186,7 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .keys b{color:var(--text)}
 .keys .at{color:var(--text);font-weight:600;min-width:62px}
 #socbox{margin-top:10px}
-.plot{touch-action:pan-y;margin:0 -4px}
+.plot{direction:ltr;touch-action:pan-y;margin:0 -4px}
 .plot svg{display:block;overflow:visible}
 .tick{fill:var(--muted);font-size:12.5px;font-feature-settings:'tnum'}
 .rule{stroke:var(--rim);stroke-width:1}
@@ -198,12 +199,12 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .day:focus{outline:0}
 .wide{overflow-x:auto;max-height:340px;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:14.5px;font-feature-settings:'tnum'}
-th,td{text-align:right;padding:7px 4px;border-top:1px solid var(--rim);white-space:nowrap}
+th,td{text-align:end;padding:7px 4px;border-top:1px solid var(--rim);white-space:nowrap}
 th{color:var(--muted);font-weight:500;border:0;position:sticky;top:0;background:var(--panel)}
-th:first-child,td:first-child{text-align:left}
+th:first-child,td:first-child{text-align:start}
 .sum{display:flex;align-items:flex-start;gap:6px;padding:9px 0;border-top:1px solid var(--rim)}
 .sum:first-of-type{border-top:0}
-.sum>i{margin:5px 2px 0 0;flex:none}
+.sum>i{margin-top:5px;margin-inline-end:2px;flex:none}
 .sum span{flex:1;color:var(--text);font-size:16px}
 .sum small{display:block}
 .sum b{font-size:18px;white-space:nowrap}
@@ -227,7 +228,7 @@ dialog::backdrop{background:rgba(3,12,18,.58)}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .sheethead{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px}
 .sheethead h2{font-size:22px;padding-top:2px}
-.sheethead .round{margin:-4px -4px 0 0}
+.sheethead .round{margin-top:-4px;margin-inline-end:-4px}
 .sheethead .i{width:20px;height:20px}
 #sheet p+p{margin-top:8px}
 .choices{display:grid;gap:8px;margin-top:14px}
@@ -236,6 +237,7 @@ dialog::backdrop{background:rgba(3,12,18,.58)}
 .choices code{background:var(--panel)}
 .choices button[aria-checked=true]{box-shadow:inset 0 0 0 2.5px var(--green)}
 .choices .i{color:var(--faint)}
+.dial,.ends,.meter,.switch,.compass,.code,input[type=range]{direction:ltr}
 .dial{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 6px}
 .dial .round{width:56px;height:56px;font-size:30px;text-align:center}
 .dial output{font-size:19px;color:var(--muted);text-align:center}
@@ -269,7 +271,9 @@ textarea{font:13px/1.4 ui-monospace,monospace;margin-top:12px}
 #toast .good .i{color:#8fdb3a}#toast .bad .i{color:#ff8a8d}
 
 /* alone: setup, sign in, find */
-.alone{padding:calc(28px + var(--st)) 16px 40px!important}
+.alone{padding:calc(64px + var(--st)) 16px 40px!important}
+.tongue{position:absolute;top:calc(10px + var(--st));inset-inline-end:16px;min-height:44px;display:flex;align-items:center;gap:7px;color:var(--link);font-weight:600}
+.tongue .i{width:19px;height:19px}
 .center{max-width:440px;margin:auto}
 .center>*+*{margin-top:12px}
 .center h1+p{color:var(--muted)}
@@ -303,6 +307,19 @@ hr{border:0;border-top:1px solid var(--rim);margin:22px 0}
   .sum{break-inside:avoid}
   #sheet{margin:auto;border-radius:24px}
   #toast{left:120px;bottom:24px}
+}
+/* Urdu: from right to left, and its letters need more room above and below */
+[dir=rtl] body{line-height:1.75}
+[dir=rtl] :is(h1,h2,small,.story,.btn,.four b,.figure b,.dial output b){line-height:1.6;letter-spacing:0}
+[dir=rtl] .fig :is(b,span,small){line-height:1.35;letter-spacing:0}
+[dir=rtl] .turns{transform:scaleX(-1)}
+[dir=rtl] .hero .turns{transform:none}
+[dir=rtl] .wires i{float:left}
+[dir=rtl] .compass{width:132px}
+@media (min-width:860px){
+  [dir=rtl] body{padding:0 104px 0 0}
+  [dir=rtl] #nav{inset:0 0 0 auto;border-right:0;border-left:1px solid var(--rim)}
+  [dir=rtl] #toast{left:16px;right:120px}
 }
 @media (max-width:350px){.dial output b{font-size:38px}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition:none!important}.flow.on{animation:none;stroke-dasharray:none;stroke-width:3}}

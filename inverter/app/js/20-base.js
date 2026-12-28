@@ -5,7 +5,7 @@ const ok = v => typeof v === 'number' && isFinite(v);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
 // writes only what changed, so a button under the finger or a running animation is not replaced
-const paint = (el, html) => { if (el && el._html !== html) { el._html = html; el.innerHTML = tidy(html); } };
+const paint = (el, html) => { if (el && el._html !== html) { el._html = html; el.innerHTML = dress(html); } };
 const tidy = html => html.replace(/(\d) (?=(?:kW|W|VA|V|Ah|A|Hz|%|°C|mΩ|h|min|am|pm)(?!\w))/g, '$1\u00a0').replace(/Rs (?=\d)/g, 'Rs\u00a0');  // a number and its unit stay on one line
 const store = {
   get(k, d) { try { const v = localStorage.getItem('eco_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -42,7 +42,7 @@ const ICON = {
   drop: '<path d="M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z"/>', play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.500l5.500 3.500-5.500 3.500z"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/>', talk: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8 8v.100"/>'
 };
-const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const ic = n => `<svg class="i${n === 'next' || n === 'back' ? ' turns' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
 // ---------------------------------------------------------------- what the app knows
 const S = {
@@ -85,12 +85,12 @@ function said(id, v) {
   if (m.u === 'h') return ['', hhmm(v * 60)];
   return ['', trim(v, 2) + (m.u ? ' ' + m.u : '')];
 }
-const nameOf = id => (SET[id] ? SET[id].n : id);
+const nameOf = id => (SET[id] ? SET[id].n : named(id));
 const inWords = (id, v) => { const w = said(id, v); return w[1] + (w[0] ? ' (' + w[0] + ')' : ''); };
 
 function answer(r) {  // the inverter's or box's reply in words
   if (r.code === 'under' || r.code === 'over') return `This must be ${r.code === 'under' ? 'higher' : 'lower'} than "${nameOf(r.ref)}", which is ${said(r.ref, (setting(r.ref) || {}).v)[1]}. Change that one first.`;
-  let t = ANSWER[r.code] || 'Something went wrong (' + r.code + ').';
+  let t = ANSWER[r.code] || 'Something went wrong (' + named(r.code) + ').';
   const type = setting('battType');
   if (r.code === 'refused' && ['bulkV', 'floatV', 'cutoffV', 'equalize', 'equalizeV'].includes(r.id) && type && type.v !== 2) t += ' This value can be changed when the battery type (program 05) is "Own values".';
   if (r.code === 'refused' && r.id === 'outMode') t += ' It can be changed only in standby, with the inverter\'s power switch off.';

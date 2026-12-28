@@ -3,14 +3,14 @@ const SETTINGS = () => `<header class="title"><h1>Settings</h1></header>
 <label class="find">${ic('search')}<input id="query" type="search" placeholder="Number or name: 16, SBU, float" autocomplete="off" aria-label="Find a setting"></label><div id="groups" class="cols"></div>`;
 
 const settingRow = x => {
-  const m = SET[x.id] || {n: x.id}, w = said(x.id, x.v), num = `<span class="prog">${x.p ? pad(x.p) : ''}</span>`;
+  const m = SET[x.id] || {n: named(x.id)}, w = said(x.id, x.v), num = `<span class="prog">${x.p ? pad(x.p) : ''}</span>`;
   if (x.k === 'b' && !m.care) return `<div class="row">${num}<span class="grow"><b>${esc(m.n)}</b></span><button class="switch" role="switch" aria-checked="${x.v === 1}" aria-label="${esc(m.n)}" data-do="flip:${x.id}"${S.busy ? ' disabled' : ''}><i></i></button></div>`;
   return `<button class="row" data-do="open:${x.id}">${num}<span class="grow"><b>${esc(m.n)}</b>${x.k === 'a' ? '' : `<small>${esc(w[1])}</small>`}</span>${w[0] && x.k !== 'a' ? `<code>${esc(w[0])}</code>` : ''}${ic('next')}</button>`;
 };
 
 function found(x, q) {
-  const m = SET[x.id] || {n: x.id}, words = [m.n, m.h || '', GROUPS.find(g => g[0] === m.g)[1]].concat(Object.values(m.o || {}).map(o => o.join(' '))).join(' ').toLowerCase();
-  return /^\d+$/.test(q) ? x.p === +q : q.split(/\s+/).every(w => words.includes(w));
+  const m = SET[x.id] || {n: x.id}, all = [m.n, m.h || '', (GROUPS.find(g => g[0] === m.g) || ['', ''])[1]].concat(...Object.values(m.o || {})), text = all.concat(urdu ? all.map(words) : []).join(' ').toLowerCase();
+  return /^\d+$/.test(q) ? x.p === +q : q.split(/\s+/).every(w => text.includes(w));
 }
 
 function drawSettings() {
@@ -42,7 +42,7 @@ function openSetting(id) {
 }
 
 function drawEditor() {
-  const x = setting(edit.id), m = SET[edit.id] || {n: edit.id}, dirty = x.k === 'a' || !ok(x.v) || Math.abs(edit.v - x.v) > .001;
+  const x = setting(edit.id), m = SET[edit.id] || {n: named(edit.id)}, dirty = x.k === 'a' || !ok(x.v) || Math.abs(edit.v - x.v) > .001;
   let field = '';
   if (x.k === 'b' || (x.k === 'c' && m.o)) {
     const o = x.k === 'b' ? [1, 0] : x.o;
@@ -50,8 +50,8 @@ function drawEditor() {
   } else if (x.k === 't') {
     field = `<input class="big" type="time" id="time" value="${pad(Math.floor(edit.v / 60))}:${pad(edit.v % 60)}" aria-label="${esc(m.n)}">`;
   } else if (x.k !== 'a') {
-    const list = numbersOf(x), at = nearest(list, edit.v), w = said(x.id, edit.v)[1].match(/^([\d.:]+)(.*)$/);
-    field = `<div class="dial"><button class="round" data-do="nudge:-1" aria-label="Less"${at <= 0 ? ' disabled' : ''}>−</button><output>${w ? `<b>${esc(w[1])}</b>${esc(w[2])}` : `<b class="word">${esc(said(x.id, edit.v)[1])}</b>`}</output><button class="round" data-do="nudge:1" aria-label="More"${at >= list.length - 1 ? ' disabled' : ''}>+</button></div>
+    const list = numbersOf(x), at = nearest(list, edit.v);
+    field = `<div class="dial"><button class="round" data-do="nudge:-1" aria-label="Less"${at <= 0 ? ' disabled' : ''}>−</button><output>${big(said(x.id, edit.v)[1])}</output><button class="round" data-do="nudge:1" aria-label="More"${at >= list.length - 1 ? ' disabled' : ''}>+</button></div>
 <input type="range" id="slide" min="0" max="${list.length - 1}" value="${at}" style="--f:${(at / Math.max(1, list.length - 1) * 100).toFixed(1)}%" aria-label="${esc(m.n)}" aria-valuetext="${esc(said(x.id, edit.v)[1])}"><div class="ends"><span>${esc(said(x.id, list[0])[1])}</span><span>${esc(said(x.id, list[list.length - 1])[1])}</span></div>`;
   }
   const r = edit.result, now = x.k === 'a' || !ok(x.v) ? '' : `<p class="dim">Now: ${esc(inWords(x.id, x.v))}</p>`;
@@ -60,6 +60,8 @@ ${m.h ? `<p>${esc(m.h)}</p>` : ''}${now}<div id="field">${field}</div>
 ${r ? `<div class="note ${r.busy ? '' : r.ok ? 'good' : 'bad'}">${r.busy ? '<span class="spin"></span>' : ic(r.ok ? 'check' : 'warn')}<div>${esc(r.text)}</div></div>` : ''}
 <button class="btn main${edit.sure ? ' sure' : ''}" data-do="save"${!dirty || S.busy ? ' disabled' : ''}>${esc(edit.sure ? 'Yes, change it' : m.act || (dirty ? 'Save' : 'No change'))}</button>`);
 }
+// the value on the dial: its number large
+const big = text => { const t = words(text).replace(/[\u2066-\u2069]/g, ''), w = /[\d.:]+/.exec(t); return w ? named(esc(t).replace(w[0], '<b>$&</b>')) : `<b class="word">${esc(text)}</b>`; };
 const numbersOf = x => {
   if (x.k === 'c') return x.o.slice().sort((a, b) => a - b);
   const [a, b, st] = x.r, n = Math.round((b - a) / st), l = Array.from({length: n + 1}, (_, i) => +(a + i * st).toFixed(2));

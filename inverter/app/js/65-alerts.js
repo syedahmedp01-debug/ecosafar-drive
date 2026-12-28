@@ -13,7 +13,7 @@ function eventText(e, all) {  // [icon, colour, what happened, more]
     return off ? ['plugoff', 'warn', 'No grid for ' + span((t - off[1]) / 60), clock(off[1]) + ' to ' + clock(t)] : ['grid', 'good', 'The grid came back', ''];
   }
   if (code === 'low') return ['batt', 'bad', `The battery is down to ${text} %`, ''];
-  if (code === 'warn') return ['warn', 'warn', WARN[text] || text, ''];
+  if (code === 'warn') return ['warn', 'warn', WARN[text] || named(text), ''];
   if (code === 'fault') return ['warn', 'bad', `Fault ${pad(text % 100)}: ${FAULT[text] || 'see the manual'}`, ''];
   if (code === 'lost') return ['warn', 'bad', 'The inverter stopped answering', 'Is it switched off, or is the cable loose?'];
   if (code === 'found') return ['check', 'good', 'The inverter answers again', ''];
@@ -28,14 +28,14 @@ function eventText(e, all) {  // [icon, colour, what happened, more]
     const who = {app: 'With the app', net: 'Through the internet', timer: 'By a timer', screen: 'On the inverter itself', copy: 'From the saved copy'}[f[0]] || '', x = SET[f[1]] || {};
     return [f[0] === 'timer' ? 'clock' : 'set', '', nameOf(f[1]), (x.act ? '' : `${short(f[1], parseFloat(f[2]))} → ${short(f[1], parseFloat(f[3]))}. `) + who];
   }
-  return ['bell', '', code + ' ' + text, ''];
+  return ['bell', '', named(code + ' ' + text), ''];
 }
 function drawDark(kind) {
   const k = (kind === 'all' || kind === 'grid') && think(), d = k && k.dark, on = !!d && d.days > 3;
   $('#dark').hidden = !on;
   if (!on) return;
-  const next = nextDark(k), often = d.usual.map(u => `${hhmm(Math.round(u[0] / 5) * 5)} for ${span(Math.round(u[1] / 10) * 10)}`);
-  paint($('#darksay'), d.day < 3 ? 'The grid was there all the time in the last two weeks.' : `${span(Math.round(d.day / 5) * 5)} a day on average.${often.length ? ` It usually goes at <b>${often.length > 1 ? often.slice(0, -1).join(', ') + ' and ' + often[often.length - 1] : often[0]}</b>.` : ' It has no fixed times.'}${next ? ` The next time probably ${dated(next[0]).toLowerCase() === 'today' ? 'today' : 'tomorrow'} at ${clock(Math.round(next[0] / 300) * 300)}.` : ''}`);
+  const next = nextDark(k), long = d.usual.map(u => span(Math.round(u[1] / 10) * 10)), same = long.every(x => x === long[0]), often = d.usual.map((u, i) => hhmm(Math.round(u[0] / 5) * 5) + (same ? '' : ` (${long[i]})`));
+  paint($('#darksay'), d.day < 3 ? 'The grid was there all the time in the last two weeks.' : `${span(Math.round(d.day / 5) * 5)} a day on average.${often.length ? ` It usually goes at <b>${often.length > 1 ? often.slice(0, -1).join(', ') + ' and ' + often[often.length - 1] : often[0]}</b>${same ? `, ${often.length > 1 ? 'each time ' : ''}for about <b>${long[0]}</b>` : ''}.` : ' It has no fixed times.'}${next ? ` The next time probably ${dated(next[0]).toLowerCase() === 'today' ? 'today' : 'tomorrow'} at ${clock(Math.round(next[0] / 300) * 300)}.` : ''}`);
   darkPlot($('#darkplot'), {rows: darkDays(PAST.hours, PAST.diary, 14), label: 'When the grid was off in the last two weeks'});
   const say = r => paint($('#darkkeys'), r ? `<span class="at">${small(r[0])}, ${hourText(r[1])}</span><span><b>${r[2] == null ? 'not seen' : r[2] < .02 ? 'grid there' : span(r[2] * 60) + ' off'}</b></span>` : '<span class="at">Last two weeks</span><span><i class="darker"></i>Grid off, darker: longer</span>');
   touchPlots([$('#darkplot')], r => { S.pickedK = r; say(r); });
