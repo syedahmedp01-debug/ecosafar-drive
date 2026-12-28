@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const HOME = 'https://appassets.androidplatform.net/index.html', PAGE = path.join(__dirname, '../android/app/src/main/assets/index.html');
 
-require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell, google, page, shot, text, tab, pin, part}) => {
+require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell, google, page, shot, text, tab, pin, part, sky}) => {
   // where the phone is, and what it was asked to do
   const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: '', late: 0};
   const real = t => t.replace(/"ip":"127\.0\.0\.1"/, `"ip":"${world.ip}"`);
@@ -12,6 +12,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
       const u = new URL(url);
       if (u.protocol === 'https:') {
         if (!world.internet) return [0, ''];
+        if (sky.hosts.test(url)) { const a = sky.answer(url); return [a.status, a.text]; }
         const late = body.includes('"action":"state"') ? world.late : 0;
         if (late) world.late = 0;  // only the next one
         const r = await google(method, url, body);
@@ -154,6 +155,23 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await pin(p, '2468');
     check(await until(async () => (await text(p, '#more')).includes('Connected'), 60000), 'connected');
     check(world.remembered.server === URL_ && world.remembered.token && world.remembered.box === 'A1B2C3', 'the alerts can ask the server');
+  });
+
+  await part('the weather', async () => {
+    sky.down = true;
+    await tab(p, 'now');
+    await p.click('#sunbox .btn');
+    await p.selectOption('#f-place', 'Multan');
+    await p.fill('#f-kw', '4600');
+    await p.click('#form .main');
+    check(await until(async () => (await text(p, '#sunbox')).includes('Tomorrow'), 20000), 'comes from the second service when the first is too busy');
+    check(sky.asked.length === 2 && sky.asked[1].startsWith('https://api.met.no/'), 'asked once each: ' + sky.asked);
+    await p.click('.fig.solar');
+    check(await until(async () => (await text(p, '#s-from')).includes('MET Norway')), 'and is named');
+    sky.down = false;
+    await wait(1000);
+    check(await p.evaluate(() => { SKYLOG.tried = 0; return goBack() && S.tab === 'now'; }), 'the back button leads to the first page');
+    check(await until(async () => (await p.evaluate(() => SKYLOG.by)) === 'meteo', 12000), 'later the first one answers again');
   });
 
   await part('leaving home', async () => {

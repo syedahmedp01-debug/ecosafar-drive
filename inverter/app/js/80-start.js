@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------- screens around the app, and the start
-const TABS = [['now', 'Now', NOW, drawNow], ['energy', 'Energy', ENERGY, drawEnergy], ['set', 'Settings', SETTINGS, drawSettings], ['bell', 'Alerts', ALERTS, drawAlerts], ['more', 'More', MORE, drawMore]];
-const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); topColour(); } };
+const TABS = [['now', 'Now', NOW, drawNow], ['energy', 'Energy', ENERGY, drawEnergy], ['set', 'Settings', SETTINGS, drawSettings], ['bell', 'Alerts', ALERTS, drawAlerts], ['more', 'More', MORE, drawMore],
+  ['sun', 'Sun', SUN, drawSun, 1], ['batt', 'Battery', BATT, drawBatt, 1]];  // the last two have no button below: they open from the first page
+const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); topColour(); if (runs && $('#sheet').open) drawRun(); } };
 
 function showTab(id) {
   const fresh = S.tab !== id || !$('#nav') || !$('#page').firstChild;
   S.tab = id;
   S.screen = '';
-  if (!$('#nav')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
-  document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.do === 'tab:' + id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (!$('#nav')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.filter(t => !t[4]).map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
+  document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.do === 'tab:' + (id === 'sun' || id === 'batt' ? 'now' : id)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (fresh) { $('#page').className = 'tab-' + id; $('#page').innerHTML = TABS.find(x => x[0] === id)[2](); scrollTo(0, 0); }
   draw();
   if (id === 'energy') loadHistory();
@@ -286,11 +287,18 @@ function pinDone(v) {
   if (f) f(!!v);
 }
 
+async function noted(key, text) {  // the owner did something today: washed the panels, filled up water
+  const e = await saveHome({[key]: Math.floor(nowS())});
+  if (e) { if (e !== true) toast(e, false); return; }
+  toast(text, true);
+  draw();
+}
+
 // ---------- sheet and toast ----------
 
 function openSheet() { const d = $('#sheet'); if (!d.open) d.showModal(); d.scrollTop = 0; }
 let closedAt = 0;  // a sheet also closes by itself when it is done: a press of "back" at that moment must not leave the app
-function closeSheet(byBack) { edit = tedit = formed = null; if (!$('#sheet').open) return; $('#sheet').close(); if (byBack !== true) closedAt = Date.now(); }
+function closeSheet(byBack) { edit = tedit = formed = runs = null; if (!$('#sheet').open) return; $('#sheet').close(); if (byBack !== true) closedAt = Date.now(); }
 let toastTimer = 0;
 function toast(text, good) {
   const t = $('#toast');
@@ -336,6 +344,8 @@ const DO = {
   step: n => { if (S.span === 'month') S.month = new Date(S.month.getFullYear(), S.month.getMonth() + +n, 1); else S.day = addDays(S.day, +n); drawEnergy(); loadHistory(); },
   pick: k => { S.day = dayOf(+k); S.span = 'day'; drawEnergy(); loadHistory(); }, table: () => { S.table = !S.table; drawEnergy(); },
   kind: k => { S.kind = k; drawAlerts(); }, pinno: () => pinDone(false),
+  run: openRun, sunday: i => { S.sunDay = +i; S.pickedS = null; drawSun(); }, suntable: () => { S.sunTable = !S.sunTable; drawSun(); },
+  washed: () => noted('washed', 'Noted. After a few sunny days you see what it brought.'), water: () => noted('water', 'Noted. The app reminds you in two months.'), share: shareMonth,
   net: i => { const u = S.setup; u.other = i === 'other'; u.ssid = u.other ? '' : u.nets[+i][0]; u.text = ''; drawSetup(); }, setupsave: saveSetup, setupdone: () => { S.screen = ''; if (Phone && S.setup.done) return startPhone(); showTab('now'); },
   signout: () => { closeSheet(); const l = S.link; l.ask({action: 'logout'}); signOut(l); }, again: () => startServer(S.link.url, S.link.token),
   usebox: id => { store.set('box', id); if (Phone) keepPhone({box: id}); use(new Server(S.link.url, S.link.token, id)); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
@@ -373,6 +383,7 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'query') { S.query = t.value; drawSettings(); }
+  if (t.id === 'r-w' || t.id === 'r-min') { runs = {w: +$('#r-w').value, min: +$('#r-min').value}; store.set('own', runs); drawRun(); }
   if (t.id === 'slide') { t.style.setProperty('--f', t.value / Math.max(1, t.max) * 100 + '%'); edit.v = numbersOf(setting(edit.id))[+t.value]; edit.sure = false; edit.result = null; drawDial(); }
   if (t.id === 'time') { edit.v = minutesOf('#time'); edit.sure = false; drawDial(); }
   if (t.id === 't-id') { tedit.minute = minutesOf('#t-time'); tedit.id = t.value; tedit.v = (setting(t.value) || {}).v; drawTimer(); }
@@ -436,6 +447,7 @@ async function run() {
     if (!document.hidden && S.link && !S.busy && S.screen !== 'setup') {
       await tick();
       if (S.tab === 'energy' && !S.screen) loadHistory();
+      if (!S.screen && S.bad < 1) { loadPast(); loadSky(); }
       changeOver();
     }
     await wait(S.link ? (S.bad > 2 ? 5000 : S.link.every) : 1000);
@@ -465,7 +477,7 @@ document.addEventListener('visibilitychange', async () => {
   lookedAt = 0;  // the phone may have come home, or left
   changeOver(1);
 });
-addEventListener('resize', () => { if (S.tab === 'energy' && !S.screen) { [$('#p1'), $('#p2')].forEach(p => p && (p._html = '')); drawEnergy(); } });
+addEventListener('resize', () => { if (!S.screen && $('.plot')) { document.querySelectorAll('.plot').forEach(p => { p._html = ''; }); draw(); } });
 // The phone's clock and signs on top are dark on a light page, and on the sky by day.
 let topIs = null;
 function topColour() {
@@ -483,7 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
   box.id = 'pinbox';
   document.body.append(box);
   box.addEventListener('cancel', e => { e.preventDefault(); pinDone(false); });
-  $('#sheet').addEventListener('close', () => { edit = tedit = formed = null; });
+  $('#sheet').addEventListener('close', () => { edit = tedit = formed = runs = null; });
   if (window.DEMO || /[?&]demo/.test(location.search)) return use(new Demo());
   if (Phone) return startPhone();
   if (window.google && window.google.script) { const t = store.get('token', ''); return t ? startServer('', t) : startLogin(''); }

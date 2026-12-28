@@ -10,6 +10,7 @@ declare -A RUNS
 start() { local n=$1; shift; "$@" > "$OUT/$n.log" 2>&1 & RUNS[$n]=$!; }
 start firmware "$OUT/firmware_test"
 start server node test/server_test.js
+start learning node test/learn_test.js
 start races test/race.sh "$OUT"
 start browser node test/e2e.js "$OUT/live" "$OUT/shots"
 start phone-page node test/phone_page.js "$OUT/live" "$OUT/shots"

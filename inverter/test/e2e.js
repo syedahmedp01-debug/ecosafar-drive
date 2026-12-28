@@ -2,7 +2,7 @@
 //   node inverter/test/e2e.js <the program made from live.cpp> [folder for screenshots]
 const fs = require('fs'), os = require('os'), path = require('path'), {load} = require('./google');
 
-require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box, tell, google, page, shot, text, tab, pin, part}) => {
+require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box, tell, google, page, shot, text, tab, pin, part, sky}) => {
   const person = async options => {
     const p = await page(options);
     await p.route('https://script.google.com/**', async r => { const a = await google(r.request().method(), r.request().url(), r.request().postData()); await r.fulfill({status: a.status, body: a.text, headers: {'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain'}}); });
@@ -38,7 +38,7 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     const s = JSON.parse((await fetchIt(BOX, 'GET', '/api/state')).text);
     const shown = await text(p, '#hero');
     check(s.live.loadW > 100 && shown.includes(s.live.soc + ' %'), 'battery level as in the inverter');
-    check(/kWh/.test(await text(p, '#todaybox')) && (/Rs/.test(await text(p, '#todaybox')) || s.today[1] < 100), 'energy of today and savings');
+    check(/units/.test(await text(p, '#todaybox')) && (/Rs/.test(await text(p, '#todaybox')) || s.today[1] < 100), 'energy of today and savings');
     check(await until(async () => (await text(p, '#quick')).includes('SBU') && (await text(p, '#quick')).includes('CSO')), 'the two main settings');
     check((await text(p, '#readings')).includes('342 V') || s.live.solarW === 0, 'both solar inputs');
     await shot(p, '03-now');
@@ -148,7 +148,7 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     check(await until(async () => (await p.locator('#p1 path').count()) > 5), 'the curve of today');
     check(await p.locator('#p1 .off').count() > 0 || hour < 10, 'hours without grid are shaded');  // the first of the day is at nine
     await p.click('[data-do="step:-1"]');
-    check(await until(async () => (await text(p, '#sums')).includes('Solar made')), 'yesterday');
+    check(await until(async () => (await text(p, '#when')) === 'Yesterday' && (await text(p, '#sums')).includes('Solar made') && await p.isVisible('#p1')), 'yesterday');
     const b = await p.locator('#p1').boundingBox();
     await p.mouse.move(b.x + b.width * 0.55, b.y + 60);
     check(await until(async () => /\d+:\d\d (am|pm).*Solar.*W.*Home.*W/.test(await text(p, '#keys'))), 'a moment can be read');
@@ -157,6 +157,47 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     check(await until(async () => (await p.locator('#p1 .day').count()) >= 1), 'the month');
     await p.click('[data-do=table]');
     check(await p.locator('#table tbody tr').count() >= 1, 'as a table');
+  });
+
+  await part('the home, the sun, the battery', async () => {
+    const kept = async () => JSON.parse((await fetchIt(BOX, 'GET', '/api/settings')).text).home;
+    await tab(p, 'now');
+    check(await until(async () => (await text(p, '#sunbox')).includes('Choose the town')), 'asks for the town');
+    check(!sky.asked.length, 'and no weather before that');
+    await p.click('#sunbox .btn');
+    await shot(p, '10a-home');
+    await p.selectOption('#f-place', 'Lahore');
+    for (const [k, v] of [['kw', '4600'], ['ah', '200'], ['price', '55'], ['limit', '200'], ['bill', '5']]) await p.fill('#f-' + k, v);
+    await p.click('#form .main');
+    check(await until(async () => (await text(p, '#toast')).includes('Saved')), 'saved');
+    const home = await kept();
+    check(['price=55', 'ah=200', 'kw=4.6', 'place=Lahore', 'lat=31.56', 'lon=74.35', 'limit=200', 'bill=5'].every(x => `;${home};`.includes(`;${x};`)), 'the box keeps it for every phone: ' + home);
+    check(await until(async () => /Tomorrow ?[\d.]+( to [\d.]+)? units/.test(await text(p, '#sunbox')), 20000), 'the sun of tomorrow: ' + await text(p, '#sunbox'));
+    check(sky.asked.length === 1 && sky.asked.every(u => !/A1B2C3|eco|inverter|4600|200/i.test(u) && u.includes('latitude=31.56&longitude=74.35')), 'the weather service learns the place and nothing else: ' + sky.asked);
+    await p.click('.fig.solar');
+    check(await until(async () => /Expected for the whole day|The sun of today is over/.test(await text(p, '#s-day'))), 'the page of the sun');
+    await p.click('[data-do="sunday:1"]');
+    check(await until(async () => (await text(p, '#s-say')).includes('Expected tomorrow') && (await p.locator('#s-plot .maybe').count()) > 7), 'tomorrow hour by hour');
+    check((await text(p, '#s-way')).includes('not known yet'), 'two days are not enough to know which way the panels face, and it says so');
+    await shot(p, '10b-sun');
+    await p.click('[data-do=washed]');
+    check(await until(async () => /washed=\d{10}/.test(await kept())), 'the washing is noted');
+    await p.click('.title [data-do="tab:now"]');
+    await p.click('.fig.batt');
+    check(await until(async () => (await text(p, '#b-size')).includes('Health')), 'the page of the battery');
+    check(/If the grid goes now(until|More than a day|A few minutes)/.test(await text(p, '#b-night')) || /has to see the battery full once/.test(await text(p, '#b-night')), 'how long it lasts: ' + await text(p, '#b-until'));
+    await p.click('[data-do=water]');
+    check(await until(async () => /water=\d{10}/.test(await kept()) && (await text(p, '#b-care')).includes('Water checked today')), 'the water is noted');
+    await shot(p, '10c-battery');
+    await tab(p, 'now');
+    await p.click('[data-do=run]');
+    check(await until(async () => /Iron: (Yes|No)/.test(await text(p, '#r-list'))), 'whether the iron can run now');
+    await p.fill('#r-w', '9000');
+    check(await until(async () => (await text(p, '#r-own')).includes('No, too much at once')), 'too much is too much');
+    await shot(p, '10d-run');
+    await p.click('[data-do=close]');
+    await tab(p, 'energy');
+    check(await until(async () => /Units from the grid.*of 200 since/.test(await text(p, '#bill'))), 'the units since the meter was read');
   });
 
   await part('joining the server', async () => {
@@ -211,6 +252,12 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     await shot(far, '13-far-energy');
     await tab(far, 'bell');
     check(/No grid for/.test(await text(far, '#alerts')), 'the events');
+    await tab(far, 'now');
+    check(await until(async () => /Tomorrow ?[\d.]+( to [\d.]+)? units/.test(await text(far, '#sunbox')) && (await text(far, '#battbox')).includes('Battery'), 40000), 'sun and battery from far away, with what the box was told at home');
+    await far.click('.fig.batt');
+    await far.click('[data-do=water]');
+    check(await until(async () => (await text(far, '#toast')).includes('Noted'), 90000), 'and a note from there reaches the box');
+    await shot(far, '13b-far-battery');
     await tab(far, 'more');
     await far.click('[data-do=mail]');
     await far.click('[data-do="mailon:grid"]');

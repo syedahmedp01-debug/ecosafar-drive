@@ -7,14 +7,14 @@ function drawMore() {
   const box = $('#more'), s = S.state || {}, i = s.inverter || {}, far = S.link.far, demo = S.link.kind === 'demo';
   if (!box) return;
   const net = s.net || {}, bars = !ok(s.rssi) || !s.rssi ? '' : s.rssi > -60 ? 'strong signal' : s.rssi > -72 ? 'fair signal' : 'weak signal, move the box nearer to the router';
-  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', s.name || 'My inverter', 'Name', 'name')}${line('wifi', s.wifi || 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}</section>`;
+  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', s.name || 'My inverter', 'Name', 'name')}${line('wifi', s.wifi || 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}${s.memory ? line('down', 'Its own memory: ' + (s.memory.days > 60 ? 'about ' + Math.round(s.memory.days / 30) + ' months' : s.memory.days + ' days'), `A reading every ${s.memory.every < 90 ? 'minute' : Math.round(s.memory.every / 60) + ' minutes'}, also without internet` + (s.memory.since > 1e9 ? '. The oldest: ' + small(new Date(s.memory.since * 1000)) : '')) : ''}</section>`;
   const away = far
     ? `<section class="panel list"><div class="grouphead"><h2>Through the internet</h2></div>${(S.boxes || []).map(b => line('home', b.name, b.id === S.link.box ? 'shown now' : b.seen < 200 ? 'online' : 'last seen ' + ago(b.seen) + ' ago', b.id === S.link.box ? '' : 'usebox:' + b.id)).join('')}${line('plus', 'Add a box', 'Makes a code for another inverter', 'addbox')}${line('mail', 'E-mail alerts', 'Grid off, low battery, faults', 'mail')}${line('key', 'Server password', 'Change it', 'serverpw')}${line('close', 'Sign out', '', 'signout')}</section>`
     : `<section class="panel list"><div class="grouphead"><h2>Away from home</h2><p>${net.on ? 'Your readings go to your own Google account. Open the server link or this app from anywhere.' : 'Connect the box to your own free Google server, to see and control the inverter from anywhere.'}</p></div>${line('cloud', net.on ? (NET[net.state] || 'Problem: ' + net.state) : 'Connect to the server', net.on ? (net.state === 'ok' ? 'last message ' + ago(net.ago) + ' ago' : 'tap to look at it') : 'about 10 minutes, once', 'server')}</section>`;
   const phone = Phone ? `<section class="panel list"><div class="grouphead"><h2>Notifications</h2><p>This phone looks about every 15 minutes, also when the app is closed</p></div>${[['gridOff', 'Grid goes off or comes back'], ['low', 'Battery is low'], ['fault', 'Faults and warnings'], ['lost', 'Inverter or box is silent']].map(([k, n]) => `<div class="row"><span class="grow"><b>${n}</b></span><button class="switch" role="switch" aria-checked="${!!alertsOn()[k]}" aria-label="${n}" data-do="notify:${k}"><i></i></button></div>`).join('')}</section>` : '';
-  const info = [['Model', i.model], ['Serial number', i.serial], ['Firmware', i.firmware], ['Rated power', ok(i.ratedW) ? watt(i.ratedW) : ''], ['Battery', i.battNominal ? i.battNominal + ' V' : ''], ['Speaks', s.talks], ['Solar so far', ok(i.solarTotal) ? i.solarTotal.toLocaleString('en-PK') + ' kWh' : ''], ['Used so far', ok(i.loadTotal) ? i.loadTotal.toLocaleString('en-PK') + ' kWh' : '']].filter(x => x[1]);
+  const info = [['Model', i.model], ['Serial number', i.serial], ['Firmware', i.firmware], ['Rated power', ok(i.ratedW) ? watt(i.ratedW) : ''], ['Battery', i.battNominal ? i.battNominal + ' V' : ''], ['Speaks', s.talks], ['Solar so far', ok(i.solarTotal) ? i.solarTotal.toLocaleString('en-PK') + ' units' : ''], ['Used so far', ok(i.loadTotal) ? i.loadTotal.toLocaleString('en-PK') + ' units' : '']].filter(x => x[1]);
   paint(box, (demo ? `<section class="panel"><h2>This is a demo</h2><p class="dim">The numbers are made up. Try everything: the PIN is 1234.</p></section>` : '') + (far ? away : near + away) + phone
-    + `<section class="panel list"><div class="grouphead"><h2>For your home</h2></div>${line('tag', rupees(P.price) + ' a unit', 'Electricity price, for the savings', 'prefs')}${line('batt', P.ah ? P.ah + ' Ah' : 'Battery size not set', 'For the time the battery lasts', 'prefs')}${far ? '' : line('bell', (s.low || 20) + ' %', 'Battery alert below', 'prefs')}</section>`
+    + `<section class="panel list"><div class="grouphead"><h2>For your home</h2></div>${line('sun', home('place') || 'Town not set', 'For the sun forecast', 'prefs')}${line('energy', home('kw') ? trim(home('kw'), 2) + ' kW of panels' : 'Size of the panels not set', home('az') == null ? 'The app finds out which way they face' : 'They face ' + wayOf(home('az')), 'prefs')}${line('batt', home('ah') ? home('ah') + ' Ah' : 'Battery size not set', 'For its health, and how long it lasts', 'prefs')}${line('tag', rupees(home('price') || 0) + ' a unit', 'Electricity price, for the savings', 'prefs')}${line('bell', home('limit') ? home('limit') + ' units a month' : 'No limit of units', 'Alert before the grid units pass it', 'prefs')}${far ? '' : line('bell', (s.low || 20) + ' %', 'Battery alert below', 'prefs')}</section>`
     + (info.length ? `<section class="panel"><h2>The inverter</h2><dl>${info.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>` : '')
     + (far || demo ? '' : `<section class="panel list"><div class="grouphead"><h2>If something is wrong</h2></div>${line('copy', 'Copy the report', 'Everything the inverter said last, to send to whoever helps you', 'report')}</section>`)
     + (Phone ? `<section class="panel list">${line('search', 'Use another box', 'Search again, or sign in to a server', 'find')}</section>` : ''));
@@ -37,7 +37,7 @@ function openForm(title, text, fields, button, done, extra) {
 function drawForm() {
   const f = formed;
   paint($('#sheet'), `<div class="sheethead"><h2 class="grow">${esc(f.title)}</h2><button class="round" data-do="close" aria-label="Close">${ic('close')}</button></div>${f.text ? `<div class="words">${f.text}</div>` : ''}
-<form id="form">${f.fields.map(([id, label, type, value, note]) => `<label class="field"><span>${esc(label)}</span><input id="f-${id}" name="${id}" type="${type === 'pin' ? 'password' : type}" value="${esc(value == null ? '' : value)}"${type === 'pin' ? ' inputmode="numeric" maxlength="12"' : ''} autocomplete="${type === 'password' ? 'current-password' : 'off'}" autocapitalize="none">${note ? `<small>${esc(note)}</small>` : ''}</label>`).join('')}
+<form id="form">${f.fields.map(([id, label, type, value, note, list]) => `<label class="field"><span>${esc(label)}</span>${type === 'select' ? `<select id="f-${id}">${list.map(([v, n]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `<input id="f-${id}" name="${id}" type="${type === 'pin' ? 'password' : type}" value="${esc(value == null ? '' : value)}"${type === 'pin' ? ' inputmode="numeric" maxlength="12"' : ''} ${type === 'number' ? ' inputmode="decimal" step="any"' : ''} autocomplete="${type === 'password' ? 'current-password' : 'off'}" autocapitalize="none">`}${note ? `<small>${esc(note)}</small>` : ''}</label>`).join('')}
 <div id="f-note"></div>${f.button ? `<button class="btn main">${esc(f.button)}</button>` : ''}</form>${f.extra || ''}`);
 }
 function formNote(text, kind) { paint($('#f-note'), text ? `<div class="note ${kind || ''}">${kind === 'bad' ? ic('warn') : kind === 'good' ? ic('check') : '<span class="spin"></span>'}<div>${esc(text)}</div></div>` : ''); }
@@ -71,14 +71,22 @@ const FORMS = {
     if (!e) keepPin(v.a, store.get('pin') != null);
     return e;
   }),
-  prefs: () => openForm('For your home', '', [['price', 'Price of a unit (kWh) in rupees', 'number', P.price, 'Look at your bill: the average with taxes.'], ['ah', 'Battery size in Ah', 'number', P.ah || '', 'Printed on the battery. Leave empty if you do not know it.']].concat(S.link.far ? [] : [['low', 'Battery alert below, in percent', 'number', (S.state || {}).low || 20]]), 'Save', async v => {
-    P.price = Math.max(0, parseFloat(v.price) || 0);
-    P.ah = Math.max(0, parseFloat(v.ah) || 0);
-    store.set('prefs', P);
-    const low = Math.round(parseFloat(v.low));
-    const e = !S.link.far && ok(low) && low !== (S.state || {}).low ? await configure({low: Math.max(0, Math.min(90, low))}, 'Saved') : null;
+  prefs: () => openForm('For your home', '<p>The box keeps this, so every phone of the family knows it.</p>', [
+    ['place', 'Nearest town', 'select', home('place') || '', 'For the sun forecast. Only the place of this town goes to the weather service.', [['', 'Choose']].concat(CITIES.map(c => [c[0], c[0]]))],
+    ['kw', 'All solar panels together, in watt', 'number', home('kw') ? Math.round(home('kw') * 1000) : '', '8 panels of 575 W are 4600.'],
+    ['az', 'They face', 'select', home('az') == null ? '' : home('az'), 'Not sure? The app finds it out from your readings.', [['', 'Not sure'], ...WAYS.map((w, i) => [i * 45, w[0].toUpperCase() + w.slice(1)])]],
+    ['ah', 'Battery size in Ah', 'number', home('ah') || '', 'Printed on the battery. Several in one row count once, a second row beside it counts double.'],
+    ['price', 'Price of a unit in rupees', 'number', home('price') || '', 'Look at your bill: the average with taxes.'],
+    ['limit', 'Alert before so many units from the grid in a month', 'number', home('limit') || '', 'For example 200, where the price goes up. Empty: no alert.'],
+    ['bill', 'Day of the month when the meter is read', 'number', home('bill') || '', 'It stands on the bill. 1 to 28.']]
+    .concat(S.link.far ? [] : [['low', 'Battery alert below, in percent', 'number', (S.state || {}).low || 20]]), 'Save', async v => {
+    const n = (x, a, b) => { const y = parseFloat(x); return ok(y) && y > 0 ? Math.max(a, Math.min(b, y)) : null; }, c = CITIES.find(x => x[0] === v.place), low = Math.round(parseFloat(v.low));
+    const kw = n(v.kw, 0, 60000), e = await saveHome({place: v.place, lat: c ? c[1] : null, lon: c ? c[2] : null, kw: kw && +(kw < 60 ? kw : kw / 1000).toFixed(2), az: v.az === '' ? null : v.az === '0' ? 360 : +v.az, ah: n(v.ah, 5, 3000), price: n(v.price, 0, 1000), limit: n(v.limit, 1, 9999), bill: n(v.bill, 1, 28)});
+    if (e) return e;
+    if (!S.link.far && ok(low) && low !== (S.state || {}).low) { const x = await configure({low: Math.max(0, Math.min(90, low))}, 'Saved'); if (x) return x; }
+    toast('Saved', true);
+    loadSky();
     draw();
-    return e;
   }),
   server: () => {
     const net = (S.state || {}).net || {};

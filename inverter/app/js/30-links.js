@@ -35,7 +35,13 @@ class Box {
   state() { return this.get('/api/state?now=' + Math.floor(Date.now() / 1000)); }
   settings() { return this.get('/api/settings'); }
   events() { return this.get('/api/events'); }
-  async history() { return this.get('/api/history', 20000); }
+  async history(from, to, span) {
+    if (!(S.state || {}).memory) return this.get('/api/history', 20000);  // before version 3 it knew only the last two days
+    return span === 'month' ? {days: await this.get(`/api/days?from=${from}&to=${to}`, 40000), log: []} : this.get(`/api/history?after=${from - 1}&until=${to}`, 30000);
+  }
+  hours(from) { return this.get('/api/hours?from=' + from, 60000); }
+  diary(from) { return this.get('/api/events?from=' + from, 40000); }
+  keepHome(home) { return this.post('/api/config', {home}); }
   set(id, value) { return this.post('/api/set', {id, value}); }
   timers(timers) { return this.post('/api/timers', {timers}); }
   copy(what) { return this.post('/api/copy', {do: what}); }
@@ -75,6 +81,9 @@ class Server {
   async settings() { const n = this.newSettings; this.newSettings = null; return n || S.settings; }
   async events() { const n = this.newEvents; this.newEvents = null; return n || S.events; }
   history(from, to) { return this.must({action: 'history', from, to}); }
+  async hours(from) { return (await this.must({action: 'hours', from})).hours; }
+  async diary(from) { return (await this.must({action: 'diary', from})).events; }
+  keepHome(home) { return this.order({do: 'home', value: home}); }
   async order(o) {
     const r = await this.ask(Object.assign({action: 'order'}, o));
     if (!r.ok) return r;

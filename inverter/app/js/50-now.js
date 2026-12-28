@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------- page: now
-const fig = (id, name) => `<div class="fig ${id}"><span>${name}</span><b id="v-${id}">–</b><small id="u-${id}"></small></div>`;
+const fig = (id, name) => `<div class="fig ${id}"${id === 'solar' ? ' data-do="tab:sun"' : id === 'batt' ? ' data-do="tab:batt"' : ''}><span>${name}</span><b id="v-${id}">–</b><small id="u-${id}"></small></div>`;
 const NOW = () => `<div class="hero" id="hero">${SCENE}
 <header class="top"><button class="who" data-do="boxes"><span id="name"></span></button><span class="pill" id="pill"></span></header>
 ${fig('solar', 'Solar')}${fig('grid', 'Grid')}${fig('batt', 'Battery')}${fig('home', 'Home')}</div>
-<div class="body"><p class="story" id="story"></p><div id="warns"></div><div class="cols"><section id="quick"></section><section id="todaybox"></section><section id="readings"></section></div></div>`;
+<div class="body"><p class="story" id="story"></p><div id="warns"></div><div class="cols"><section id="quick"></section><section id="todaybox"></section><section id="sunbox"></section><section id="battbox"></section><section id="readings"></section></div></div>`;
 
 function pillOf() {
   const s = S.state, l = S.link;
@@ -32,12 +32,33 @@ function story() {
   t += '.';
   if (grid < -40) t += ` ${watt(-grid)} goes to the grid.`;
   if (!gridOn) t += ' The grid is off.';
-  const full = P.ah * nominal() * (nominal() === 48 ? 1.066 : 1);
-  if (full && ok(l.soc)) {
-    if (batt < -40) { const min = full * Math.max(0, l.soc - 10) / 100 / -batt * 60; if (min < 2880) t += ` The battery lasts about ${span(min > 90 ? Math.round(min / 10) * 10 : min)} at this use.`; }
-    if (batt > 40 && l.soc < 98) { const min = full * (100 - l.soc) / 100 / batt * 63; if (min < 1440) t += ` Full in about ${span(min > 90 ? Math.round(min / 10) * 10 : min)}.`; }
+  const k = think(), n = batt < -40 && k && k.z && tonight(k);
+  if (n) {
+    const x = n.grid && n.grid.t ? n.grid : n.out;
+    if (x.t && x.t < nowS() + 43200) t += x === n.grid ? ` At about ${around(x.t)} the grid takes over.` : x.t < nowS() + 900 ? ' The battery is almost empty.' : ` The battery lasts until about ${around(x.t)}.`;
   }
   return t;
+}
+
+// the two cards that open pages of their own
+const cells = list => `<div class="four">${list.map(([n, v, c]) => `<div><span>${c ? `<i style="background:var(--${c})"></i>` : ''}${n}</span><b>${v}</b></div>`).join('')}</div>`;
+function sunCard(k) {
+  const head = `<button class="head" data-do="tab:sun"><h2>Sun</h2>${ic('next')}</button>`;
+  if (PAST.old === 'box' && home('lat') == null) return '';
+  if (home('lat') == null) return `<div class="panel">${head}<p>How much sun comes tomorrow? Choose your town, then the app tells it, and the best hours for heavy loads.</p><button class="btn" data-do="prefs">Choose the town</button></div>`;
+  const a = k && sunDay(k, today()), b = k && sunDay(k, addDays(today(), 1));
+  if (!a || !b) return '';
+  const over = a.left < 100, d = over ? addDays(today(), 1) : today(), best = bestHours(k, d) || (!over && bestHours(k, addDays(today(), 1))), sky = skyText(k), u = k.dust, name = best && dated(best.from) === 'Today' ? 'today' : 'tomorrow';
+  const say = sky && sky.cls !== 'good' ? `<b>${esc(sky.what)}.</b> ${esc(sky.more)}` : u && u.loss >= .12 ? `<b>The panels are probably dirty:</b> ${Math.round(100 * u.loss)} % less than at their best.` : '';
+  return `<div class="panel">${head}${cells([[over ? 'Today' : 'Still to come today', over ? kwh((S.state.today || [])[1]) : units(a.left * .85, a.left * 1.15) + ' units', 'solar'], ['Tomorrow', units(b.low, b.high) + ' units', 'solar']])}
+<p class="under">${best ? `Best time for heavy loads: <b>${name === 'today' ? '' : 'tomorrow '}${stretch(best)}</b>.` : `Tomorrow: ${skyWords(b).toLowerCase()}.`}${say ? ' ' + say : ''}</p></div>`;
+}
+function battCard(k) {
+  const l = live(), t = S.state.today, need = PAST.old, n = k && k.z && tonight(k), h = k && k.health, ah = home('ah'), b = S.state.battery || {}, head = `<button class="head" data-do="tab:batt"><h2>Battery</h2>${ic('next')}</button>`;
+  if (need || !k || !l) return '';
+  const days = b.full ? (nowS() - b.full) / 86400 : null, dark = nextDark(k);
+  return `<div class="panel">${head}${cells([['If the grid goes now', !n ? 'not known yet' : n.out.t == null ? 'over a day' : 'until ' + around(n.out.t), 'batt'], ['Health', h ? (ah ? Math.min(100, Math.round(100 * h[0] / ah)) + ' %' : Math.round(h[0]) + ' Ah') : 'not known yet', '']].concat(t && t[8] > 0 ? [['Given today', kwh(t[4])], ['Taken in today', kwh(t[3])]] : []))}
+<p class="under">${days > 7 ? `<b>Not full for ${Math.round(days)} days.</b> That makes a lead-acid battery weak.` : dark && l.gridV > 90 ? `The grid usually goes at about ${clock(dark[0])}, for ${span(Math.round(dark[1] / 10) * 10)}.` : ''}</p></div>`;
 }
 
 function drawNow() {
@@ -69,16 +90,20 @@ function drawNow() {
 
   const pick = id => { const x = setting(id); return x ? `<button class="row" data-do="open:${id}"><span class="grow"><small>${id === 'output' ? 'The home runs on' : 'The battery charges from'}</small><b>${esc(said(id, x.v)[1])}</b></span><code>${esc(said(id, x.v)[0])}</code>${ic('next')}</button>` : ''; };
   const sec = setting('second');
-  paint($('#quick'), S.settings && S.settings.list.length ? `<div class="panel list">${pick('output')}${pick('charger')}${sec ? toggleRow(sec, 'Second output', ok(l && l.secondA) && sec.v ? l.secondA.toFixed(1) + ' A' : 'L2, for heavy loads') : ''}</div>` : '');
+  paint($('#quick'), S.settings && S.settings.list.length ? `<div class="panel list">${l ? `<button class="row" data-do="run"><span class="badge good">${ic('play')}</span><span class="grow"><b>Can I run it now?</b><small>Iron, pump, AC: on the sun, or better later</small></span>${ic('next')}</button>` : ''}${pick('output')}${pick('charger')}${sec ? toggleRow(sec, 'Second output', ok(l && l.secondA) && sec.v ? l.secondA.toFixed(1) + ' A' : 'L2, for heavy loads') : ''}</div>` : '');
 
   const t = s.today;
   if (t && t[8] > 0) {
-    const saved = Math.max(0, t[1] - t[6]) / 1000 * P.price, sum = t[1] + t[5], cell = (n, v, c) => `<div><span>${c ? `<i style="background:var(--${c})"></i>` : ''}${n}</span><b>${v}</b></div>`;
+    const saved = Math.max(0, t[1] - t[6]) / 1000 * (home('price') || 0), sum = t[1] + t[5];
     paint($('#todaybox'), `<div class="panel"><button class="head" data-do="tab:energy"><h2>Today</h2>${ic('next')}</button>
-<div class="four">${cell('Solar made', kwh(t[1]), 'solar')}${cell('Home used', kwh(t[2]), 'home')}${cell('From the grid', (l && !l.gridSure && t[5] > 0 ? '≈ ' : '') + kwh(t[5]), 'grid')}${cell('Grid was off', span(Math.max(0, t[8] - t[7])), '')}</div>
+${cells([['Solar made', kwh(t[1]), 'solar'], ['Home used', kwh(t[2]), 'home'], ['From the grid', (l && !l.gridSure && t[5] > 0 ? '≈ ' : '') + kwh(t[5]), 'grid'], ['Grid was off', span(Math.max(0, t[8] - t[7])), '']])}
 ${sum > 100 ? `<div class="share" role="img" aria-label="Solar ${Math.round(t[1] / sum * 100)} percent, grid ${Math.round(t[5] / sum * 100)} percent">${t[1] > 0 ? `<i style="flex:${t[1]};background:var(--solar)"></i>` : ''}${t[5] > 0 ? `<i style="flex:${t[5]};background:var(--grid)"></i>` : ''}</div>` : ''}
 <p class="dim">${sum > 100 ? Math.round(t[1] / sum * 100) + ' % of today\'s energy came from the sun. ' : ''}${saved >= 1 ? 'Saved about ' + rupees(saved) + '.' : ''}</p></div>`);
   } else paint($('#todaybox'), '');
+
+  const k = S.state.ever ? think() : null;
+  paint($('#sunbox'), k ? sunCard(k) : '');
+  paint($('#battbox'), k ? battCard(k) : '');
 
   if (l) {
     const r = [['Grid', `${l.gridV.toFixed(0)} V, ${l.gridHz.toFixed(1)} Hz`], ['Output', `${l.outV.toFixed(0)} V, ${l.outHz.toFixed(1)} Hz`], ['Load', `${Math.round(l.loadVA)} VA`], ['Battery', `${l.battV.toFixed(1)} V, ${l.battA > 0 ? '+' : ''}${trim(l.battA, 1)} A`]];

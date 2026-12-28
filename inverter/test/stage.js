@@ -1,5 +1,5 @@
 // What the browser tests share: the real firmware as a program (live.cpp), the real server script (google.js), a browser, small helpers.
-const {chromium} = require('playwright'), {spawn} = require('child_process'), http = require('http'), path = require('path');
+const {chromium} = require('playwright'), {spawn} = require('child_process'), http = require('http'), path = require('path'), sky = require('./weather');
 const URL_ = 'https://script.google.com/macros/s/TEST/exec';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(150)) { const v = await f().catch(() => null); if (v) return v; } return null; };
@@ -20,13 +20,14 @@ module.exports = async (hours, play) => {
   box.stdout.on('data', d => { said += d; });
   const browser = await chromium.launch();
   const stage = {
-    BOX, SRV, URL_, check, wait, until, fetchIt, box, server, browser, errors,
+    BOX, SRV, URL_, check, wait, until, fetchIt, box, server, browser, errors, sky,
     // one line for the pretend inverter, see live.cpp
     tell: async line => { const n = said.length; box.stdin.write(line + '\n'); await until(async () => said.slice(n).includes('ok ' + line)); return said.slice(n).split('\n')[0]; },
     google: async (method, url, body) => { let r = await fetchIt(SRV, method, url.replace(/^https:\/\/[^/]+/, ''), body); if (r.status === 302) r = await fetchIt(SRV, 'GET', r.location.replace(/^https:\/\/[^/]+/, '')); return r; },
     page: async options => {
       const c = await browser.newContext(Object.assign({viewport: {width: 390, height: 844}, deviceScaleFactor: 1.5, timezoneId: 'Asia/Karachi', acceptDownloads: false}, options)), p = await c.newPage();
       p.setDefaultTimeout(12000);
+      await p.route(sky.hosts, r => { const a = sky.answer(r.request().url()); return r.fulfill({status: a.status, body: a.text, headers: {'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}}); });
       p.on('pageerror', e => errors.push(e.message));
       pages.push(p);
       return p;

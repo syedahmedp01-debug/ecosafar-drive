@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- page: energy
 const ENERGY = () => `<header class="title"><h1>Energy</h1><div class="seg" role="group" aria-label="Time span"><button data-do="span:day">Day</button><button data-do="span:month">Month</button></div></header>
 <div class="stepper"><button class="round" data-do="step:-1" aria-label="Earlier">${ic('back')}</button><b id="when"></b><button class="round" data-do="step:1" aria-label="Later">${ic('next')}</button></div>
-<div class="cols"><section class="panel" id="plots"><div class="keys" id="keys"></div><div class="plot" id="p1"></div><div id="socbox"><div class="keys" id="keys2"></div><div class="plot" id="p2"></div></div><p class="dim" id="empty"></p><button class="link" data-do="table" id="tablebtn"></button><div id="table"></div></section><section id="sums"></section></div>`;
+<div class="cols"><section class="panel" id="plots"><div class="keys" id="keys"></div><div class="plot" id="p1"></div><div id="socbox"><div class="keys" id="keys2"></div><div class="plot" id="p2"></div></div><p class="dim" id="empty"></p><button class="link" data-do="table" id="tablebtn"></button><div id="table"></div></section><section id="sums"></section><section id="bill"></section></div>`;
 
 const DAYCOLS = [[1, 'Solar', 'solar'], [2, 'Home', 'home'], [4, 'Grid', 'grid']];
 const spansOff = rows => {  // when there was no grid
@@ -54,7 +54,7 @@ function drawEnergy() {
     if (days.length) {
       monthPlot($('#p1'), days, n);
       $('#p1')._pick = null;
-      paint($('#keys'), `<span class="at">kWh a day</span><span><i style="background:var(--solar)"></i>Solar</span><span><i style="background:var(--home)"></i>Home</span>`);
+      paint($('#keys'), `<span class="at">Units a day</span><span><i style="background:var(--solar)"></i>Solar</span><span><i style="background:var(--home)"></i>Home</span>`);
       sum = days.reduce((a, x) => a.map((v, i) => i === 0 ? 0 : i === 9 || i === 10 || i === 12 ? Math.max(v, x[i]) : i === 11 ? Math.min(v, x[i]) : v + x[i]), days[0].map((v, i) => i === 11 ? 100 : 0));
     }
     note = days.length ? 'Tap a day to open it.' : S.loading ? 'Loading' : 'Nothing was recorded in this month.';
@@ -64,12 +64,35 @@ function drawEnergy() {
   $('#tablebtn').hidden = $('#p1').hidden;
   paint($('#tablebtn'), S.table ? 'Hide the table' : 'Show as a table');
   paint($('#sums'), sum ? sumsPanel(sum, month) : '');
+  paint($('#bill'), billPanel());
+  S.monthSum = month && sum ? [d, sum, S.days.filter(x => Math.floor(x[0] / 100) === d.getFullYear() * 100 + d.getMonth() + 1)] : null;
+}
+
+// The units on the meter since it was read the last time, against the limit of the owner
+function billPanel() {
+  const b = billOf(), limit = home('limit'), price = home('price') || 0;
+  if (!b || PAST.old) return '';
+  const u = b.wh / 1000, end = b.likely / 1000, over = limit && u >= limit, near = limit && !over && (u >= .9 * limit || end > limit), pc = limit ? Math.min(100, 100 * u / limit) : 0;
+  return `<div class="panel"><h2>Units from the grid</h2><div class="figure"><b>${units(b.wh)}</b><span>${limit ? 'of ' + limit : ''} since ${small(new Date(b.from * 1000))}</span></div>
+${limit ? `<div class="meter grid" role="img" aria-label="${Math.round(pc)} percent of the limit"><i class="fill" style="width:${pc.toFixed(1)}%"></i></div>` : ''}
+<p>${over ? `<b>Over your limit of ${limit}.</b> ` : ''}At this pace about ${Math.round(end)} by the next reading on ${small(new Date(b.to * 1000))}${price ? ', about ' + rupees(end * price) : ''}.${near ? ` <b>That is ${end > limit ? 'over' : 'close to'} your limit.</b> Save units: "Solar, battery, then grid" in the evening, heavy loads in the sun.` : ''}</p>
+<p class="dim">${b.seen ? `Counted only since ${small(new Date(b.seen * 1000))}, when the box began. ` : ''}Worked out from the inverter's powers, the meter can differ by some percent.</p>${limit ? '' : '<button class="link" data-do="prefs">Set a limit and the day of the reading</button>'}</div>`;
+}
+function shareMonth() {
+  const [d, t, days] = S.monthSum || [];
+  if (!t) return;
+  const price = home('price') || 0, solar = Math.max(0, t[1] - t[6]), best = days.reduce((a, x) => x[1] > a[1] ? x : a, days[0]), off = Math.max(0, t[8] - t[7]);
+  const text = [`${(S.state && S.state.name) || 'My inverter'}, ${d.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'})}`, `Solar made: ${kwh(t[1])}`, `Home used: ${kwh(t[2])}`, `From the grid: ${kwh(t[5])}${price ? ', about ' + rupees(t[5] / 1000 * price) : ''}`, t[6] > 500 ? `To the grid: ${kwh(t[6])}` : '', `Solar saved about ${rupees(solar / 1000 * price)}`,
+    `The battery gave: ${kwh(t[4])}`, `Without grid: ${span(off)}`, `Best day: ${small(dayOf(best[0]))} with ${kwh(best[1])}`].filter(Boolean).join('\n');
+  if (Phone) return Phone.share(text);
+  if (navigator.share) return navigator.share({text}).catch(() => 0);
+  toast(copyText(text) ? 'Copied. Paste it wherever you like.' : 'This browser does not copy.', true);
 }
 
 function sumsPanel(t, month) {
   const solarUsed = Math.max(0, t[1] - t[6]), row = (n, v, c, sub) => `<div class="sum"><i${c ? ` style="background:var(--${c})"` : ''}></i><span>${n}${sub ? `<small>${sub}</small>` : ''}</span><b>${v}</b></div>`;
   return `<div class="panel"><h2>${month ? 'The month' : 'The day'}</h2>${row('Solar made', kwh(t[1]), 'solar', t[9] ? 'highest ' + watt(t[9]) : '')}${row('Home used', kwh(t[2]), 'home', t[10] ? 'highest ' + watt(t[10]) : '')}${row('From the grid', kwh(t[5]), 'grid', 'worked out from the other powers')}${t[6] > 50 ? row('To the grid', kwh(t[6]), 'grid') : ''}${row('Into the battery', kwh(t[3]), 'batt')}${row('Out of the battery', kwh(t[4]), 'batt', !month && t[12] ? `between ${t[11]} and ${t[12]} %` : '')}${row('Without grid', span(Math.max(0, t[8] - t[7])), '', t[8] < (month ? 600 : 1380) ? 'watched for ' + span(t[8]) : '')}
-<p class="dim">Solar saved about <b>${rupees(solarUsed / 1000 * P.price)}</b> at Rs ${esc(P.price)} a unit.</p><button class="link" data-do="prefs">Change the price</button></div>`;
+<p class="dim">Solar saved about <b>${rupees(solarUsed / 1000 * (home('price') || 0))}</b> at Rs ${esc(home('price') || 0)} a unit.</p><button class="link" data-do="prefs">Change the price</button>${month ? `<button class="btn" data-do="share">${ic('share')} Share this month</button>` : ''}</div>`;
 }
 
 async function loadHistory(force) {
@@ -82,8 +105,10 @@ async function loadHistory(force) {
     const end = S.span === 'month' ? new Date(need.getFullYear(), need.getMonth() + 1, 1) : addDays(need, 1);
     const h = await l.history(stamp / 1000, end.getTime() / 1000, S.span);
     if (S.link !== l) return;
-    S.days = l.far ? S.days.filter(x => !h.days.some(y => y[0] === x[0])).concat(h.days) : h.days;
-    if (S.span === 'day' || !l.far) S.log = h.log;
+    S.days = S.days.filter(x => !h.days.some(y => y[0] === x[0])).concat(h.days);
+    const by = {};  // the days that were looked at stay, so going back and forth is quick
+    S.log.concat(h.log).forEach(r => { by[r[0]] = r; });
+    S.log = Object.keys(by).map(t => by[t]);
     S.historyFor = stamp + S.span;
     S.historyAt = Date.now();
   } catch (e) { S.historyFor = ''; } finally { S.loading = false; drawEnergy(); }

@@ -43,7 +43,7 @@ progress::-webkit-progress-value{background:var(--good);border-radius:5px;transi
 .offscreen{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0}
 
 #page{padding:0 0 calc(84px + var(--sb));max-width:1080px;margin:auto}
-.tab-energy,.tab-set,.tab-bell,.tab-more{padding-left:16px!important;padding-right:16px!important;padding-top:calc(18px + var(--st))!important}
+.tab-energy,.tab-set,.tab-bell,.tab-more,.tab-sun,.tab-batt{padding-left:16px!important;padding-right:16px!important;padding-top:calc(18px + var(--st))!important}
 .title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;min-height:44px}
 .panel{background:var(--panel);border-radius:18px;padding:18px 16px;margin-bottom:14px}
 .panel>h2{margin-bottom:10px}
@@ -135,7 +135,44 @@ dt{color:var(--muted)}dd{text-align:right;font-weight:600;overflow-wrap:anywhere
 .four i,.keys i,.sum>i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .share{display:flex;gap:2px;height:8px;margin:16px 0 8px}
 .share i{border-radius:4px;min-width:4px}
-.todaynote{margin-top:8px}
+.under{margin-top:12px;color:var(--muted);font-size:15.5px}.under:empty{display:none}
+.under b{color:var(--text)}
+.fig[data-do]{cursor:pointer}
+
+/* sun and battery */
+.figure{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:2px 0 8px}
+.figure b{font-size:34px;line-height:1.1;letter-spacing:-.5px}
+.figure>span{color:var(--muted)}
+.tagged{border-radius:8px;padding:3px 9px;font-size:14.5px;font-weight:600;background:var(--well)}
+.tagged.good{background:var(--goodbg);color:var(--good)!important}.tagged.warn{background:var(--warnbg);color:var(--warn)!important}.tagged.bad{background:var(--badbg);color:var(--bad)!important}
+.meter{position:relative;height:12px;border-radius:6px;background:var(--well);margin:4px 0 14px;overflow:hidden}
+.meter i{position:absolute;top:0;bottom:0;border-radius:6px}
+.meter .fill{left:0;background:var(--batt)}.meter.grid .fill{background:var(--grid)}
+.meter .band{background:var(--batt);opacity:.28}
+.panel p+p,.panel p+.link,.panel dl+.dim,.panel p+dl{margin-top:8px}
+.panel>.btn{margin-top:12px}
+.say{display:flex;gap:12px;align-items:flex-start;margin-top:4px}
+.say+.say{margin-top:14px}
+.say p{flex:1}
+.compass{width:96px;height:96px;flex:none}
+.compass>circle:first-child{fill:var(--well);stroke:var(--rim)}
+.compass text{font-size:13px;font-weight:600;fill:var(--muted)}
+.compass .cone{fill:var(--solar);opacity:.25}.compass .arrow{stroke:var(--solar);stroke-width:3.5;stroke-linecap:round}.compass .tipp{fill:var(--solar)}
+.ways{margin:8px 0 10px}
+.ways td{white-space:normal}.ways .own td{font-weight:600}
+.wide-seg{background:var(--well);margin-bottom:14px}
+.wide-seg button{flex:1 1 auto;padding:0 6px}
+.maybe{fill:var(--solar);fill-opacity:.3}
+.keys i.maybe{background:var(--solar);opacity:.38}.keys i.lined{height:3px;border-radius:2px;vertical-align:middle}.keys i.darker{background:var(--text);opacity:.6}
+.best{fill:var(--batt);opacity:.13}
+.over{fill:var(--text);opacity:.08}
+.cell{fill:var(--text)}
+.ringed{fill:none;stroke:var(--home);stroke-width:2}
+.source{padding:0 4px 8px;font-size:14px}
+.verdicts{background:var(--well);border-radius:14px;margin:12px 0}
+.verdicts .badge{background:var(--panel)}.verdicts .badge.good{background:var(--goodbg)}.verdicts .badge.warn{background:var(--warnbg)}.verdicts .badge.bad{background:var(--badbg)}
+.row .link{display:block;min-height:36px;text-align:left}
+.note .link{display:block;min-height:36px}
 
 /* energy */
 .seg{display:flex;background:var(--panel);border-radius:12px;padding:3px}
