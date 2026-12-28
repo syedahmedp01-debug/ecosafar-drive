@@ -5,7 +5,7 @@ const HOME = 'https://appassets.androidplatform.net/index.html', PAGE = path.joi
 
 require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell, google, page, shot, text, tab, pin, part}) => {
   // where the phone is, and what it was asked to do
-  const world = {home: true, internet: true, joined: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: ''};
+  const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: ''};
   const real = t => t.replace(/"ip":"127\.0\.0\.1"/, `"ip":"${world.ip}"`);
   const native = {
     async request(method, url, headers, body) {
@@ -16,7 +16,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
       if (u.pathname === '/api/setup' && r.status === 200) world.ip = '192.168.1.50';
       return [r.status, real(r.text)];
     },
-    async find(ms) { await wait(Math.min(ms, 700)); return [200, JSON.stringify(world.home && !world.joined && world.ip ? [{id: 'A1B2C3', name: 'My inverter', ip: world.ip}] : [])]; },
+    async find(ms) { await wait(Math.min(ms, 700)); return [200, JSON.stringify(world.home && !world.joined && !world.deaf && world.ip ? [{id: 'A1B2C3', name: 'My inverter', ip: world.ip}] : [])]; },
     async joinBox() { await wait(500); world.joined = !world.ip; return world.joined ? [200, 'true'] : [0, '']; },
     async sendFirmware(base, code) { world.sent = [base, code]; return [200, '{"ok":true,"code":"done"}']; },
     leaveBox() { world.joined = false; world.left++; }, remember(json) { world.remembered = JSON.parse(json); }, saw(t) { world.saw = t; }, askNotify() { world.asked++; },
@@ -58,6 +58,20 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     check(await until(async () => world.saw > 1.7e9), 'what was seen in the app is not notified');
     await shot(p, 'a3-now');
   })) return;
+
+  await part('opened before the phone is in its Wi-Fi', async () => {
+    world.home = false;
+    await p.goto(HOME);
+    check(await until(async () => (await text(p, '#page')).includes('No box in this Wi-Fi yet'), 20000), 'nothing is found at first');
+    await p.focus('#srv');
+    world.home = true;
+    check(await until(() => p.$('[data-do="found:0"]'), 20000) && await p.evaluate(() => document.activeElement.id === 'srv'), 'the box shows up by itself, and whoever is typing can go on');
+    world.home = false;
+    await p.goto(HOME);
+    check(await until(async () => (await text(p, '#page')).includes('No box in this Wi-Fi yet'), 20000), 'once more');
+    world.home = true;
+    check(await pill(p, 'Live'), 'the box this phone knows is opened by itself');
+  });
 
   await part('back button and alerts', async () => {
     await tab(p, 'set');
@@ -185,11 +199,9 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await tab(p, 'more');
     await p.click('[data-do=find]');
     await p.waitForSelector('[data-do="found:0"]');
-    const ip = world.ip;
-    world.ip = '';
+    world.deaf = true;  // some routers do not pass on a call to everybody
     await p.click('[data-do=find]');
     await p.waitForSelector('#addr');
-    world.ip = ip;
     await p.fill('#addr', 'http://192.168.1.5/');
     await p.click('[data-do=byaddress]');
     check(await until(async () => (await text(p, '#toast')).includes('No box answers')), 'a wrong address');

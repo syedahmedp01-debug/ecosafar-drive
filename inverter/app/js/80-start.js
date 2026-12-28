@@ -179,25 +179,33 @@ async function startPhone() {
   const h = p.ip && await atHome(p.ip);
   if (h && (!p.id || h.state.id === p.id)) return use(h.link);
   if (p.server && p.token) return startServer(p.server, p.token);
-  if (p.ip) { const found = (await search()).find(b => b.id === p.id); if (found) { keepPhone({ip: found.ip}); return use(new Box('http://' + found.ip)); } }
-  startFind();
+  if (p.ip) { const found = (await search()).find(b => b.id === p.id); if (found) return openBox(found); }
+  startFind(p.id);
 }
 const search = async () => parse((await native('find', 4000)).text) || [];
-async function startFind() {
+const openBox = b => { keepPhone({ip: b.ip === '192.168.4.1' ? '' : b.ip, id: b.id}); use(new Box('http://' + b.ip)); };
+// Goes on until a box answers: the phone may reach its Wi-Fi only after the app was opened. The box this phone knows is opened at once.
+async function startFind(known) {
+  const turn = S.finding = {}, here = () => S.finding === turn && S.screen === 'find';
   S.link = null;
   S.found = null;
   alone('find');
   drawFind();
-  const setup = await atHome('192.168.4.1');
-  if (S.screen !== 'find') return;
-  if (setup) { S.found = [{ip: '192.168.4.1', name: 'New box', id: setup.state.id}]; return drawFind(); }
-  S.found = await search();
-  if (S.screen === 'find') drawFind();
+  while (here()) {
+    const setup = await atHome('192.168.4.1'), list = setup ? [{ip: '192.168.4.1', name: 'New box', id: setup.state.id}] : await search();
+    if (!here()) return;
+    const typing = document.activeElement.tagName === 'INPUT', mine = known && list.find(b => b.id === known);
+    if (mine && !typing) return openBox(mine);
+    if (list.length || !S.found) { S.found = list; if (typing) paint($('.choices'), foundList()); else drawFind(); }
+    if (list.length) return;
+    do await wait(3000); while (document.hidden && here());
+  }
 }
+const foundList = () => S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(b.name)}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi yet. Still looking.</div>';
 function drawFind() {
   paint($('#page'), `<div class="center"><h1>Find your inverter</h1>
-<div class="choices">${S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(b.name)}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi.</div>'}</div>
-${S.found && !S.found.length ? (Phone.canJoin() ? '<button class="btn main" data-do="newbox">Set up a new box</button>' : '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, come back here and search again.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>') : ''}
+<div class="choices">${foundList()}</div>
+${S.found && !S.found.length ? (Phone.canJoin() ? '<button class="btn main" data-do="newbox">Set up a new box</button>' : '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, and come back here.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>') : ''}
 ${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}${S.found && !S.found.length ? `<label class="field"><span>Or type the address of the box</span><input id="addr" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50" value="${esc(phone().ip || '')}"></label><button class="btn" data-do="byaddress">Open</button>` : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
 }
 // While away the app looks now and then whether it is home again, and the other way round.
@@ -298,7 +306,7 @@ const DO = {
   notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
   copytext: () => { const t = $('#reporttext').value; if (Phone) return Phone.share(t); if (copyText(t)) toast('Copied', true); else $('#reporttext').select(); },
   script: () => { if (script === null) return toast('One moment, then tap again', false); if (script && copyText(script)) toast('Copied. Now paste it at script.google.com', true); else toast('This browser does not copy. The script is also in the file EcoInverter.gs.', false); },
-  find: () => { closeSheet(); startFind(); }, found: i => { const b = S.found[+i]; keepPhone({ip: b.ip === '192.168.4.1' ? '' : b.ip, id: b.id}); use(new Box('http://' + b.ip)); },
+  find: () => { closeSheet(); startFind(); }, found: i => openBox(S.found[+i]),
   newbox: async () => {
     toast('Choose EcoSafar-Inverter in the window that opens', true);
     const r = await native('joinBox');

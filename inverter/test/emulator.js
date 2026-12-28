@@ -34,6 +34,14 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     adb('install', '-r', apk);
     const api = +shell('getprop', 'ro.build.version.sdk');
     if (api >= 33) shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
+    // Now and then the emulator's Wi-Fi comes up and carries nothing, so that no app could find a box in it. Off and on again, as on a phone.
+    const wifi = async () => / 0% packet loss/.test(shell('ping', '-c', '1', '-W', '2', '-I', 'wlan0', '10.0.2.2'));
+    for (let i = 0; i < 4 && !(await until(wifi, 20000)); i++) {
+      console.log('  the Wi-Fi of the emulator does not work yet:\n' + shell('ip addr show wlan0; ip route show table wlan0; cmd wifi status | head -5; true'));
+      shell('svc', 'wifi', 'disable');
+      await wait(3000);
+      shell('svc', 'wifi', 'enable');
+    }
     adb('logcat', '-c');
     const [device] = await _android.devices();
     device.setDefaultTimeout(60000);
