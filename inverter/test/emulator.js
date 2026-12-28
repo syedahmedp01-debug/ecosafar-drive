@@ -109,9 +109,21 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(await until(async () => !onTop()), 'and then leaves the app');
 
     // the alerts, with the app behind the home screen
-    const job = () => shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
+    // Android has only a few places for work in the background. Google's apps wait in them for the Play services, which are switched off
+    // above, and then ours would stand in the queue for minutes.
+    const jobState = () => shell(`cmd jobscheduler get-job-state ${APP} 1 || true`).trim().replace(/\s+/g, ' ');
+    const job = async () => {
+      shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
+      const others = new Set();
+      for (let i = 0; i < 30 && /pending/.test(jobState()); i++) {
+        for (const [, other] of shell('dumpsys', 'jobscheduler', APP).matchAll(/PackageStats\{\d+-([\w.]+)#/g))
+          if (other !== APP) { others.add(other); shell(`cmd jobscheduler timeout ${other} || true`); }
+        await wait(500);
+      }
+      if (others.size) console.log('  made room for the look for alerts: ' + [...others].join(', '));
+    };
     check(/JOB #u0a\d+\/1[^\d]/.test(shell('dumpsys', 'jobscheduler', APP)), 'Android will look for alerts by itself');
-    job();
+    await job();
     await wait(4000);
     const before = (await state()).events;
     await tell('grid off');
@@ -119,10 +131,10 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     // Android 14: Playwright keeps the page awake there, so it learns of it before Android looks. The owner has not seen it all the same.
     // Android 15 and newer: by now the app has no network any more, and gets it back only for its look.
     await wait(6000);
-    const said = job();
-    const told = () => shell('dumpsys', 'notification', '--noredact');
-    if (!check(await until(async () => /The grid went off at \d/.test(told()), 60000), 'a notification when the grid goes'))
-      console.log([said, shell('logcat -d -s EcoInverter:I'), shell(`dumpsys jobscheduler ${APP} | tail -70`), shell('dumpsys netpolicy | tail -60')].join('\n---\n'));
+    await job();
+    const told = () => shell('dumpsys', 'notification', '--noredact'), look = () => (shell('logcat -d -s EcoInverter:I').match(/looked for news.*/g) || ['no look']).pop();
+    const grid = await until(async () => /The grid went off at \d/.test(told()));
+    check(grid, `a notification when the grid goes: ${look()}, ${jobState()}`);
     shell('cmd', 'statusbar', 'expand-notifications');
     await wait(2500);
     shot('8-notification');
