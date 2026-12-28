@@ -311,14 +311,19 @@ static std::map<int, int> simPull;
 
 void pinMode(int pin, int mode) { simPull[pin] = mode; }
 void gpio_set_pull_mode(gpio_num_t pin, gpio_pull_mode_t mode) { simPull[pin] = mode; }
-static float simVolts(int pin) {
+static bool simOnPin(int pin, float& v, float& r) {  // what hangs on it: a voltage behind kiloohms
   bool first = pin == simSender;
-  float v = 0, r = -1;  // what hangs on the pin: a voltage behind kiloohms
+  v = 0; r = -1;
   if (first && strchr("d1r", simWires)) { v = simOff ? 0 : simRests; r = simResistor + 0.3f; }
   if (first && simWires == '+') { v = 12; r = simResistor; }
   if (first && simWires == 'b') { v = 3.3f; r = 0.1f; }
   if ((first && simWires == '2') || (!first && simWires == 'r')) r = simResistor + simInput;
   if (!first && simWires == 'd') r = simInput;
+  return r >= 0;
+}
+static float simVolts(int pin) {
+  float v, r;
+  simOnPin(pin, v, r);
   int pull = simPull[pin];
   bool pulled = pull == INPUT_PULLUP || pull == INPUT_PULLDOWN;
   float up = pull == INPUT_PULLUP ? 3.3f : 0, at = r < 0 ? up : pulled ? (v * simPullK + up * r) / (r + simPullK) : v;
@@ -329,6 +334,8 @@ int digitalRead(int pin) { return pin == 0 ? !simBoot : simVolts(pin) > simThres
 int adc1_get_raw(adc1_channel_t pin) { return (int)fmaxf(0, fminf(4095, (simVolts(pin) * 1000 - 142) / 0.806f * simMeter)); }
 int analogRead(int pin) { simPull[pin] = INPUT; return adc1_get_raw(pin); }
 void SimUart::write(const uint8_t* d, size_t n) {
+  float v, r;
+  if (rx >= 0 && !simOnPin(rx, v, r) && simPull[rx] == GPIO_FLOATING) in.insert(in.end(), {'\x80', '\xFE', '\x00', '\x7E'});  // such a pin catches the hum of the mains
   if (!inverter || !strchr("db", simWires) || turned != (simWires == 'd') || rx != simSender || tx != 65 - simSender) return;
   for (char c : inverter->answer(std::string((const char*)d, n), rate)) in.push_back(c);
 }

@@ -21,11 +21,12 @@ function finder() {
   if (!s || s.ever) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('section'); box.id = 'finder'; body.prepend(box); }
   const w = s.wires || {}, pins = w.pins || [32, 33], felt = c => ({n: ['bad', 'nothing felt'], h: ['bad', 'positive voltage'], r: ['bad', 'no voltage on it']})[c] || ['good', 'wire felt'];
-  const why = w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
-    : w.a === 'h' || w.b === 'h' ? `Pin ${w.a === 'h' ? pins[0] : pins[1]} has a positive voltage. That is right only for a MAX3232 board. If the wire comes straight from the inverter, it is on the wrong contact of the plug: take it off.`
-    : w.a === 'r' || w.b === 'r' ? `Pin ${w.a === 'r' ? pins[0] : pins[1]} feels a wire, but no voltage on it. Is the inverter switched on? If it is, the resistor is in the wrong wire: take both wires off the ESP32, put the resistor into the other one, and connect that one first.`
-    : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Check the plug in the inverter and the two wires on the box.'
-    : w.a === 'n' || w.b === 'n' ? `Pin ${w.a === 'n' ? pins[1] : pins[0]} feels its wire, pin ${w.a === 'n' ? pins[0] : pins[1]} feels nothing. Connect that wire too, or check whether it is loose.`
+  const board = w.a === 'h' || w.b === 'h';  // a MAX3232, or a wrong wire
+  const why = !board && (w.a === 'r' || w.b === 'r') ? `Pin ${w.a === 'r' ? pins[0] : pins[1]} feels a wire, but no voltage on it. Is the inverter switched on? If it is, the resistor is in the wrong wire: take both wires off the ESP32, put the resistor into the other one, and connect that one first.`
+    : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Is the inverter switched on? Check its plug, and the wires on the ESP32.'
+    : !board && (w.a === 'n' || w.b === 'n') ? `Pin ${w.a === 'n' ? pins[1] : pins[0]} feels its wire, pin ${w.a === 'n' ? pins[0] : pins[1]} feels nothing. Connect that wire too. Is it connected already? Then it is loose, or the inverter is switched off.`
+    : w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
+    : board ? `Pin ${w.a === 'h' ? pins[0] : pins[1]} has a positive voltage. That is right only for a MAX3232 board. If the wire comes straight from the inverter, it is on the wrong contact of the plug: take it off.`
     : 'Both wires are felt, but the inverter does not answer. Is it switched on? Is the plug in the port marked RS232 or COM, and not in the one for the battery (BMS)?';
   paint(box, `<div class="panel"><h2>Looking for the inverter</h2><p>${why}</p><div class="wires">${[w.a, w.b].map((c, i) => `<div class="${felt(c)[0]}"><i></i><b>Pin ${pins[i]}</b><span>${felt(c)[1]}</span></div>`).join('')}</div><p class="dim">The box tries every language and both ways round, again and again. Nothing is changed in the inverter while it looks.</p></div>`);
 }
@@ -242,7 +243,8 @@ function pinDone(v) {
 // ---------- sheet and toast ----------
 
 function openSheet() { const d = $('#sheet'); if (!d.open) d.showModal(); d.scrollTop = 0; }
-function closeSheet() { edit = tedit = formed = null; if ($('#sheet').open) $('#sheet').close(); }
+let closedAt = 0;  // a sheet also closes by itself when it is done: a press of "back" at that moment must not leave the app
+function closeSheet(byBack) { edit = tedit = formed = null; if (!$('#sheet').open) return; $('#sheet').close(); if (byBack !== true) closedAt = Date.now(); }
 let toastTimer = 0;
 function toast(text, good) {
   const t = $('#toast');
@@ -291,7 +293,7 @@ const DO = {
   net: i => { const u = S.setup; u.other = i === 'other'; u.ssid = u.other ? '' : u.nets[+i][0]; u.text = ''; drawSetup(); }, setupsave: saveSetup, setupdone: () => { S.screen = ''; if (Phone && S.setup.done) return startPhone(); showTab('now'); },
   signout: () => { closeSheet(); const l = S.link; l.ask({action: 'logout'}); signOut(l); }, again: () => startServer(S.link.url, S.link.token),
   usebox: id => { S.link.box = id; store.set('box', id); if (Phone) keepPhone({box: id}); use(S.link); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
-  unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); closeSheet(); },
+  unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); if (Phone) keepPhone({server: '', token: ''}); closeSheet(); },
   mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
   notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
   copytext: () => { const t = $('#reporttext').value; if (Phone) return Phone.share(t); if (copyText(t)) toast('Copied', true); else $('#reporttext').select(); },
@@ -414,7 +416,7 @@ addEventListener('resize', () => { if (S.tab === 'energy' && !S.screen) { [$('#p
 // The phone's clock and signs on top are dark on a light page.
 function topColour() { if (Phone) Phone.bars(S.tab === 'now' && !S.screen ? !!$('#hero.day') : !matchMedia('(prefers-color-scheme:dark)').matches); }
 // The back button of the phone: true when the app used it.
-window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(); return true; } if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
+window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(true); return true; } if (Date.now() - closedAt < 900) return true; if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
 
 document.addEventListener('DOMContentLoaded', () => {
   const box = document.createElement('dialog');

@@ -75,7 +75,8 @@ class Wires : public Line {
     int rx = f.swapped ? PIN_B : PIN_A, tx = f.swapped ? PIN_A : PIN_B;
     INVERTER_SERIAL.setRxBufferSize(1024);
     INVERTER_SERIAL.begin(2400, SERIAL_8N1, rx, tx, f.direct);  // the last one turns the signal over
-    if (f.direct) gpio_set_pull_mode((gpio_num_t)rx, GPIO_FLOATING);  // the resistor alone sets the level
+    // With a wire the resistor alone sets the level. Without one the pin would catch the hum of the mains and take it for an answer.
+    if (f.direct) gpio_set_pull_mode((gpio_num_t)rx, (f.swapped ? f.b : f.a) == 'n' ? GPIO_PULLDOWN_ONLY : GPIO_FLOATING);
     gpio_set_drive_capability((gpio_num_t)tx, GPIO_DRIVE_CAP_0);    // weakest, harmless if it meets another output
   }
 

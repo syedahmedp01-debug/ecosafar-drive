@@ -99,8 +99,8 @@ Count the contacts: gold side facing you, cable down, 1 is on the left. A cable 
 | Pin 32 says after step 2 | Meaning |
 |---|---|
 | wire felt | right, go on |
-| no voltage on it | Is the inverter on? If it is, your port has 1 and 2 the other way round. Take wire 1 off, put the resistor into wire **2** and connect that one to GPIO 32. When the app says "wire felt", wire **1** goes to GPIO 33 without a resistor |
-| nothing felt | no contact. Check the resistor, the plug and GND. Still nothing: stop, the port is wired differently |
+| no voltage on it | Is the inverter on? If it is, your port has 1 and 2 the other way round. Take wire 1 off, put the resistor into wire **2** and connect that one to GPIO 32. When the app says "wire felt", wire **1** goes to GPIO 33 without a resistor. If wire 2 has no voltage either, stop: this is no RS232 port |
+| nothing felt | no contact, or the inverter is off. Check the resistor, the plug and GND. Still nothing: stop, the port is wired differently |
 | positive voltage | this wire carries a supply voltage. Take it off at once |
 
 If you happen to have a 1 kΩ resistor (brown, black, red), put it into the wire on GPIO 33. It isn't needed, but it protects that
@@ -137,7 +137,7 @@ settings as it found them. **Settings, Saved copy, Put them back** returns to th
 | The app says | Do this |
 |---|---|
 | No box in this Wi-Fi | Is the phone in the same Wi-Fi as the box? Some routers have a guest Wi-Fi that hides devices from each other. The box needs 2.4 GHz |
-| No wire is felt | plug, resistor, GND |
+| No wire is felt | Is the inverter on? Then plug, resistor, GND |
 | A wire is felt, but no voltage on it | the inverter is off, or the resistor is in the wrong wire, see step 3 |
 | Both wires are felt, but the inverter does not answer | Is the inverter on? Is the plug in RS232/COM and not in BMS? |
 | Something answers, but not in a language this box knows | **More, Copy the report**, and send it: it shows exactly what the inverter says |

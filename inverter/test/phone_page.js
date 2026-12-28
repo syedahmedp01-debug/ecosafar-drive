@@ -66,6 +66,9 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     check(await p.evaluate(() => goBack()) && !(await p.$('#sheet[open]')), 'closes the sheet first');
     check(await p.evaluate(() => goBack()) && await p.$('#hero'), 'then goes to the first page');
     check(await p.evaluate(() => goBack()) === false, 'then leaves the app');
+    check(await p.evaluate(() => { openSetting('output'); closeSheet(); return goBack(); }), 'but not when it comes just as a sheet has closed by itself');
+    await wait(1000);
+    check(await p.evaluate(() => goBack()) === false, 'a moment later it does');
     await tab(p, 'more');
     await p.click('[data-do="notify:low"]');
     check(world.remembered.alerts.low === 0 && world.remembered.alerts.fault === 1, 'an alert is switched off');

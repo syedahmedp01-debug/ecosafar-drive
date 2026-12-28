@@ -44,6 +44,20 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     await shot(p, '03-now');
   });
 
+  await part('what it says while the wires are connected', async () => {
+    const cases = [['nn', 'No wire is felt'], ['ln', 'Pin 32 feels its wire, pin 33 feels nothing'], ['nl', 'Pin 33 feels its wire, pin 32 feels nothing'], ['rn', 'Pin 32 feels a wire, but no voltage'],
+      ['rl', 'the resistor is in the wrong wire'], ['lr', 'Pin 33 feels a wire, but no voltage'], ['hn', 'Pin 32 has a positive voltage'], ['nh', 'Pin 33 has a positive voltage'], ['ll', 'Both wires are felt, but the inverter does not answer'],
+      ['ll', 'not in a language this box knows', true], ['hn', 'not in a language this box knows', true], ['ln', 'pin 33 feels nothing', true], ['nn', 'No wire is felt', true]];
+    const said = await p.evaluate(list => list.map(([ab, , heard]) => {
+      S.state = Object.assign({}, S.state, {ever: false, wires: {pins: [32, 33], a: ab[0], b: ab[1], heard: !!heard}});
+      finder();
+      return $('#finder p').textContent + '|' + [...document.querySelectorAll('#finder .wires .good')].length;
+    }), cases);
+    const wrong = cases.filter(([ab, words], i) => !said[i].includes(words) || +said[i].split('|')[1] !== ab.split('l').length - 1);
+    check(!wrong.length, 'the right advice for every way the wires can be ' + wrong.join(' ; '));
+    check(await until(async () => !(await p.$('#finder'))), 'which goes when the inverter is there');
+  });
+
   await part('changing settings', async () => {
     await p.reload();  // opened again later: the PIN is asked now
     await p.waitForSelector('#quick [data-do="open:output"]');

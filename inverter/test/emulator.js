@@ -4,7 +4,7 @@
 const {_android} = require('playwright'), {execFileSync, spawn} = require('child_process'), fs = require('fs'), http = require('http'), path = require('path');
 const [, , program, apk, shots] = process.argv, PORT = 80, APP = 'pk.ecosafar.inverter', STORE = path.join(shots, '..', 'emulator.store');
 let good = 0, bad = 0;
-const check = (ok, what) => { ok ? good++ : bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + what); return ok; };
+const check = (ok, what) => { ok ? good++ : bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + what); if (!ok) shot('failed-' + bad); return ok; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(400)) { const v = await f().catch(() => null); if (v) return v; } return null; };
 const adb = (...a) => execFileSync('adb', a, {encoding: 'utf8', maxBuffer: 1 << 26});
@@ -25,15 +25,23 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await until(() => get('/api/state'));
     await post('/api/setup', 'ssid=Home&pass=secret12');
     await tell('grid on');
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1');  // a slow computer: "Pixel Launcher isn't responding" would cover the app
+    shell('am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');  // it may be there already
     adb('install', '-r', apk);
     const api = +shell('getprop', 'ro.build.version.sdk');
     if (api >= 33) shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
-    shell('settings', 'put', 'global', 'hide_error_dialogs', '1');  // a slow computer: "Pixel Launcher isn't responding" would cover the app
     adb('logcat', '-c');
     const [device] = await _android.devices();
     device.setDefaultTimeout(60000);
-    const open = async (...more) => { shell('am', 'start', '-W', '-n', APP + '/.MainActivity', ...more); return (await device.webView({pkg: APP})).page(); };
+    const open = async () => {  // the newest page: Android builds the window anew when the phone's look changes
+      shell('am', 'start', '-W', '-n', APP + '/.MainActivity');
+      const any = await (await device.webView({pkg: APP})).page(), p = await until(async () => any.context().pages().filter(x => !x.isClosed()).pop());
+      await p.emulateMedia({colorScheme: null, reducedMotion: null, forcedColors: null, contrast: null});  // or Playwright makes every page a light one
+      return p;
+    };
     const text = async (p, sel) => (await p.textContent(sel)).replace(/\s+/g, ' ').trim();
+    const focus = () => (shell('dumpsys', 'window').match(/mCurrentFocus=.*/g) || []).join(' '), onTop = () => focus().includes(APP);
+    const back = async () => { if (!(await until(async () => onTop(), 10000))) console.log('  the app is not on top: ' + focus()); shell('input', 'keyevent', 'KEYCODE_BACK'); };
 
     let p = await open();
     check(await until(async () => (await text(p, '#page')).includes('My inverter10.0.2.2')), `Android ${api}: the app starts and finds the box in the Wi-Fi by itself`);
@@ -57,8 +65,13 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(await until(async () => (await text(p, '#sheet')).includes('The inverter confirms it')), 'a setting is changed with the PIN');
     check(JSON.parse(await get('/api/settings')).list.find(x => x.id === 'output').v === 0, 'and the inverter has it');
     shot('4-changed');
-    shell('input', 'keyevent', 'KEYCODE_BACK');
-    check(await until(async () => !(await p.$('#sheet[open]'))), 'back closes the sheet');
+    check(await until(async () => !(await p.$('#sheet[open]'))), 'after which the sheet closes by itself');
+    await p.click('#quick [data-do="open:output"]');
+    await p.waitForSelector('#sheet[open]');
+    await back();
+    check(await until(async () => !(await p.$('#sheet[open]'))), 'back closes a sheet');
+    await wait(1500);
+    check(onTop(), 'and not the app');
     await p.click('#nav [data-do="tab:energy"]');
     check(await until(async () => (await p.locator('#p1 path').count()) > 3), 'the curve of today');
     shot('5-energy');
@@ -74,10 +87,10 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await p.evaluate(() => document.querySelector('[data-do="notify:gridOff"]').scrollIntoView({block: 'center'}));
     await wait(500);
     shot('7-more');
-    shell('input', 'keyevent', 'KEYCODE_BACK');
+    await back();
     check(await until(async () => !!(await p.$('#hero'))), 'back goes to the first page');
-    shell('input', 'keyevent', 'KEYCODE_BACK');
-    check(await until(async () => !shell('dumpsys', 'activity', 'activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(APP))), 'and then leaves the app');
+    await back();
+    check(await until(async () => !onTop()), 'and then leaves the app');
 
     // the alerts, with the app closed
     const job = () => shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
@@ -93,18 +106,19 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     shell('cmd', 'statusbar', 'expand-notifications');
     await wait(2500);
     shot('8-notification');
-    shell('cmd', 'statusbar', 'collapse');
+    const place = await until(async () => { shell('uiautomator', 'dump', '/data/local/tmp/ui.xml'); return /The grid went off[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(shell('cat', '/data/local/tmp/ui.xml')); });
+    if (place) shell('input', 'tap', String(+place[1] + +place[3] >> 1), String(+place[2] + +place[4] >> 1)); else shell('cmd', 'statusbar', 'collapse');
+    check(place && await until(async () => onTop() && (await text(p, '#alerts')).includes('grid')), 'a touch on it opens the alerts');
     await tell('grid on');
-    p = await open('--es', 'tab', 'bell');
-    check(await until(async () => (await text(p, '#alerts')).includes('grid')), 'it opens the alerts');
+    await wait(2000);
     shot('9-alerts');
 
     // light and dark, and a new version for the box
     shell('cmd', 'uimode', 'night', 'yes');
-    await wait(4000);
+    await until(async () => p.isClosed());
     p = await open();
     check(await until(async () => (await text(p, '#pill')) === 'Live'), 'still there after a change to dark');
-    check(await p.evaluate(() => matchMedia('(prefers-color-scheme:dark)').matches), 'the page is dark too');
+    check(await p.evaluate(() => matchMedia('(prefers-color-scheme:dark)').matches), 'the page is dark too, like the phone: ' + shell('cmd', 'uimode', 'night').trim());
     await p.click('#nav [data-do="tab:set"]');
     await wait(1500);
     shot('10-dark');
@@ -118,11 +132,14 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await device.close();
   } catch (e) {
     check(false, e.stack);
-    shot('failed');
-    console.log(adb('logcat', '-d', '-t', '150'));
   } finally {
     over = true;
     if (box) box.kill();
+  }
+  if (bad) {
+    const all = adb('logcat', '-d');
+    fs.writeFileSync(path.join(shots, 'logcat.txt'), all);
+    console.log(all.split('\n').filter(l => /ecosafar|chromium|AndroidRuntime/.test(l)).slice(-80).join('\n'));
   }
   console.log(`${good} of ${good + bad} checks passed`);
   process.exit(bad ? 1 : 0);

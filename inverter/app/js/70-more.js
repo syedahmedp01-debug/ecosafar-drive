@@ -185,13 +185,13 @@ async function joinServer(v) {
   const r = await S.link.config({server: v.url, join: a.join});
   if (r.code === 'pin') forgetPin();
   if (!r.ok) return answer(r);
+  if (Phone) keepPhone({server: v.url, token: h.token, box: S.state.id});  // now: the box may take a while, and this phone may leave home meanwhile
   formNote('The box is calling the server');
   for (let i = 0; i < 24; i++) {
     await wait(2500);
     try { S.state = await S.link.state(); } catch (e) { continue; }
     const n = S.state.net || {};
     if (n.state === 'ok') {
-      if (Phone) keepPhone({server: v.url, token: h.token, box: S.state.id});
       toast('Connected to your server', true);
       draw();
       return;
