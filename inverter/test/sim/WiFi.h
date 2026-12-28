@@ -1,4 +1,5 @@
 #pragma once
+#include <stdlib.h>
 #include "Arduino.h"
 #define WL_CONNECTED 3
 #define WIFI_AP_STA 3
@@ -11,7 +12,7 @@ struct SimWifi {
   int state = 0, scan = WIFI_SCAN_FAILED;
   std::string joined;
   int status() { return state; }
-  IPAddress localIP() { return {"127.0.0.1"}; }
+  IPAddress localIP() { return {getenv("SIM_IP") ? getenv("SIM_IP") : "127.0.0.1"}; }
   IPAddress softAPIP() { return {"192.168.4.1"}; }
   int RSSI() { return -58; }
   int softAPgetStationNum() { return 0; }

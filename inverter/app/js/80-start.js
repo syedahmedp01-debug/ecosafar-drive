@@ -20,9 +20,10 @@ function finder() {
   let box = $('#finder');
   if (!s || s.ever) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('section'); box.id = 'finder'; body.prepend(box); }
-  const w = s.wires || {}, pins = w.pins || [16, 17], felt = c => c === 'n' ? ['bad', 'nothing felt'] : c === 'h' ? ['bad', 'positive voltage'] : ['good', 'wire felt'];
+  const w = s.wires || {}, pins = w.pins || [32, 33], felt = c => ({n: ['bad', 'nothing felt'], h: ['bad', 'positive voltage'], r: ['bad', 'no voltage on it']})[c] || ['good', 'wire felt'];
   const why = w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
     : w.a === 'h' || w.b === 'h' ? `Pin ${w.a === 'h' ? pins[0] : pins[1]} has a positive voltage. That is right only for a MAX3232 board. If the wire comes straight from the inverter, it is on the wrong contact of the plug: take it off.`
+    : w.a === 'r' || w.b === 'r' ? `Pin ${w.a === 'r' ? pins[0] : pins[1]} feels a wire, but no voltage on it. Is the inverter switched on? If it is, the resistor is in the wrong wire: take both wires off the ESP32, put the resistor into the other one, and connect that one first.`
     : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Check the plug in the inverter and the two wires on the box.'
     : w.a === 'n' || w.b === 'n' ? `Pin ${w.a === 'n' ? pins[1] : pins[0]} feels its wire, pin ${w.a === 'n' ? pins[0] : pins[1]} feels nothing. Connect that wire too, or check whether it is loose.`
     : 'Both wires are felt, but the inverter does not answer. Is it switched on? Is the plug in the port marked RS232 or COM, and not in the one for the battery (BMS)?';

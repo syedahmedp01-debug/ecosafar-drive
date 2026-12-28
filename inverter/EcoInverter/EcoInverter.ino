@@ -128,7 +128,10 @@ static void handleReport() {
   j.open('{');
   writeBox(j);
   engine.writeState(j);
-  j.key("replies");
+  Felt f = engine.wires.felt();
+  j.key("millivolts").open('[');
+  for (int v : f.mv) j.whole(v);
+  j.close(']').key("replies");
   engine.wires.report(j);
   sendJson(200, j.close('}').s);
 }
@@ -270,7 +273,7 @@ static void keepWifi() {
   uint32_t now = millis();
   if (WiFi.status() == WL_CONNECTED) {
     if (!onlineSince) {
-      onlineSince = now | 1;
+      onlineSince = stamp(now);
       if (!mdnsOn && MDNS.begin("inverter")) {
         MDNS.addService("http", "tcp", 80);
         mdnsOn = true;
@@ -312,7 +315,7 @@ static void answerFinder() {
 static void watchBootButton() {  // held for 5 seconds: forget Wi-Fi and PIN
   static uint32_t down = 0;
   if (digitalRead(PIN_BOOT) == HIGH) { down = 0; return; }
-  if (!down) down = millis() | 1;
+  if (!down) down = stamp();
   if (millis() - down > 5000) {
     prefs.remove("ssid");
     prefs.remove("pass");

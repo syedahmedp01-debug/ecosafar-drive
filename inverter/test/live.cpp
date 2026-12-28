@@ -88,7 +88,7 @@ int main(int n, char** arg) {
   else if (kind == "old") made = new Axpert(Axpert::Old);
   else { auto a = new Axpert(Axpert::Twin); a->output = 2; a->charger = 1; a->maxTotal = 80; made = a; }
   inverter = made;
-  simSender = 17;
+  simSender = 33;  // the other way round than in the guide
   setenv("TZ", "PKT-5", 1);
   tzset();
   struct timeval real;

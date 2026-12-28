@@ -288,7 +288,7 @@ class Engine {
   Smg smg;
   Driver* driver = nullptr;  // changed only by the serial task, while holding lineLock
   const char* driverName = "";
-  bool linked = false, everLinked = false, heard = false;
+  bool linked = false, everLinked = false, heard = false, answered = false;
   std::atomic<bool> restoring{false}, wantSettings{false};
   int fails = 0, searches = 0;
   uint32_t round = 0, liveAt = 0, settingsAt = 0, infoAt = 0, clockAt = 0, savedAt = 0, settingsRev = 0, eventSeq = 0;
@@ -320,6 +320,7 @@ class Engine {
     wires.open();
     for (int i = 0; i < 3; i++) {
       if (!all[i]->detect(wires)) continue;
+      wires.works();
       driver = all[i];
       Hold d(data);
       driverName = names[i];
@@ -331,12 +332,11 @@ class Engine {
       break;
     }
     if (!driver) {
-      bool any = wires.anyReply();
+      bool before = answered;
+      answered = wires.answered();
       Hold d(data);
-      heard = any;
-      return;
+      heard = answered || before;  // every second round has the wires the wrong way round
     }
-    wires.forget();
   }
 
   void lose() {
@@ -391,6 +391,7 @@ class Engine {
       }
       gridCandidate = gridIs;
     }
+    if (found) wires.forget(true);  // what was tried before
     if (found && searches++) note("found", driverName);
     if (gridJust) note(gridIs ? "gridOn" : "gridOff", "");
     if (isfinite(l.battPct)) {
@@ -525,13 +526,13 @@ class Engine {
           settimeofday(&tv, nullptr);
         } else if (t && keepClock && labs((long)(theirs - (time_t)t)) > 90 && (!clockAt || millis() - clockAt > 72000000)) {
           driver->setClock(wires, now);
-          clockAt = millis() | 1;  // at most once a day, should the inverter not keep it
+          clockAt = stamp();  // at most once a day, should the inverter not keep it
         }
       }
     }
     Hold h(data);
     info = i;
-    infoAt = millis() | 1;
+    infoAt = stamp();
   }
 
   // ---------- changes ----------

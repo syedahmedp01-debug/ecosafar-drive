@@ -22,7 +22,7 @@ Axpert, InfiniSolar V and SMG families).
 |---|---|
 | ESP32 board | the plain ESP32 (ESP32-WROOM-32, "DevKit", 30 or 38 pins) |
 | Cut LAN cable | one end with its plug, under 2 m |
-| **One resistor, 47 kΩ** | yellow, violet, orange. 22 kΩ to 100 kΩ also works. A few rupees, or from any old circuit board |
+| **One resistor, 47 kΩ** | yellow, violet, orange. 33 kΩ to 68 kΩ also works. A few rupees, or from any old circuit board |
 | USB phone charger, 5 V | powers the ESP32 |
 
 No MAX3232 board and nothing else. (If you have one, it also works: the box notices it.)
@@ -55,7 +55,8 @@ On a computer, with no wire on the ESP32 except USB:
 
 *Arduino IDE:* install the boards "esp32 by Espressif Systems", open `EcoInverter/EcoInverter.ino`, choose your board and
 the partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)", then Upload. No extra libraries.
-On a C3 or C6 the two wires go to GPIO 4 and 5 instead of 16 and 17.
+On an S2 or S3 the two wires go to GPIO 16 and 17 instead of 32 and 33, on a C3 or C6 to GPIO 4 and 5. Only the plain ESP32 can
+measure the wires as described in step 3, so with the others check them with a multimeter first.
 
 ## 2. Put it into your Wi-Fi
 
@@ -76,8 +77,8 @@ The app now says "Looking for the inverter" and "nothing felt" for both pins. Th
 | RJ45 contact | Colour (T-568B) | Goes to |
 |---|---|---|
 | **8** ground | brown | ESP32 **GND** |
-| **1** the inverter sends | white-orange | **resistor**, then ESP32 **GPIO 16** (RX2) |
-| **2** the inverter listens | orange | ESP32 **GPIO 17** (TX2) |
+| **1** the inverter sends | white-orange | **resistor**, then ESP32 **GPIO 32** (D32) |
+| **2** the inverter listens | orange | ESP32 **GPIO 33** (D33) |
 | 3, 4, 5, 6, 7 | the rest | nothing. Tape each one by itself, some can carry 12 V |
 
 Count the contacts: gold side facing you, cable down, 1 is on the left. A cable that came with the inverter often has other colours.
@@ -91,17 +92,19 @@ Count the contacts: gold side facing you, cable down, 1 is on the left. A cable 
 1. **If you have a multimeter, first of all, without the ESP32:** put the plug into the RS232 port of the running inverter. Meter on
    DC volts, black probe on wire 8, red probe on wire 1. It must show **-5 to -12 V**. Wire 2 shows about 0 V. If wire 2 has the
    negative voltage instead, the two are the other way round: then the resistor goes into wire 2. If neither has it, stop.
-2. Connect wire **8** to GND and wire **1**, through the resistor, to GPIO 16. The app must say **"wire felt"** for pin 16.
-3. Only then connect wire **2** to GPIO 17. Within a minute the app shows your inverter.
+2. With the inverter running, connect wire **8** to GND and wire **1**, through the resistor, to GPIO 32. The ESP32 measures the
+   wire. The app must say **"wire felt"** for pin 32.
+3. Only then connect wire **2** to GPIO 33. Within a minute the app shows your inverter.
 
-| Pin 16 says after step 2 | Meaning |
+| Pin 32 says after step 2 | Meaning |
 |---|---|
 | wire felt | right, go on |
-| nothing felt | no contact, or not the sending wire. Check the resistor and the plug. Still nothing: stop, don't connect wire 2. The port is wired differently |
+| no voltage on it | Is the inverter on? If it is, your port has 1 and 2 the other way round. Take wire 1 off, put the resistor into wire **2** and connect that one to GPIO 32. When the app says "wire felt", wire **1** goes to GPIO 33 without a resistor |
+| nothing felt | no contact. Check the resistor, the plug and GND. Still nothing: stop, the port is wired differently |
 | positive voltage | this wire carries a supply voltage. Take it off at once |
 
-If you happen to have a 1 kΩ resistor (brown, black, red), put it into wire 2. It isn't needed, but then a port that is
-wired differently can't hurt the ESP32 there either.
+If you happen to have a 1 kΩ resistor (brown, black, red), put it into the wire on GPIO 33. It isn't needed, but it protects that
+pin too if two wires are ever mixed up.
 
 ## 4. From anywhere: your own server
 
@@ -135,6 +138,7 @@ settings as it found them. **Settings, Saved copy, Put them back** returns to th
 |---|---|
 | No box in this Wi-Fi | Is the phone in the same Wi-Fi as the box? Some routers have a guest Wi-Fi that hides devices from each other. The box needs 2.4 GHz |
 | No wire is felt | plug, resistor, GND |
+| A wire is felt, but no voltage on it | the inverter is off, or the resistor is in the wrong wire, see step 3 |
 | Both wires are felt, but the inverter does not answer | Is the inverter on? Is the plug in RS232/COM and not in BMS? |
 | Something answers, but not in a language this box knows | **More, Copy the report**, and send it: it shows exactly what the inverter says |
 | Wrong PIN, forgotten PIN, new router | hold BOOT on the ESP32 for 5 seconds: Wi-Fi and PIN are erased, history and server stay |

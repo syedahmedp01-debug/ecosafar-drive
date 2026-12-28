@@ -1,8 +1,8 @@
 // The finished app on an Android emulator, with the real firmware (live.cpp) on the computer as its box.
 //   node emulator.js <the program made from live.cpp> <the app, .apk> <folder for screenshots>
-// The emulator reaches the computer at 10.0.2.2.
+// The emulator reaches the computer at 10.0.2.2, and the box has to be at port 80 there, like a real one.
 const {_android} = require('playwright'), {execFileSync, spawn} = require('child_process'), fs = require('fs'), http = require('http'), path = require('path');
-const [, , program, apk, shots] = process.argv, PORT = 8200, APP = 'pk.ecosafar.inverter', STORE = path.join(shots, '..', 'emulator.store');
+const [, , program, apk, shots] = process.argv, PORT = 80, APP = 'pk.ecosafar.inverter', STORE = path.join(shots, '..', 'emulator.store');
 let good = 0, bad = 0;
 const check = (ok, what) => { ok ? good++ : bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + what); return ok; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -19,7 +19,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
   fs.mkdirSync(shots, {recursive: true});
   fs.rmSync(STORE, {force: true});
   let over = false, log = '', box;
-  const boxOn = () => { box = spawn(program, ['twin', '5'], {env: Object.assign({}, process.env, {SIM_PORT: String(PORT), SIM_SERVER: '1', SIM_STORE: STORE}), stdio: ['pipe', 'ignore', 'pipe']}); box.stderr.on('data', d => { log += d; }); box.on('exit', () => over || setTimeout(boxOn, 700)); };  // it starts again after an update
+  const boxOn = () => { box = spawn(program, ['twin', '5'], {env: Object.assign({}, process.env, {SIM_PORT: String(PORT), SIM_IP: '10.0.2.2', SIM_SERVER: '1', SIM_STORE: STORE}), stdio: ['pipe', 'ignore', 'pipe']}); box.stderr.on('data', d => { log += d; }); box.on('exit', () => over || setTimeout(boxOn, 700)); };  // it starts again after an update
   boxOn();
   try {
     await until(() => get('/api/state'));
@@ -28,6 +28,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     adb('install', '-r', apk);
     const api = +shell('getprop', 'ro.build.version.sdk');
     if (api >= 33) shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1');  // a slow computer: "Pixel Launcher isn't responding" would cover the app
     adb('logcat', '-c');
     const [device] = await _android.devices();
     device.setDefaultTimeout(60000);
@@ -35,11 +36,9 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     const text = async (p, sel) => (await p.textContent(sel)).replace(/\s+/g, ' ').trim();
 
     let p = await open();
-    check(await until(async () => (await text(p, '#page')).includes('No box in this Wi-Fi')), `Android ${api}: the app starts and has looked for a box`);
+    check(await until(async () => (await text(p, '#page')).includes('My inverter10.0.2.2')), `Android ${api}: the app starts and finds the box in the Wi-Fi by itself`);
     shot('1-find');
-    await p.fill('#addr', '10.0.2.2:' + PORT);
-    await p.evaluate(() => document.activeElement.blur());
-    await p.click('[data-do=byaddress]');
+    await p.click('[data-do="found:0"]');
     check(await until(async () => (await text(p, '#pill')) === 'Live'), 'shows the inverter live');
     const now = await state();
     check(Math.abs(parseInt(await text(p, '#v-batt')) - now.live.soc) <= 1, 'the same battery as in the inverter');

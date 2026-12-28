@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 OUT=${1:-$(mktemp -d)}
 mkdir -p "$OUT/phone" "$OUT/shots"
-python3 build.py --check || exit 1
+python3 build.py --check && python3 build.py > /dev/null || exit 1  # the second writes the phone app's page, which is not in git
 g++ -std=c++17 -O1 -Wall -Wextra -I test/sim -o "$OUT/firmware_test" test/firmware_test.cpp && g++ -std=c++17 -O1 -Wall -DSIM_NET -I test/sim -o "$OUT/live" test/live.cpp || exit 1
 declare -A RUNS
 start() { local n=$1; shift; "$@" > "$OUT/$n.log" 2>&1 & RUNS[$n]=$!; }

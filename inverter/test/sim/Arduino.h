@@ -105,6 +105,7 @@ inline void vTaskDelay(uint32_t ms) { delay(ms); }
 
 // ---------- pins and serial ports ----------
 int digitalRead(int pin);
+int analogRead(int pin);
 void pinMode(int pin, int mode);
 struct SimLog {
   void begin(int) {}

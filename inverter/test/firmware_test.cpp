@@ -31,7 +31,7 @@ static void restart() {
   pinFails = 0;
   setup();
 }
-static void fresh(Pretend* i, char w = 'd', int sender = 16) {
+static void fresh(Pretend* i, char w = 'd', int sender = 32) {
   simStore.m.clear();
   simClock = -1;
   WiFi = SimWifi();
@@ -136,14 +136,48 @@ static void frames() {
   SAME(Smg::withCrc(RAW("\x01\x10\x01\x40\x00\x01\x02\x08\x98")), RAW("\x01\x10\x01\x40\x00\x01\x02\x08\x98\xBE\x3A"));
 }
 
-// ---------- 2. finding every inverter over every way of wiring ----------
+// ---------- 2. what the pins feel, whatever the parts are like, and finding every inverter over every way of wiring ----------
+
+static std::string feels(int resistorOn) {  // for each way of wiring: the letter of the pin with the resistor, then of the other
+  std::string all;
+  for (const char* w : {"d", "1", "n", "2", "d off", "r", "+", "b"}) {
+    simWires = w[0]; simOff = w[1]; simSender = resistorOn;
+    Wires x;
+    x.begin();
+    x.open();
+    Felt f = x.felt();
+    if (!all.empty()) all += ' ';
+    all += resistorOn == PIN_A ? std::string{f.a, f.b} : std::string{f.b, f.a};
+  }
+  simOff = false;
+  return all;
+}
+
+static void feeling() {
+  const std::string right = "ll ln nn rn rl lr hn hn";
+  for (int pin : {PIN_A, PIN_B}) for (float rests : {-5.0f, -12.0f}) for (float r : {33.0f, 47.0f, 68.0f}) for (float in : {3.0f, 7.0f}) for (float pull : {30.0f, 80.0f})
+    for (float limit : {0.83f, 2.47f}) for (float meter : {0.92f, 1.08f}) {
+      simRests = rests; simResistor = r; simInput = in; simPullK = pull; simThreshold = limit; simMeter = meter;
+      SAME(feels(pin), right);
+    }
+  simUsual();
+  simHum = 0.4f;
+  SAME(feels(PIN_A), right);
+  simUsual();
+}
+
+static uint32_t untilLinked() {
+  uint64_t from = simMs;
+  while (simMs - from < 90000 && !has(state(), "\"linked\":true")) engine.step();
+  return (uint32_t)(simMs - from);
+}
 
 static void finding() {
   Axpert max2(Axpert::Max2), old(Axpert::Old), twin(Axpert::Twin);
   Infini infini;
   Registers modbus;
   struct { Pretend* i; const char* name; } all[] = {{&max2, "PI30"}, {&old, "PI30"}, {&twin, "PI30"}, {&infini, "PI18"}, {&modbus, "Modbus"}};
-  for (auto& a : all) for (char w : {'d', 'b'}) for (int sender : {16, 17}) {
+  for (auto& a : all) for (char w : {'d', 'b'}) for (int sender : {32, 33}) {
     a.i->orders.clear();
     fresh(a.i, w, sender);
     run(40000);
@@ -154,6 +188,17 @@ static void finding() {
     CHECK(field(s, "loadW") == "751" && field(s, "battV") == "54.5" && field(s, "soc") == "83" && settingsNow().size() > 15);
     CHECK(a.i->orders.empty());  // only questions were asked
   }
+  // The way of the guide is tried first, and after a loss the way that worked.
+  fresh(&max2);
+  uint32_t first = untilLinked();
+  fresh(&max2, 'd', 33);
+  uint32_t second = untilLinked();
+  inverter = nullptr;
+  while (has(state(), "\"linked\":true")) engine.step();
+  inverter = &max2;
+  uint32_t again = untilLinked();
+  printf("  linked after %u ms, the other way round after %u ms, again after a loss after %u ms\n", first, second, again);
+  CHECK(first < 4000 && second < 25000 && again < 4000);
   // Nothing connected, one wire loose, switched off, and an inverter that is switched on later.
   fresh(&max2, 'n');
   run(30000);
@@ -177,9 +222,12 @@ static void finding() {
   for (int i = 0; i < 60; i++) {
     engine.step();
     std::string s = state();
-    CHECK(has(s, "\"linked\":false") && has(s, "\"ever\":false") && !has(s, "\"live\""));
+    CHECK(has(s, "\"linked\":false") && has(s, "\"ever\":false") && !has(s, "\"live\"") && (i < 3 || has(s, "\"heard\":true")));
+    if (i >= 3) CHECK(has(web.get("/api/report"), "\"QPIGS\":\"NAK\""));
   }
-  CHECK(has(state(), "\"heard\":true") && has(web.get("/api/report"), "QPIGS") && has(web.get("/api/report"), "NAK"));
+  inverter = nullptr;
+  run(40000);
+  CHECK(has(state(), "\"heard\":false") && has(web.get("/api/report"), "\"QPIGS\":\"NAK\""));
   CHECK(!has(web.get("/api/events"), "lost") && !has(web.get("/api/events"), "found"));
 }
 
@@ -547,14 +595,40 @@ static void access() {
   CHECK(has(upload(program, "1111"), "\"pin\"") && Update.got.empty());
   CHECK(has(upload("not a program", "8642"), "badfile") && has(upload(program, "8642"), "done") && Update.installed && Update.got == program);
 
-  // The BOOT button gives the box back to someone who forgot the PIN, but keeps the history.
+  auto loops = [](uint32_t ms) { for (uint64_t end = simMs + ms; simMs < end && !ESP.restarted;) loop(); return ESP.restarted; };
+  CHECK(!loops(500) && loops(2000));  // it starts again with the new program, but answers first
+  ESP.restarted = false;
+  restartAt = 0;
+  restart();
+
+  // The BOOT button gives the box back to someone who forgot the PIN, but keeps the history. A short touch does nothing.
+  for (int i = 0; i < 4; i++) {
+    simMs += 1000 - simMs % 1000 + i;
+    simBoot = true;
+    CHECK(!loops(4000));
+    simBoot = false;
+    CHECK(!loops(100));
+  }
+  CHECK(has(state(), "\"setup\":true"));
   simBoot = true;
-  for (int i = 0; i < 4000 && !ESP.restarted; i++) loop();
+  CHECK(loops(6000));
   simBoot = false;
-  CHECK(ESP.restarted);
   ESP.restarted = false;
   restart();
   CHECK(has(state(), "\"setup\":false") && has(state(), "\"name\":\"Ghar\""));
+
+  // After the set-up its own Wi-Fi stays for two more minutes, so the phone in it can read the new address.
+  for (int i = 0; i < 4; i++) {
+    fresh(&a);
+    loops(1000);
+    CHECK(apOn);
+    simMs += 1000 - simMs % 1000 + i;
+    web.post("/api/setup", "ssid=Home&pass=password1", "1234");
+    loops(100000);
+    CHECK(apOn && has(state(), "\"online\":true"));
+    loops(30000);
+    CHECK(!apOn);
+  }
 }
 
 // ---------- 7. the link to the server ----------
@@ -655,7 +729,7 @@ static void internet() {
 int main() {
   setenv("TZ", "PKT-5", 1);
   tzset();
-  struct { const char* name; void (*run)(); } parts[] = {{"frames", frames}, {"finding the inverter", finding}, {"settings", settings}, {"energy and history", energy},
+  struct { const char* name; void (*run)(); } parts[] = {{"frames", frames}, {"feeling the wires", feeling}, {"finding the inverter", finding}, {"settings", settings}, {"energy and history", energy},
                                                          {"events", events}, {"timers", timers}, {"copy and restore", copies}, {"access", access}, {"internet", internet}};
   for (auto& p : parts) {
     int b = bad, c = checks;

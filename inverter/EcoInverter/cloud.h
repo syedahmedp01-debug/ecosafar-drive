@@ -212,7 +212,7 @@ class Cloud {
     }
     Hold h(lock);
     state = "ok";
-    goodAt = millis() | 1;
+    goodAt = stamp();
     return results.empty() ? wait : 2;  // report soon what was done
   }
 };

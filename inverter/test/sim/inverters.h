@@ -2,6 +2,8 @@
 #pragma once
 #include "Arduino.h"
 #include "Preferences.h"
+#include "driver/adc.h"
+#include "driver/gpio.h"
 #include "../../EcoInverter/model.h"
 
 struct Power {  // what "happens" in the house
@@ -294,21 +296,40 @@ struct Registers : Pretend {  // Modbus
 // ---------- the wires ----------
 
 static Pretend* inverter = nullptr;  // nullptr: switched off
-static char simWires = 'd';          // d direct with the resistor, b MAX3232 board, 1 only the sending wire, n nothing
-static int simSender = 16;           // the ESP32 pin with the inverter's sending wire
+// d direct with the resistor, b MAX3232 board, 1 only the sending wire, n nothing. Wrong: 2 only the listening wire, behind the
+// resistor, r a resistor in both, + a supply of 12 V behind the resistor
+static char simWires = 'd';
+static int simSender = 32;           // the ESP32 pin with the wire that has the resistor (or with the board's output)
+// Volts: the sending wire at rest, the ESP32's limit between low and high (somewhere from 0.83 to 2.47), hum from the mains.
+// Kiloohms: the resistor, the inverter's input, the ESP32's pull-ups. And how much the ESP32's meter is wrong.
+static float simRests, simThreshold, simHum, simResistor, simInput, simPullK, simMeter;
+static void simUsual() { simRests = -9; simThreshold = 1.65f; simHum = 0; simResistor = 47; simInput = 5; simPullK = 45; simMeter = 1; }
+static const bool simStarted = (simUsual(), true);
+static bool simOff = false;          // without power the sending wire has no voltage
 static bool simBoot = false;         // BOOT button held
 static std::map<int, int> simPull;
 
 void pinMode(int pin, int mode) { simPull[pin] = mode; }
-int digitalRead(int pin) {
-  if (pin == 0) return simBoot ? LOW : HIGH;
-  bool sender = pin == simSender;
-  if (simWires == 'd' || (simWires == '1' && sender)) return LOW;  // -9 V behind the resistor, or the 5k of the inverter's input
-  if (simWires == 'b' && sender) return HIGH;
-  return simPull[pin] == INPUT_PULLUP ? HIGH : LOW;
+void gpio_set_pull_mode(gpio_num_t pin, gpio_pull_mode_t mode) { simPull[pin] = mode; }
+static float simVolts(int pin) {
+  bool first = pin == simSender;
+  float v = 0, r = -1;  // what hangs on the pin: a voltage behind kiloohms
+  if (first && strchr("d1r", simWires)) { v = simOff ? 0 : simRests; r = simResistor + 0.3f; }
+  if (first && simWires == '+') { v = 12; r = simResistor; }
+  if (first && simWires == 'b') { v = 3.3f; r = 0.1f; }
+  if ((first && simWires == '2') || (!first && simWires == 'r')) r = simResistor + simInput;
+  if (!first && simWires == 'd') r = simInput;
+  int pull = simPull[pin];
+  bool pulled = pull == INPUT_PULLUP || pull == INPUT_PULLDOWN;
+  float up = pull == INPUT_PULLUP ? 3.3f : 0, at = r < 0 ? up : pulled ? (v * simPullK + up * r) / (r + simPullK) : v;
+  if (pulled) at += simHum * sinf(millis() * 0.314f);  // 50 Hz
+  return fmaxf(-0.5f, fminf(3.8f, at));  // the pin's own protection
 }
+int digitalRead(int pin) { return pin == 0 ? !simBoot : simVolts(pin) > simThreshold; }
+int adc1_get_raw(adc1_channel_t pin) { return (int)fmaxf(0, fminf(4095, (simVolts(pin) * 1000 - 142) / 0.806f * simMeter)); }
+int analogRead(int pin) { simPull[pin] = INPUT; return adc1_get_raw(pin); }
 void SimUart::write(const uint8_t* d, size_t n) {
-  if (!inverter || simWires == 'n' || simWires == '1' || turned != (simWires == 'd') || rx != simSender || tx != 33 - simSender) return;
+  if (!inverter || !strchr("db", simWires) || turned != (simWires == 'd') || rx != simSender || tx != 65 - simSender) return;
   for (char c : inverter->answer(std::string((const char*)d, n), rate)) in.push_back(c);
 }
 
