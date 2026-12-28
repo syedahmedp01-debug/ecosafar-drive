@@ -22,7 +22,7 @@ function finder() {
   if (!box) { box = document.createElement('section'); box.id = 'finder'; body.prepend(box); }
   const w = s.wires || {}, pins = w.pins || [32, 33], felt = c => ({n: ['bad', 'nothing felt'], h: ['bad', 'positive voltage'], r: ['bad', 'no voltage on it']})[c] || ['good', 'wire felt'];
   const board = w.a === 'h' || w.b === 'h';  // a MAX3232, or a wrong wire
-  const why = !board && (w.a === 'r' || w.b === 'r') ? `Pin ${w.a === 'r' ? pins[0] : pins[1]} feels a wire, but no voltage on it. Is the inverter switched on? If it is, the resistor is in the wrong wire: take both wires off the ESP32, put the resistor into the other one, and connect that one first.`
+  const why = !board && (w.a === 'r' || w.b === 'r') ? `Pin ${w.a === 'r' ? pins[0] : pins[1]} feels a wire, but no voltage on it. Is the inverter switched on? If it is, the resistor is probably in the wrong wire: take both wires off the ESP32, put the resistor into the other one, and connect that one first. If that one has no voltage either, put the resistor back into wire 1 and connect both.`
     : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Is the inverter switched on? Check its plug, and the wires on the ESP32.'
     : !board && (w.a === 'n' || w.b === 'n') ? `Pin ${w.a === 'n' ? pins[1] : pins[0]} feels its wire, pin ${w.a === 'n' ? pins[0] : pins[1]} feels nothing. Connect that wire too. Is it connected already? Then it is loose, or the inverter is switched off.`
     : w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
@@ -413,8 +413,15 @@ document.addEventListener('visibilitychange', async () => {
   changeOver(1);
 });
 addEventListener('resize', () => { if (S.tab === 'energy' && !S.screen) { [$('#p1'), $('#p2')].forEach(p => p && (p._html = '')); drawEnergy(); } });
-// The phone's clock and signs on top are dark on a light page.
-function topColour() { if (Phone) Phone.bars(S.tab === 'now' && !S.screen ? !!$('#hero.day') : !matchMedia('(prefers-color-scheme:dark)').matches); }
+// The phone's clock and signs on top are dark on a light page, and on the sky by day.
+let topIs = null;
+function topColour() {
+  if (!Phone) return;
+  const h = $('#hero'), sky = h && innerWidth < 860 && h.getBoundingClientRect().bottom > 30;
+  const light = sky ? h.classList.contains('day') : !matchMedia('(prefers-color-scheme:dark)').matches;
+  if (light !== topIs) Phone.bars(topIs = light);
+}
+addEventListener('scroll', topColour, {passive: true});
 // The back button of the phone: true when the app used it.
 window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(true); return true; } if (Date.now() - closedAt < 900) return true; if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
 

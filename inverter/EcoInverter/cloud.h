@@ -39,7 +39,7 @@ class Cloud {
     store.putString("join", join.c_str());
     store.putString("token", "");
     state = url.empty() ? "off" : "waiting";
-    nextAt = 0;
+    waitMs = 0;
   }
 
   void writeState(Json& j) {
@@ -52,13 +52,15 @@ class Cloud {
   // One round of the internet task.
   void step() {
     std::string to, tok, code;
+    bool due;
     {
       Hold h(lock);
       to = url; tok = token; code = join;
+      due = millis() - triedAt >= waitMs;
     }
     // An event does not wait for its turn: when the grid goes, the router may have only seconds left.
     bool news = goodAt && !fails && engine.lastEvent() != sentEvent && millis() - goodAt > 3000;
-    if (to.empty() || (tok.empty() && code.empty()) || WiFi.status() != WL_CONNECTED || ((int32_t)(millis() - nextAt) < 0 && !news)) {
+    if (to.empty() || (tok.empty() && code.empty()) || WiFi.status() != WL_CONNECTED || (!due && !news)) {
       vTaskDelay(pdMS_TO_TICKS(500));
       return;
     }
@@ -75,7 +77,7 @@ class Cloud {
       fails++;
     }
     Hold h(lock);
-    if (url == to) nextAt = millis() + wait * 1000;
+    if (url == to) { triedAt = millis(); waitMs = wait * 1000; }
   }
 
  private:
@@ -83,7 +85,7 @@ class Cloud {
   Preferences store;
   SemaphoreHandle_t lock = nullptr;
   std::string url, token, join, state = "off";
-  uint32_t nextAt = 0, goodAt = 0, have = 0, sentRev = 0, sentEvent = 0, daysAt = 0, tryEvent = 0, tryRev = 0;
+  uint32_t triedAt = 0, waitMs = 0, goodAt = 0, have = 0, sentRev = 0, sentEvent = 0, daysAt = 0, tryEvent = 0, tryRev = 0;
   bool wantSettings = true, sentDays = false;
   int fails = 0;
   struct Result { std::string cmd, code, ref; };

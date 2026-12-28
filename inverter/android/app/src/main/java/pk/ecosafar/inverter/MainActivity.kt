@@ -40,7 +40,7 @@ class MainActivity : Activity() {
     private lateinit var frame: FrameLayout
     private lateinit var web: WebView
     private val pool = Executors.newCachedThreadPool()
-    private var edges = 0 to 0  // the height of the status bar and of the navigation bar, in the page's pixels
+    @Volatile private var edges = 0 to 0  // the height of the status bar and of the navigation bar, in the page's pixels
     private var joining: ConnectivityManager.NetworkCallback? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -64,7 +64,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getStringExtra("tab") == "bell") web.evaluateJavascript("S.link&&!S.screen&&showTab('bell')", null)
+        if (intent.getStringExtra("tab") == "bell") web.evaluateJavascript("window.goBack&&(S.link&&!S.screen?showTab('bell'):location.hash='#bell')", null)
     }
 
     override fun onResume() {
@@ -117,12 +117,10 @@ class MainActivity : Activity() {
             v.setPadding(all[0], 0, all[2], keyboard)
             val d = resources.displayMetrics.density
             edges = (all[1] / d).toInt() to if (keyboard > 0) 0 else (all[3] / d).toInt()
-            tellEdges()
+            web.evaluateJavascript("window.setEdges&&setEdges(${edges.first},${edges.second})", null)  // a page that is not there yet asks by itself
             i
         }
     }
-
-    private fun tellEdges() = web.evaluateJavascript("(s=>{s.setProperty('--st','${edges.first}px');s.setProperty('--sb','${edges.second}px')})(document.documentElement.style)", null)
 
     private fun bars(light: Boolean) {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -150,10 +148,6 @@ class MainActivity : Activity() {
         override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
             if (r.url.scheme == "https") start(Intent(Intent.ACTION_VIEW, r.url))  // links open in the browser
             return true
-        }
-
-        override fun onPageFinished(view: WebView, url: String) {
-            tellEdges()
         }
 
         override fun onRenderProcessGone(view: WebView, d: RenderProcessGoneDetail): Boolean {  // Android took its memory away
@@ -247,6 +241,9 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+
+        @JavascriptInterface
+        fun edges() = "${edges.first} ${edges.second}"
 
         @JavascriptInterface
         fun bars(light: Boolean) = runOnUiThread { this@MainActivity.bars(light) }

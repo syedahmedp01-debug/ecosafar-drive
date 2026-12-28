@@ -90,8 +90,11 @@ Count the contacts: gold side facing you, cable down, 1 is on the left. A cable 
 **Do it in this order:**
 
 1. **If you have a multimeter, first of all, without the ESP32:** put the plug into the RS232 port of the running inverter. Meter on
-   DC volts, black probe on wire 8, red probe on wire 1. It must show **-5 to -12 V**. Wire 2 shows about 0 V. If wire 2 has the
-   negative voltage instead, the two are the other way round: then the resistor goes into wire 2. If neither has it, stop.
+   DC volts, black probe on wire 8, red probe on wire 1, then on wire 2.
+   - Wire 1 has **-5 to -12 V** and wire 2 about 0 V: right.
+   - Wire 2 has the negative voltage: the two are the other way round, and the resistor goes into wire 2.
+   - Both have about 0 V: go on, a few inverters rest at 0 V.
+   - One of them has more than 1 V, positive: stop. This port is wired differently.
 2. With the inverter running, connect wire **8** to GND and wire **1**, through the resistor, to GPIO 32. The ESP32 measures the
    wire. The app must say **"wire felt"** for pin 32.
 3. Only then connect wire **2** to GPIO 33. Within a minute the app shows your inverter.
@@ -99,7 +102,7 @@ Count the contacts: gold side facing you, cable down, 1 is on the left. A cable 
 | Pin 32 says after step 2 | Meaning |
 |---|---|
 | wire felt | right, go on |
-| no voltage on it | Is the inverter on? If it is, your port has 1 and 2 the other way round. Take wire 1 off, put the resistor into wire **2** and connect that one to GPIO 32. When the app says "wire felt", wire **1** goes to GPIO 33 without a resistor. If wire 2 has no voltage either, stop: this is no RS232 port |
+| no voltage on it | Is the inverter on? If it is, your port has 1 and 2 the other way round. Take wire 1 off, put the resistor into wire **2** and connect that one to GPIO 32. When the app says "wire felt", wire **1** goes to GPIO 33 without a resistor. If wire 2 has no voltage either, put the resistor back into wire **1** and go on with step 3: a few inverters rest at 0 V |
 | nothing felt | no contact, or the inverter is off. Check the resistor, the plug and GND. Still nothing: stop, the port is wired differently |
 | positive voltage | this wire carries a supply voltage. Take it off at once |
 

@@ -3,7 +3,8 @@ class Demo {
   constructor() {
     this.far = false; this.kind = 'demo'; this.every = 2500;
     this.rev = 1;
-    this.v = {output: 2, charger: 1, maxCharge: 80, inputRange: 0, battType: 2, restartLoad: 1, restartHot: 1, outHz: 50, outV: 230, maxGridCharge: 30, toGridV: 49, toBattV: 54, buzzer: 1, screenHome: 1, backlight: 1, sourceBeep: 1, bypass: 0, faultLog: 1,
+    const h = new Date().getHours();
+    this.v = {output: h >= 17 && h < 23 ? 2 : 1, charger: 1, maxCharge: 80, inputRange: 0, battType: 2, restartLoad: 1, restartHot: 1, outHz: 50, outV: 230, maxGridCharge: 30, toGridV: 49, toBattV: 54, buzzer: 1, screenHome: 1, backlight: 1, sourceBeep: 1, bypass: 0, faultLog: 1,
       bulkV: 56.4, floatV: 54, cutoffV: 46, equalize: 0, equalizeV: 58.4, equalizeMin: 60, equalizeMax: 120, equalizeDays: 30, equalizeNow: 0, bulkMin: 0, maxDischarge: 0, solarBalance: 1, led: 1, ledBright: 1, ledSpeed: 1, ledEffect: 3, ledShows: 4, second: 1, secondV: 48, secondMin: 999, secondFrom: 0, secondTo: 23};
     this.timerText = '1 127 1020 output 2;1 127 1380 output 1';
     this.copied = Object.assign({}, this.v, {output: 0, charger: 2, maxCharge: 60});
@@ -75,8 +76,13 @@ class Demo {
   async events() {
     const h = (await this.history()).log, out = [];
     let was = null, n = 0;
-    for (const s of h) { const g = s[6] > 0; if (was != null && g !== was) out.push([++n, s[0], g ? 'gridOn' : 'gridOff', '']); was = g; }
-    out.splice(out.length - 3, 0, [++n, h[h.length - 1][0] - 30000, 'set', 'app maxCharge 60 80'], [++n, h[h.length - 1][0] - 29000, 'set', 'timer output 1 2']);
+    for (const s of h) {
+      const g = s[6] > 0, d = new Date(s[0] * 1000), m = d.getHours() * 60 + d.getMinutes();
+      if (was != null && g !== was) out.push([++n, s[0], g ? 'gridOn' : 'gridOff', '']);
+      if (m === 1020 || m === 1380) out.push([++n, s[0], 'set', m === 1020 ? 'timer output 1 2' : 'timer output 2 1']);  // the two timers above
+      was = g;
+    }
+    out.push([++n, h[h.length - 1][0] - 30000, 'set', 'app maxCharge 60 80']);
     return out.sort((a, b) => a[1] - b[1]).map((e, i) => [i + 1, e[1], e[2], e[3]]).slice(-40).concat(this.list);
   }
   async set(id, value) {

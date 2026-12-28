@@ -27,10 +27,9 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.route('**/*', r => (r.request().url().split('#')[0] === HOME ? r.fulfill({body: fs.readFileSync(PAGE), contentType: 'text/html; charset=utf-8'}) : (check(false, 'the page went out by itself: ' + r.request().url()), r.abort())));
     await p.exposeFunction('played', async (name, args) => native[name](...args));
     await p.addInitScript(names => {
-      const answers = ['request', 'find', 'joinBox', 'sendFirmware'], n = {firmware: () => sessionStorage.fw || '2.0', canJoin: () => true};
+      const answers = ['request', 'find', 'joinBox', 'sendFirmware'], n = {firmware: () => sessionStorage.fw || '2.0', canJoin: () => true, edges: () => '30 16'};
       names.forEach(k => { n[k] = answers.includes(k) ? (id, ...a) => { played(k, a).then(([s, t]) => nativeDone(id, s, t)); } : (...a) => { played(k, a); }; });
       window.Native = n;
-      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--st', '30px'); document.documentElement.style.setProperty('--sb', '16px'); });
     }, Object.keys(native));
     return p;
   };
@@ -77,6 +76,28 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.goto('about:blank');
     await p.goto(HOME + '#bell');
     check(await until(async () => (await text(p, '#page')).includes('Alerts') && !p.url().includes('#')), 'a notification opens the alerts');
+  });
+
+  await part('the clock of the phone and the page', async () => {
+    const at = y => p.evaluate(v => { scrollTo(0, v); const r = s => { const q = document.querySelector(s); return q && q.getBoundingClientRect(); }; return {strip: document.elementFromPoint(120, 12) === document.body, hero: r('#hero'), grid: r('.fig.grid'), pole: r('#hero svg > g:last-of-type rect'), first: r('#nav button'), last: r('#nav button:last-child'), home: r('.fig.home'), day: !!document.querySelector('#hero.day')}; }, y);
+    await tab(p, 'more');
+    check((await at(400)).strip && world.light === true, 'what is scrolled goes under a strip, not behind the clock');
+    await tab(p, 'now');
+    let r = await at(0);
+    await wait(100);
+    check(!r.strip && r.hero.top === 0 && world.light === r.day && r.grid.bottom <= r.pole.top, 'the sky reaches under the clock, no figure lies on the pole');
+    r = await at(700);
+    await wait(100);
+    check(r.strip && world.light === true, 'below the house the strip is there again');
+    await at(0);
+    await p.setViewportSize({width: 866, height: 400});
+    await wait(300);
+    r = await at(0);
+    check(r.first.top >= 30 && r.last.bottom <= 400 && r.hero.top >= 30 && r.hero.bottom <= 400 && r.grid.bottom <= r.pole.top + 1 && r.home.bottom <= r.hero.bottom, 'sideways the whole house and the whole menu fit, below the clock');
+    await shot(p, 'a4-sideways');
+    await p.setViewportSize({width: 390, height: 844});
+    await p.evaluate(() => setEdges(44, 20));
+    check((await at(0)).hero.height > 844 * .5 && await p.evaluate(() => getComputedStyle(document.querySelector('.top')).paddingTop) === '56px', 'and it follows when the phone changes them');
   });
 
   await part('server from the phone', async () => {

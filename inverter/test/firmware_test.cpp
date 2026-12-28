@@ -199,6 +199,10 @@ static void finding() {
   uint32_t again = untilLinked();
   printf("  linked after %u ms, the other way round after %u ms, again after a loss after %u ms\n", first, second, again);
   CHECK(first < 4000 && second < 25000 && again < 4000);
+  fresh(&max2);  // a few inverters rest at 0 V: the box misses the voltage, but finds them all the same
+  simRests = 0;
+  CHECK(untilLinked() < 4000 && has(state(), "\"a\":\"r\""));
+  simUsual();
   // Nothing connected, one wire loose, switched off, and an inverter that is switched on later.
   fresh(&max2, 'n');
   run(30000);
@@ -723,6 +727,22 @@ static void internet() {
   before = got.size();
   net(70000);
   CHECK(got.size() > before && has(got[before], "\"tok\":\"abcdef0123456789abcdef\"") && has(got[before], "\"days\""));
+  // After weeks without internet, and with a server that is connected only after weeks, it does not wait for millis() to come round.
+  WiFi.state = 0;
+  simMs += 26 * 86400000ull;
+  net(5000);
+  WiFi.state = WL_CONNECTED;
+  before = got.size();
+  net(20000);
+  CHECK(got.size() > before);
+  simMs += 9 * 86400000ull;
+  for (int days = 0; days < 50; days += 5) {
+    simMs += 5 * 86400000ull;
+    web.post("/api/config", "server=" + url + "&join=K7M4-Q2XP", "1234");
+    before = got.size();
+    net(10000);
+    CHECK(got.size() > before && has(got[before], "K7M4-Q2XP"));
+  }
   simServer = nullptr;
 }
 

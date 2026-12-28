@@ -1,5 +1,8 @@
 // ---------------------------------------------------------------- ways to the inverter: the box itself, the server, or made-up numbers
 const Phone = window.Native || null;  // inside the Android app
+// The page reaches under the phone's status bar and navigation bar. The app calls this again when they change.
+window.setEdges = (top, bottom) => { const s = document.documentElement.style; s.setProperty('--st', top + 'px'); s.setProperty('--sb', bottom + 'px'); };
+if (Phone) setEdges(...Phone.edges().split(' '));
 const waiting = {};
 let calls = 0;
 // Called by the Android app when a request, a search or an update has finished.

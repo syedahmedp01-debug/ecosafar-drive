@@ -25,6 +25,9 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await until(() => get('/api/state'));
     await post('/api/setup', 'ssid=Home&pass=secret12');
     await tell('grid on');
+    // Just after the first start Play services renew themselves, and Android then ends every app that shows a web page, ours too.
+    // On a phone one opens it again, here it would end the test.
+    console.log('  ' + shell('pm disable-user --user 0 com.google.android.gms || true').trim());
     shell('settings', 'put', 'global', 'hide_error_dialogs', '1');  // a slow computer: "Pixel Launcher isn't responding" would cover the app
     shell('am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');  // it may be there already
     adb('install', '-r', apk);
