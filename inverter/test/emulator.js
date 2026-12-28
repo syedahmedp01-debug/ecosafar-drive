@@ -111,11 +111,11 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     // the alerts, with the app behind the home screen
     // Android has only a few places for work in the background. Google's apps wait in them for the Play services, which are switched off
     // above, and then ours would stand in the queue for minutes.
-    const jobState = () => shell(`cmd jobscheduler get-job-state ${APP} 1 || true`).trim().replace(/\s+/g, ' ');
-    const job = async () => {
-      shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
+    const jobState = (id = 1) => shell(`cmd jobscheduler get-job-state ${APP} ${id} || true`).trim().replace(/\s+/g, ' ');
+    const job = async (id = 1) => {
+      if (id === 1) shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
       const others = new Set();
-      for (let i = 0; i < 30 && /pending/.test(jobState()); i++) {
+      for (let i = 0; i < 30 && /pending/.test(jobState(id)); i++) {
         for (const [, other] of shell('dumpsys', 'jobscheduler', APP).matchAll(/PackageStats\{\d+-([\w.]+)#/g))
           if (other !== APP) { others.add(other); shell(`cmd jobscheduler timeout ${other} || true`); }
         await wait(500);
@@ -152,6 +152,29 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await wait(2000);
     shot('9-alerts');
 
+    // the widget: the app asks for it, the phone puts it on the home screen
+    const find = what => { shell('uiautomator', 'dump', '/data/local/tmp/ui.xml'); const n = (shell('cat', '/data/local/tmp/ui.xml').match(/<node [^>]*>/g) || []).find(x => what.test(x)), b = n && /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n); return b && [+b[1] + +b[3] >> 1, +b[2] + +b[4] >> 1].map(String); };
+    const tap = at => at && shell('input', 'tap', ...at);
+    await p.click('#nav [data-do="tab:more"]');
+    await p.click('[data-do=widget]');
+    const add = await until(async () => find(/text="Add[^>]*clickable="true"/i));
+    shot('10-add');
+    tap(add);
+    await wait(2000);
+    shell('input', 'keyevent', 'KEYCODE_HOME');
+    check(add && await until(async () => find(/text="[^"]*\d\D{0,3}%/)) && find(/text="My inverter"/), 'the widget stands on the home screen, with the numbers');
+    shot('11-widget');
+    await tell('soc 43');
+    await until(async () => (await state()).live.soc === 43);
+    const arrow = await until(async () => find(/content-desc="Look again"/));
+    tap(arrow);
+    await wait(1000);
+    await job(2);
+    check(arrow && await until(async () => find(/text="[^"]*43\D{0,3}%/)), `a touch on its arrow brings the new ones: ${jobState(2)}`);
+    shot('12-again');
+    tap(await until(async () => find(/text="My inverter"/)));
+    check(await until(async () => onTop()), 'a touch on the widget opens the app');
+
     // light and dark, and a new version for the box
     shell('cmd', 'uimode', 'night', 'yes');
     await until(async () => p.isClosed());
@@ -160,7 +183,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     check(await p.evaluate(() => matchMedia('(prefers-color-scheme:dark)').matches), 'the page is dark too, like the phone: ' + shell('cmd', 'uimode', 'night').trim());
     await p.click('#nav [data-do="tab:set"]');
     await wait(1500);
-    shot('10-dark');
+    shot('13-dark');
     const r = JSON.parse((await p.evaluate(() => native('sendFirmware', S.link.base, '2468', 'esp32'))).text);
     check(r.ok && r.code === 'done' && /update of 1\d{6} bytes/.test(log), 'the app updates the box: ' + (log.match(/update of \d+ bytes/) || ['nothing'])[0]);
     check(await until(async () => (await state()).setup), 'which starts again with its settings');

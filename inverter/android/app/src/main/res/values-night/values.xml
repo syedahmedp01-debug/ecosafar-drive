@@ -2,6 +2,14 @@
 <resources>
     <bool name="night">true</bool>
     <color name="page">#0a1218</color>
+    <color name="panel">#14232e</color>
+    <color name="well">#223846</color>
+    <color name="text">#f1f6f8</color>
+    <color name="muted">#9db0bb</color>
+    <color name="solar">#ffb21f</color>
+    <color name="home">#1fb6f0</color>
+    <color name="battery">#77d60a</color>
+    <color name="grid">#a68bff</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
         <item name="android:colorAccent">@color/accent</item>

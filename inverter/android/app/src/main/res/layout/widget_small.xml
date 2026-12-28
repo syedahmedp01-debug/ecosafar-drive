@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget when it is made narrow: the same numbers in a list. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/Tile"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/time"
+            style="@style/Tile.Word"
+            android:layout_width="0dp"
+            android:layout_weight="1" />
+
+        <include layout="@layout/widget_again" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/empty"
+        style="@style/Tile.Word"
+        android:maxLines="4"
+        android:text="@string/widget_empty"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/numbers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout style="@style/Tile.Row">
+
+            <ImageView
+                style="@style/Tile.Icon"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_battery" />
+
+            <TextView
+                android:id="@+id/batt"
+                style="@style/Tile.Number.Row" />
+
+            <TextView
+                android:id="@+id/batt_name"
+                style="@style/Tile.Word.Row" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Tile.Row">
+
+            <ImageView
+                style="@style/Tile.Icon"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_solar" />
+
+            <TextView
+                android:id="@+id/solar"
+                style="@style/Tile.Number.Row" />
+
+            <TextView
+                android:id="@+id/solar_name"
+                style="@style/Tile.Word.Row" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_home"
+            style="@style/Tile.Row">
+
+            <ImageView
+                style="@style/Tile.Icon"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_home" />
+
+            <TextView
+                android:id="@+id/home"
+                style="@style/Tile.Number.Row" />
+
+            <TextView
+                android:id="@+id/home_name"
+                style="@style/Tile.Word.Row" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_grid"
+            style="@style/Tile.Row">
+
+            <ImageView
+                style="@style/Tile.Icon"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_grid" />
+
+            <TextView
+                android:id="@+id/grid"
+                style="@style/Tile.Number.Row" />
+
+            <TextView
+                android:id="@+id/grid_name"
+                style="@style/Tile.Word.Row" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/level"
+        style="@style/Tile.Level" />
+</LinearLayout>

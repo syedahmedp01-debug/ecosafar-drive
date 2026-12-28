@@ -166,8 +166,32 @@ const phone = () => store.get('phone', {});
 function keepPhone(o) {
   const p = Object.assign(phone(), o);
   store.set('phone', p);
-  if (Phone) Phone.remember(JSON.stringify(Object.assign({alerts: alertsOn(), words: {warn: WARN, fault: FAULT}}, p)));
+  if (Phone) Phone.remember(JSON.stringify(Object.assign({alerts: alertsOn(), words: phoneWords()}, p)));
 }
+// What the phone says by itself in notifications and on the widget, in the language of the app. Watch.kt and Widget.kt put in {at}, {n} and the like.
+function phoneWords() {
+  const all = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, words(v)]));
+  return {
+    warn: all(WARN), fault: all(FAULT),
+    say: all({
+      gridOff: 'The grid went off at {at}', gridOn: 'The grid came back at {at}', low: 'The battery was down to {n} % at {at}', fault: 'Fault {n} at {at}: {what}', warn: '{what}, at {at}',
+      lost: 'The inverter stopped answering at {at}', found: 'The inverter answers again since {at}', empty: 'The battery was empty: everything was off from {from} to {at}',
+      dark: 'No light: the box was off from {from} to {at}', off: 'The box had no power from {from} to {at}', near: '{n} units from the grid, your limit is {m}', over: 'Over your limit: {n} units from the grid',
+      silent: 'The box has been silent for {n} minutes. No power there, or no internet.', again: 'The box answers again.'
+    }),
+    tile: all({solar: 'Solar', home: 'Home', batt: 'Battery', charging: 'Charging', giving: 'In use', grid: 'Grid', on: 'On', off: 'Off', today: 'Today {n} units from the sun', old: 'Last seen {at}', mine: 'My inverter', again: 'Look again'}),
+    hours: urdu ? Array.from({length: 24}, (_, h) => partOfDay(h % 12 || 12, h < 12 ? 'am' : 'pm')) : undefined  // the part of the day, said before the time
+  };
+}
+// The widget on the home screen shows what the page has seen last.
+let told = 0;
+function tellPhone(now) {
+  const s = S.state;
+  if (!Phone || !S.link || S.link.kind === 'demo' || !s || !s.live || (!now && Date.now() - told < 60000)) return;
+  told = Date.now();
+  Phone.live(JSON.stringify({live: s.live, today: s.today, name: s.name, age: (s.age || 0) + (Date.now() - S.at) / 1000}));
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) tellPhone(true); });
 async function atHome(ip) {  // is our box answering at this address?
   if (!ip) return null;
   const b = new Box('http://' + ip);
@@ -360,7 +384,7 @@ const DO = {
   usebox: id => { store.set('box', id); if (Phone) keepPhone({box: id}); use(new Server(S.link.url, S.link.token, id)); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
   unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); if (Phone) keepPhone({server: '', token: ''}); closeSheet(); },
   mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
-  notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
+  notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k]) Phone.askNotify(); drawMore(); }, widget: () => Phone.pinWidget(),
   copytext: () => { const t = $('#reporttext').value; if (Phone) return Phone.share(t); if (copyText(t)) toast('Copied', true); else $('#reporttext').select(); },
   script: () => { if (script === null) return toast('One moment, then tap again', false); if (script && copyText(script)) toast('Copied. Now paste it at script.google.com', true); else toast('This browser does not copy. The script is also in the file EcoInverter.gs.', false); },
   find: () => { closeSheet(); startFind(); }, found: i => openBox(S.found[+i]),
@@ -428,6 +452,7 @@ async function tick() {
     S.state = s;
     S.at = Date.now();
     S.bad = 0;
+    tellPhone();
     if (l.far && S.boxes && !S.boxes.length) { const r = await l.ask({action: 'list'}); if (r.ok) S.boxes = r.boxes; }  // it was without internet at first
     if (s.setup === false && l.kind === 'box') { if (S.screen !== 'setup') { S.screen = 'setup'; startSetup(); } return; }
     if (!S.settings || S.settings.rev !== s.rev || (s.linked && !S.settings.list.length)) {

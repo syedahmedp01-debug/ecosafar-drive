@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alerts">الرٹس</string>
+    <string name="alerts_about">لوڈشیڈنگ، بیٹری کم، خرابیاں</string>
+    <string name="widget_about">سولر، گھر، بیٹری اور واپڈا ایک نظر میں</string>
+    <string name="widget_empty">ایک بار ایپ کھولیں، پھر نمبر یہاں آئیں گے</string>
+    <string name="widget_again">دوبارہ دیکھیں</string>
+    <string name="solar">سولر</string>
+    <string name="home">گھر</string>
+    <string name="battery">بیٹری</string>
+    <string name="grid">واپڈا</string>
+    <string name="on">چالو</string>
+    <string name="sample_today">آج سورج سے 5.2 یونٹ</string>
+</resources>

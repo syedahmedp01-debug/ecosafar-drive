@@ -5,7 +5,7 @@ const HOME = 'https://appassets.androidplatform.net/index.html', PAGE = path.joi
 
 require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell, google, page, shot, text, tab, pin, part, sky}) => {
   // where the phone is, and what it was asked to do
-  const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: '', late: 0};
+  const world = {home: true, internet: true, joined: false, deaf: false, ip: '', remembered: {}, saw: 0, asked: 0, light: null, sent: null, left: 0, copied: '', late: 0, live: [], pinned: 0};
   const real = t => t.replace(/"ip":"127\.0\.0\.1"/, `"ip":"${world.ip}"`);
   const native = {
     async request(method, url, headers, body) {
@@ -28,7 +28,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     async joinBox() { await wait(500); world.joined = !world.ip; return world.joined ? [200, 'true'] : [0, '']; },
     async program() { const s = (...a) => world.page.evaluate(([x, y]) => cableSays(x, y), a); await s('look', 0); await wait(300); if (world.cable === 'none') return [0, 'none']; await s('boot', 0); await wait(900); await s('write', 42); await wait(900); return [200, 'esp32s3']; },
     async sendFirmware(base, code, chip) { world.sent = [base, code, chip]; return [200, '{"ok":true,"code":"done"}']; },
-    leaveBox() { world.joined = false; world.left++; }, remember(json) { world.remembered = JSON.parse(json); }, saw(t) { world.saw = t; }, askNotify() { world.asked++; },
+    leaveBox() { world.joined = false; world.left++; }, remember(json) { world.remembered = JSON.parse(json); }, saw(t) { world.saw = t; }, askNotify() { world.asked++; }, live(json) { world.live.push(JSON.parse(json)); }, pinWidget() { world.pinned++; },
     bars(light) { world.light = light; }, share(t) { world.shared = t; }, copy(t) { world.copied = t; }, wifiSettings() {}
   };
   const open = async options => {
@@ -36,7 +36,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.route('**/*', r => (r.request().url().split('#')[0] === HOME ? r.fulfill({body: fs.readFileSync(PAGE), contentType: 'text/html; charset=utf-8'}) : (check(false, 'the page went out by itself: ' + r.request().url()), r.abort())));
     await p.exposeFunction('played', async (name, args) => native[name](...args));
     await p.addInitScript(names => {
-      const answers = ['request', 'find', 'joinBox', 'sendFirmware', 'program'], n = {firmware: () => sessionStorage.fw || '2.1', canJoin: () => true, hasUsb: () => true, edges: () => '30 16'};
+      const answers = ['request', 'find', 'joinBox', 'sendFirmware', 'program'], n = {firmware: () => sessionStorage.fw || '2.1', canJoin: () => true, hasUsb: () => true, canPin: () => true, edges: () => '30 16'};
       names.forEach(k => { n[k] = answers.includes(k) ? (id, ...a) => { played(k, a).then(([s, t]) => nativeDone(id, s, t)); } : (...a) => { played(k, a); }; });
       window.Native = n;
     }, Object.keys(native));
@@ -79,13 +79,17 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     check(await pill(p, 'Live'), 'after setup the phone finds the box at home by itself');
     check(world.left > 0 && !world.joined, 'and has left the Wi-Fi of the box');
     const r = world.remembered;
-    check(r.ip === '192.168.1.50' && r.id === 'A1B2C3' && r.alerts.gridOff === 1 && r.words.fault[7] === 'Overload for too long' && r.words.warn.overload, 'the alerts know the box and the words');
+    check(r.ip === '192.168.1.50' && r.id === 'A1B2C3' && r.alerts.gridOff === 1 && r.words.fault[7] === 'Overload for too long' && r.words.warn.overload && r.words.say.low === 'The battery was down to {n} % at {at}' && !r.words.hours, 'the alerts know the box and the words');
     check(!JSON.stringify(r).includes('2468') && !JSON.stringify(r).includes('secret12'), 'but no PIN and no Wi-Fi password');
     check(await until(async () => world.asked === 1, 12000), 'the phone asks once whether it may notify');
     check(await until(async () => world.saw > 1.7e9), 'what was seen in the app is not notified');
     world.saw = 0;
     check(await until(async () => world.saw > 1.7e9, 9000), 'the page says so at every look, for the app does not listen while it is not on the screen');
     await shot(p, 'a3-now');
+    const s = JSON.parse((await fetchIt(BOX, 'GET', '/api/state')).text), n = world.live.length, last = world.live[n - 1] || {live: {}};
+    check(n === 1 && last.name === 'My inverter' && Math.abs(last.live.soc - s.live.soc) <= 2 && last.today.length === s.today.length && last.age < 30, 'the widget on the home screen gets the numbers, not more than once a minute: ' + n);
+    await p.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; });
+    check(await until(async () => world.live.length === n + 1), 'and the newest ones when the app is left');
   })) return;
 
   await part('opened before the phone is in its Wi-Fi', async () => {
@@ -115,7 +119,14 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.click('[data-do="notify:low"]');
     check(world.remembered.alerts.low === 0 && world.remembered.alerts.fault === 1, 'an alert is switched off');
     await p.click('[data-do="notify:low"]');
+    check(world.remembered.alerts.units === 1 && await p.$('[data-do="notify:units"][aria-checked=true]'), 'the alert for the units is on, also for somebody who has switched another one before it existed');
+    await p.click('[data-do=widget]');
+    check(await until(async () => world.pinned === 1), 'the phone is asked to put the widget on its home screen');
     await shot(p, 'a4-more');
+    await p.click('[data-do=lang]');
+    check(await until(async () => world.remembered.words.say.gridOff === '{at} پر لائٹ گئی') && world.remembered.words.hours[19] === 'شام' && world.remembered.words.tile.solar === 'سولر' && world.remembered.words.fault[7] === 'بہت دیر تک اوور لوڈ', 'in Urdu the notifications and the widget speak Urdu too');
+    await p.click('[data-do=lang]');
+    check(await until(async () => world.remembered.words.tile.solar === 'Solar' && !world.remembered.words.hours), 'and English again');
     await p.goto('about:blank');
     await p.goto(HOME + '#bell');
     check(await until(async () => (await text(p, '#page')).includes('Alerts') && !p.url().includes('#')), 'a notification opens the alerts');

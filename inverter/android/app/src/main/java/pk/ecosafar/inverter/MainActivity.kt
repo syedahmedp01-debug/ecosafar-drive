@@ -3,9 +3,11 @@ package pk.ecosafar.inverter
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -271,6 +273,17 @@ class MainActivity : Activity() {
         /** Only the owner's own look counts: the page may still be running for a while after the app has left the screen. */
         @JavascriptInterface
         fun saw(t: Double) { if (onScreen) Watch.saw(this@MainActivity, t.toLong()) }
+
+        /** The newest reading, for the widget. */
+        @JavascriptInterface
+        fun live(json: String) = JSONObject(json).let { Widget.keep(this@MainActivity, it, it.optLong("age")) }
+
+        @JavascriptInterface
+        fun canPin() = Build.VERSION.SDK_INT >= 26 && getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
+
+        /** The phone asks the owner and puts the widget on the home screen. */
+        @JavascriptInterface
+        fun pinWidget() = runOnUiThread { if (Build.VERSION.SDK_INT >= 26) getSystemService(AppWidgetManager::class.java)?.requestPinAppWidget(ComponentName(this@MainActivity, Widget::class.java), null, null) }
 
         @JavascriptInterface
         fun askNotify() = runOnUiThread {

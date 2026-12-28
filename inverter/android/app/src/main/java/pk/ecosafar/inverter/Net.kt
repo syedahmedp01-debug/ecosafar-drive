@@ -20,7 +20,7 @@ import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.URL
 
-/** Talks to the box in the home Wi-Fi and to the owner's Google server, and to nobody else. */
+/** Talks to the box in the home Wi-Fi and to the owner's Google server, asks two free weather services about the sun, and talks to nobody else. */
 object Net {
     class Reply(val status: Int, val text: String)
 
@@ -29,10 +29,11 @@ object Net {
 
     private val HOME = Regex("""(10|127)(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}""")
     private val GOOGLE = setOf("script.google.com", "script.googleusercontent.com")
+    private val WEATHER = setOf("api.open-meteo.com", "api.met.no")  // they are only asked, and learn nothing but the town's place on the map
 
-    fun allowed(url: URL) = when (url.protocol) {
+    fun allowed(url: URL, method: String = "GET") = when (url.protocol) {
         "http" -> HOME.matches(url.host)
-        "https" -> url.host in GOOGLE
+        "https" -> url.host in GOOGLE || (url.host in WEATHER && method == "GET")
         else -> false
     }
 
@@ -42,7 +43,7 @@ object Net {
             var url = URL(address)
             var first = true
             repeat(5) {
-                if (!allowed(url)) return Reply(0, "")
+                if (!allowed(url, if (first) method else "GET")) return Reply(0, "")
                 val c = open(context, url)
                 c.instanceFollowRedirects = false
                 c.connectTimeout = minOf(ms, if (url.protocol == "http") 4000 else 10000)  // a box at home answers at once
@@ -51,6 +52,7 @@ object Net {
                 if (first) {
                     c.requestMethod = method
                     headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                    if (url.host in WEATHER) c.setRequestProperty("User-Agent", "home-solar-forecast/1")  // instead of the phone's make and model
                     if (method == "POST") {
                         val data = body ?: ByteArray(0)
                         c.doOutput = true

@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,8 +23,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Calendar
+import kotlin.concurrent.thread
 
 /** The app's own code against the real firmware (test/live.cpp) and the real server script (test/google.js): see test/phone.sh. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,18 +51,19 @@ class PhoneTest {
     private fun shown() = app.getSystemService(NotificationManager::class.java).let { m ->
         shadowOf(m).allNotifications.map { it.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString() }.also { m.cancelAll() }
     }
-    private fun needSim() = assumeTrue("run it with test/phone.sh", System.getenv("SIM_PORT") != null)
 
     /** Robolectric's Wi-Fi has no sockets, so the plain way is taken here. The emulator has a real one: test/emulator.js. */
     @Before
     fun noWifi() = shadowOf(app.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
 
     @Test
-    fun onlyTheBoxAndGoogle() {
-        for (good in listOf("http://192.168.1.7/api/state", "http://10.0.2.2:8200/", "http://172.20.10.4/x", "https://script.google.com/macros/s/A/exec", "https://script.googleusercontent.com/macros/echo?k=1"))
-            assertTrue(good, Net.allowed(URL(good)))
+    fun onlyTheBoxGoogleAndTheWeather() {
+        for (good in listOf("http://192.168.1.7/api/state", "http://10.0.2.2:8200/", "http://172.20.10.4/x", "https://script.google.com/macros/s/A/exec", "https://script.googleusercontent.com/macros/echo?k=1",
+            "https://api.open-meteo.com/v1/forecast?latitude=31.5", "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=31.5")) assertTrue(good, Net.allowed(URL(good)))
         for (bad in listOf("http://example.com/", "http://8.8.8.8/", "http://172.32.0.1/", "http://192.168.1.7.example.com/", "https://192.168.1.7/", "http://script.google.com/", "https://script.google.com.example.com/", "https://docs.google.com/",
-            "ftp://192.168.1.7/", "file:///data/data/x")) assertFalse(bad, Net.allowed(URL(bad)))
+            "http://api.met.no/", "https://met.no/", "ftp://192.168.1.7/", "file:///data/data/x")) assertFalse(bad, Net.allowed(URL(bad)))
+        assertFalse("nothing is sent to the weather services", Net.allowed(URL("https://api.met.no/x"), "POST"))
+        assertTrue(Net.allowed(URL("https://script.google.com/macros/s/A/exec"), "POST"))
         assertEquals(0, Net.call(app, "GET", "https://example.com/").status)
         assertEquals(0, Net.call(app, "GET", "no address").status)
         assertEquals(0, Net.call(app, "GET", "http://127.0.0.1:9/").status)
@@ -129,7 +135,7 @@ class PhoneTest {
     fun alertsAtHome() {
         needSim()
         val jobs = app.getSystemService(JobScheduler::class.java)
-        fun page(alerts: String) = """{"alerts":$alerts,"words":{"warn":{"overload":"Overload: too much is switched on"},"fault":{"7":"Overload for too long"}},"ip":"${box.substring(7)}","id":"A1B2C3"}"""
+        fun page(alerts: String) = """{"alerts":$alerts,"words":${words("en")},"ip":"${box.substring(7)}","id":"A1B2C3"}"""
         val all = """{"gridOff":1,"low":1,"fault":1,"lost":1}"""
         tell("grid on")
         tell("soc 70")
@@ -176,7 +182,7 @@ class PhoneTest {
     @Test
     fun theBoxTakesThePhonesClock() {
         needSim()
-        Watch.remember(app, """{"alerts":{"gridOff":1},"ip":"${box.substring(7)}","id":"A1B2C3"}""")
+        Watch.remember(app, """{"alerts":{"gridOff":1},"words":${words("en")},"ip":"${box.substring(7)}","id":"A1B2C3"}""")
         tell("noclock")
         Watch.look(app)
         assertEquals(System.currentTimeMillis() / 1000.0, state().getDouble("now"), 5.0)
@@ -190,7 +196,7 @@ class PhoneTest {
         val code = ask("action" to "add", "token" to token).getString("join")
         assertTrue(post("/api/config", "server=" + URLEncoder.encode("https://script.google.com/macros/s/TEST/exec", "UTF-8") + "&join=$code").text.contains("done"))
         until("the box is on the server") { state().getJSONObject("net").getString("state") == "ok" }
-        Watch.remember(app, """{"alerts":{"gridOff":1,"low":1,"fault":1,"lost":1},"ip":"","id":"A1B2C3","server":"$server","token":"$token","box":"A1B2C3"}""")
+        Watch.remember(app, """{"alerts":{"gridOff":1,"low":1,"fault":1,"lost":1},"words":${words("en")},"ip":"","id":"A1B2C3","server":"$server","token":"$token","box":"A1B2C3"}""")
         Watch.look(app)
         shown()
         fun number() = ask("action" to "state", "token" to token, "box" to "A1B2C3", "events" to 0).getJSONObject("state").getInt("events")
@@ -213,8 +219,67 @@ class PhoneTest {
         Watch.look(app)
         assertFalse(shown().toString().contains("silent"))
         get("http://127.0.0.1:$s/shift=-3600")
-        Watch.remember(app, """{"alerts":{"gridOff":1},"server":"$server","token":"wrong","box":"A1B2C3"}""")
-        Watch.look(app)
+        Watch.remember(app, """{"alerts":{"gridOff":1},"words":${words("en")},"server":"$server","token":"wrong","box":"A1B2C3"}""")
+        assertFalse("no answer for a phone the server does not know", Watch.look(app))
         assertEquals(emptyList<String>(), shown())
     }
+
+    /** Every kind of news in both languages, from a box that is played here. */
+    @Test
+    fun everyAlert() {
+        needSim()
+        val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 9); set(Calendar.MINUTE, 5); set(Calendar.SECOND, 0) }
+        val morning = c.timeInMillis / 1000
+        val evening = morning + 10 * 3600
+        val news = listOf(
+            listOf("gridOff", ""), listOf("gridOn", ""), listOf("low", "18"), listOf("fault", "7"), listOf("fault", "99"), listOf("warn", "overload"), listOf("lost", ""), listOf("found", ""),
+            listOf("off", "$morning $evening battery"), listOf("off", "$morning $evening grid"), listOf("off", "$morning $evening power"), listOf("units", "181 200"), listOf("units", "200 200"), listOf("use", "9 9"), listOf("set", "app output 1 2"))
+        val told = mapOf(
+            "en" to listOf("The grid went off at 7:05 PM", "The grid came back at 7:05 PM", "The battery was down to 18 % at 7:05 PM", "Fault 7 at 7:05 PM: Overload for too long", "Fault 99 at 7:05 PM: 99", "Overload: too much is switched on, at 7:05 PM",
+                "The inverter stopped answering at 7:05 PM", "The inverter answers again since 7:05 PM", "The battery was empty: everything was off from 9:05 AM to 7:05 PM", "No light: the box was off from 9:05 AM to 7:05 PM",
+                "The box had no power from 9:05 AM to 7:05 PM", "181 units from the grid, your limit is 200", "Over your limit: 200 units from the grid"),
+            "ur" to listOf("شام 7:05 پر لائٹ گئی", "شام 7:05 پر لائٹ آ گئی", "شام 7:05 پر بیٹری 18 % رہ گئی", "شام 7:05 پر خرابی 7: بہت دیر تک اوور لوڈ", "شام 7:05 پر خرابی 99: 99", "شام 7:05 پر: اوور لوڈ: بہت کچھ چل رہا ہے",
+                "شام 7:05 پر انورٹر نے جواب دینا بند کر دیا", "شام 7:05 سے انورٹر پھر جواب دے رہا ہے", "بیٹری خالی ہو گئی تھی: صبح 9:05 سے شام 7:05 تک سب بند رہا", "لائٹ نہیں تھی: باکس صبح 9:05 سے شام 7:05 تک بند رہا",
+                "باکس کو صبح 9:05 سے شام 7:05 تک بجلی نہیں ملی", "واپڈا کے 181 یونٹ ہو گئے، آپ کی حد 200 ہے", "حد سے اوپر: واپڈا کے 200 یونٹ"))
+        for ((lang, lines) in told) {
+            for ((i, half) in news.chunked(8).withIndex()) {  // a notification has room for eight
+                app.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().clear().putLong("told", 1).apply()
+                val at = playedBox(STATE, JSONArray(half.mapIndexed { n, e -> JSONArray(listOf(n, evening + n, e[0], e[1])) }).toString())
+                Watch.remember(app, """{"alerts":{"gridOff":1,"low":1,"fault":1,"lost":1,"units":1},"words":${words(lang)},"ip":"$at","id":"A1B2C3"}""")
+                Watch.look(app)
+                assertEquals(lines.chunked(8)[i].joinToString("\n"), plain(shown().single()))
+            }
+        }
+        // yesterday's news say so
+        app.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putLong("told", 1).apply()
+        c.add(Calendar.DAY_OF_YEAR, -1)
+        Watch.remember(app, """{"alerts":{"gridOff":1},"words":${words("ur")},"ip":"${playedBox(STATE, "[[1,${c.timeInMillis / 1000},\"gridOff\",\"\"]]")}","id":"A1B2C3"}""")
+        Watch.look(app)
+        assertEquals("${c[Calendar.DAY_OF_MONTH]}/${c[Calendar.MONTH] + 1} صبح 9:05 پر لائٹ گئی", plain(shown().single()))
+    }
+}
+
+/** What test/phone_words.js took out of the page: the words it gives the app, in both languages. */
+internal fun words(lang: String) = File(System.getenv("SIM_WORDS"), "words-$lang.json").readText()
+
+internal fun needSim() = assumeTrue("run it with test/phone.sh", System.getenv("SIM_PORT") != null)
+
+/** Without the signs that keep a number and its unit together and in the right order. */
+internal fun plain(t: String) = t.replace(Regex("[\u2066-\u2069]"), "").replace('\u00a0', ' ')
+
+internal const val STATE = """{"id":"A1B2C3","name":"My inverter","age":2,"live":{"solarW":1660,"loadW":257,"soc":80,"battV":52.3,"battW":1390,"gridV":225,"gridW":0},"today":[1700,5240,0]}"""
+
+/** A box with exactly this state and these events. Its address on this computer. */
+internal fun playedBox(state: String, events: String = "[]"): String {
+    val s = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+    thread(isDaemon = true) {
+        while (true) s.accept().use { c ->
+            val lines = c.getInputStream().bufferedReader()
+            val asked = lines.readLine() ?: ""
+            while (!lines.readLine().isNullOrEmpty()) { /* the rest of the question */ }
+            val text = (if (asked.contains("/api/state")) state else events).toByteArray()
+            c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${text.size}\r\nConnection: close\r\n\r\n".toByteArray() + text)
+        }
+    }
+    return "127.0.0.1:${s.localPort}"
 }

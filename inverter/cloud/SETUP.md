@@ -37,8 +37,8 @@ On any other device open the link in a browser and sign in with the password.
 
 ## What it keeps
 
-The sheet has a line every five minutes ("Readings" with the month), one a day ("Days"), and "Events": load shedding, warnings, and
-who changed which setting. You can make your own charts from it. Don't rename its tabs or columns.
+The sheet has a line every five minutes ("Readings" with the month), one a day ("Days"), and "Events": load shedding, warnings, every use of
+the battery, times without power or internet, and who changed which setting. You can make your own charts from it. Don't rename its tabs or columns.
 
 Passwords and keys are kept only as fingerprints. The PIN and your Wi-Fi password never reach the server. A change that the
 box has not fetched within 2½ minutes is dropped, so nothing old is ever carried out later.
@@ -47,8 +47,9 @@ box has not fetched within 2½ minutes is dropped, so nothing old is ever carrie
 
 - **E-mail alerts:** sign in, **More, E-mail alerts**. At most 20 a day.
 - **Another inverter:** connect its box with the same link and password. All boxes appear in one app.
-- **A newer script:** copy it again, paste it over the old one, save. Then **Deploy, Manage deployments**, the pencil,
-  Version: **New version**, **Deploy**. The link, the password and all readings stay. (With "New deployment" you would get another link.)
+- **A newer script:** in the newest app **More**, the server, **Copy the server's script** (or copy [EcoInverter.gs](EcoInverter.gs) again).
+  Paste it over the old one at script.google.com and save. Then **Deploy, Manage deployments**, the pencil, Version: **New version**,
+  **Deploy**. The link, the password and all readings stay. (With "New deployment" you would get another link.)
 - **New password:** **More, Server password**. All other phones have to sign in again.
 - **Forgot the password:** in the script open **Project Settings, Script Properties, Edit**, delete the line `PW`, save. Then open the
   link at once and create a new one.
@@ -59,6 +60,6 @@ box has not fetched within 2½ minutes is dropped, so nothing old is ever carrie
 | The box says | Do this |
 |---|---|
 | The link does not lead to the server | "Who has access" must be **Anyone**, not "Anyone with a Google account". Change it under Manage deployments |
-| The box has no internet at the moment | the home internet is down. The box keeps two days of readings and sends them later |
+| The box has no internet at the moment | the home internet is down. The box keeps its readings, for months if need be, and sends them later |
 | The code was already used | connect again from the app |
 | Google reports a problem | open the script, **Executions**: the last red line says why. Often the permission in step 4 is missing |

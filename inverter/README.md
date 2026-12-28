@@ -8,13 +8,23 @@ Axpert, InfiniSolar V and SMG families).
 - **Every numbered setting** the inverter offers over its port, by its number: 01 SBU / SUB / USB, 16 CSO / OSO / SNU,
   12, 13, 26, 27, 29, equalizing 30 to 36 and the rest. After each change the setting is read back. The app says
   "Done" only when the inverter shows the new value.
+- **Battery:** how much is left and until when it lasts tonight, units given and taken each day, its true size next to the
+  one on its label, and reminders for flooded batteries: water, equalizing, too many deep nights.
+- **Sun:** how many units today and tomorrow will bring and in which hours, learned from your own panels and the weather
+  service. Which way the panels face and what turning them would bring, dirt, shade, clouds.
+- **Can I run it now?** Iron, water pump, AC: from the sun, the battery or the grid, or better at another hour.
+- **Load shedding:** a diary, the usual hours, the next one. **Report of the month** with units and rupees, and an alert before the
+  grid units pass your limit.
+- **Its own memory:** a reading every minute and everything that happened, kept in the ESP32 itself without a memory card. Without
+  internet or light nothing is lost: later it goes to your server with the right time, and with the likely reason for the gap.
 - **Timers** (for example battery during peak hours), a **saved copy** of all settings, **history** and savings,
   **alerts** for load shedding, low battery and faults.
+- **In Urdu or English**, with a **widget** for the phone's home screen.
 - **At home** without internet, **from anywhere** through your own free Google server. No subscription.
 
-> **Not tried on a real PV8500 yet.** No protocol document for this model was found. The box knows the three
-> languages these inverters use (PI30, PI18, Modbus) and tries them all. Everything else has been tested on a computer
-> with pretend inverters, see [Tests](#tests). While it searches it only asks questions and changes nothing.
+> **It runs on a real PV8500** since December 2026, with an ESP32-S3 and a 20 kΩ resistor. The box knows the three languages
+> these inverters use (PI30, PI18, Modbus) and tries them all; while it searches it only asks questions and changes nothing.
+> What is new in version 3 has been tested on a computer with pretend inverters and homes, see [Tests](#tests).
 
 ## What you need
 
@@ -125,6 +135,21 @@ pin too if two wires are ever mixed up.
 
 Free, in your own Google account, once, about 10 minutes: [cloud/SETUP.md](cloud/SETUP.md).
 
+## 5. Tell it about your home
+
+**More, For your home:** the town, the size of the panels in kW, the size of the battery in Ah, the price of a unit, the limit of units
+and the day on which the meter is read. The app works without them; with them it knows more. What it can find out, it finds out by
+itself: which way the panels face, how much they give on a clear day, how large the battery really is.
+
+- **Sun:** with the size of your panels the forecast starts on the first day. Which way they face shows after about a week of sunny days,
+  dirt after about ten.
+- **Battery:** its true size shows when it has once given more than half of its charge, for example on an evening without grid. Every deep
+  use makes it surer.
+- The forecast comes from Open-Meteo or MET Norway, both free. They are asked for the town's place on the map and get nothing else.
+
+**How long it remembers:** about 9 months with a reading every minute on a board with 16 MB of flash, 3 months with 8 MB, and 12 days
+with a reading every five minutes with 4 MB. Then the oldest goes. What has reached your server stays in your Google Sheet.
+
 ## The settings
 
 The inverter decides which of these it has. The app shows only those, with the values the inverter accepts.
@@ -158,7 +183,17 @@ settings as it found them. **Settings, Saved copy, Put them back** returns to th
 | Something answers, but not in a language this box knows | **More, Copy the report**, and send it: it shows exactly what the inverter says |
 | Wrong PIN, forgotten PIN, new router | hold BOOT on the ESP32 for 5 seconds: Wi-Fi and PIN are erased, history and server stay |
 
-**Update:** the phone app carries the newest program for the box (**More, Update the box**). In a browser choose `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`.
+## Update from an older version
+
+Wi-Fi, PIN, timers and the units of every day stay. Only the curve of the last two days starts anew: older versions kept it
+until the next power cut.
+
+1. **The phone app:** install the new `EcoSafar-Inverter.apk` over the old one and open it once.
+2. **The box:** at home, in the app, **More**, then "Version ... is ready". It takes about a minute, and the inverter runs on. In a browser choose
+   `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`.
+3. **The server**, if you have one: [paste the newer script](cloud/SETUP.md#later).
+
+The order does not matter. Until all three are new, the app says what is still missing for the new pages.
 
 ## Safety of the network
 
@@ -170,10 +205,10 @@ Wi-Fi password and the PIN never leave the box.
 
 | | |
 |---|---|
-| `EcoInverter/` | the ESP32's program. `wires.h` the direct connection, `pi30.h` `pi18.h` `smg.h` the three languages, `engine.h` readings, energy, events, timers, `cloud.h` the server link |
-| `app/` | the app: one page without a framework. `build.py` puts it into the box, the server and the phone app |
+| `EcoInverter/` | the ESP32's program. `wires.h` the direct connection, `pi30.h` `pi18.h` `smg.h` the three languages, `engine.h` readings, energy, events, timers, `flashlog.h` the memory of months, `battery.h` counts what goes in and out of the battery, `cloud.h` the server link |
+| `app/` | the app: one page without a framework. `build.py` puts it into the box, the server and the phone app. It is written in English; `22-urdu.js` is the table for Urdu |
 | `cloud/EcoInverter.gs` | the server, a Google Apps Script. Its database is a Google Sheet |
-| `android/` | the phone app around the page: finding the box, home or away, notifications, updates |
+| `android/` | the phone app around the page: finding the box, home or away, notifications, the widget, updates |
 | `test/` | see below |
 
 After a change in `app/` or `cloud/`: `python3 build.py`. The firmware: `pio run -d .`, then `python3 pack.py`, which writes `out/`.
@@ -186,10 +221,14 @@ After a change in `app/` or `cloud/`: `python3 build.py`. The firmware: `pio run
   kind of value, refused and ignored changes, lost cables, power cuts, wrong wires,
 - the server script with stand-ins for Google's services that are as strict about limits as the real ones,
 - the app in a browser against the real firmware and server: at home, from far away, load shedding, faults, sign-in,
+- what the app learns about sun, panels and battery, against pretend homes of which the truth is known,
+- every page, form and message in Urdu: no text without its translation, every line in the right order,
 - the phone app's own code against both, on Android 7 and 15,
 - the firmware's three tasks under a race detector.
 
 `test/emulated/run.py` runs the firmware's engine as a real ESP32 program on Espressif's emulator, `test/emulator.js` the finished
 phone app on an Android emulator. GitHub does all of it after every push that touches this folder.
 
-**What no test here can show:** the electrical side, Wi-Fi reception, and how a real PV8500 answers.
+**What no test here can show:** the electrical side, Wi-Fi reception, and how other inverters answer.
+
+`GET /api/spare` in the home Wi-Fi tells another device, for example a water heater, how much power is to spare at the moment.

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget, four places wide. The numbers in it are only seen in the phone's list of widgets, Widget.kt writes the real ones. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/Tile"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/name"
+            style="@style/Tile.Word"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/app_name" />
+
+        <TextView
+            android:id="@+id/time"
+            style="@style/Tile.Word"
+            android:text="@string/sample_time" />
+
+        <include layout="@layout/widget_again" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/empty"
+        style="@style/Tile.Word"
+        android:maxLines="3"
+        android:text="@string/widget_empty"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/numbers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout style="@style/Tile.Row">
+
+            <FrameLayout style="@style/Tile.Cell">
+
+                <ImageView
+                    style="@style/Tile.Icon"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_solar" />
+            </FrameLayout>
+
+            <FrameLayout style="@style/Tile.Cell">
+
+                <ImageView
+                    style="@style/Tile.Icon"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_home" />
+            </FrameLayout>
+
+            <FrameLayout style="@style/Tile.Cell">
+
+                <ImageView
+                    style="@style/Tile.Icon"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_battery" />
+            </FrameLayout>
+
+            <FrameLayout style="@style/Tile.Cell">
+
+                <ImageView
+                    style="@style/Tile.Icon"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_grid" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Tile.Row">
+
+            <TextView
+                android:id="@+id/solar"
+                style="@style/Tile.Number"
+                android:text="@string/sample_solar" />
+
+            <TextView
+                android:id="@+id/home"
+                style="@style/Tile.Number"
+                android:text="@string/sample_home" />
+
+            <TextView
+                android:id="@+id/batt"
+                style="@style/Tile.Number"
+                android:text="@string/sample_battery" />
+
+            <TextView
+                android:id="@+id/grid"
+                style="@style/Tile.Number"
+                android:text="@string/on" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Tile.Row">
+
+            <TextView
+                android:id="@+id/solar_name"
+                style="@style/Tile.Word.Cell"
+                android:text="@string/solar" />
+
+            <TextView
+                android:id="@+id/home_name"
+                style="@style/Tile.Word.Cell"
+                android:text="@string/home" />
+
+            <TextView
+                android:id="@+id/batt_name"
+                style="@style/Tile.Word.Cell"
+                android:text="@string/battery" />
+
+            <TextView
+                android:id="@+id/grid_name"
+                style="@style/Tile.Word.Cell"
+                android:text="@string/grid" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/level"
+        style="@style/Tile.Level" />
+
+    <TextView
+        android:id="@+id/today"
+        style="@style/Tile.Word"
+        android:layout_marginTop="6dp"
+        android:text="@string/sample_today" />
+</LinearLayout>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget in the moment before it is drawn for the first time. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/tile">
+
+    <TextView
+        style="@style/Tile.Word"
+        android:layout_gravity="center"
+        android:text="@string/app_name" />
+</FrameLayout>

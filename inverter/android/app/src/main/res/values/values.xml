@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">EcoSafar Inverter</string>
+    <string name="app_name" translatable="false">EcoSafar Inverter</string>
     <string name="alerts">Alerts</string>
     <string name="alerts_about">Load shedding, low battery, faults</string>
     <bool name="night">false</bool>
@@ -12,5 +12,89 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- the widget, in the colours of the page -->
+    <string name="widget_about">Sun, home, battery and grid at a glance</string>
+    <string name="widget_empty">Open the app once, then the numbers stand here</string>
+    <string name="widget_again">Look again</string>
+    <string name="solar">Solar</string>
+    <string name="home">Home</string>
+    <string name="battery">Battery</string>
+    <string name="grid">Grid</string>
+    <string name="on">On</string>
+    <string name="sample_today">Today 5.2 units from the sun</string>
+    <string name="sample_time" translatable="false">11:20</string>
+    <string name="sample_solar" translatable="false">1.7 kW</string>
+    <string name="sample_home" translatable="false">257 W</string>
+    <string name="sample_battery" translatable="false">80 %</string>
+    <color name="panel">#ffffff</color>
+    <color name="well">#dde6eb</color>
+    <color name="text">#10212c</color>
+    <color name="muted">#536874</color>
+    <color name="solar">#d98a00</color>
+    <color name="home">#0090c8</color>
+    <color name="battery">#5aa800</color>
+    <color name="grid">#7a5ad6</color>
+    <dimen name="tile_corner">22dp</dimen>
+    <style name="Tile">
+        <item name="android:background">@drawable/tile</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+    <style name="Tile.Word" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textAlignment">viewStart</item>
+    </style>
+    <style name="Tile.Word.Cell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+    <style name="Tile.Word.Row">
+        <item name="android:textSize">12sp</item>
+        <item name="android:layout_marginStart">6dp</item>
+    </style>
+    <style name="Tile.Number" parent="Tile.Word.Cell">
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Tile.Number.Row">
+        <item name="android:textSize">16sp</item>
+        <item name="android:layout_marginStart">8dp</item>
+    </style>
+    <style name="Tile.Row" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="Tile.Icon" parent="">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+    </style>
+    <style name="Tile.Cell" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+    <style name="Tile.Level" parent="android:Widget.Material.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">6dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:max">100</item>
+        <item name="android:progress">80</item>
+        <item name="android:progressDrawable">@drawable/level</item>
+        <item name="android:importantForAccessibility">no</item>
     </style>
 </resources>

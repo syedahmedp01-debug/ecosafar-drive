@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="44dp"
+    android:layout_height="40dp"
+    android:layout_marginEnd="-12dp"
+    tools:ignore="MergeRootFrame">
+
+    <ImageView
+        android:id="@+id/again"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_again"
+        android:scaleType="center"
+        android:src="@drawable/ic_again" />
+
+    <ProgressBar
+        android:id="@+id/busy"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/muted"
+        android:visibility="gone" />
+</FrameLayout>
