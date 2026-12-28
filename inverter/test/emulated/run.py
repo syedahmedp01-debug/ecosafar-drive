@@ -26,8 +26,9 @@ def one(chip, kind, port, talks):
     time.sleep(0.3)
     flash = f'{work}/flash-{chip}-{kind}.bin'
     open(flash, 'wb').write(open(f'{work}/{chip}.bin', 'rb').read())
-    q = subprocess.Popen([qemu, '-nographic', '-machine', chip, '-drive', f'file={flash},if=mtd,format=raw', '-serial', 'stdio', '-serial', 'null', '-serial',
-                          f'tcp:127.0.0.1:{port}', '-monitor', 'none', '-nic', 'none'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    line = ['-serial', f'tcp:127.0.0.1:{port}']
+    q = subprocess.Popen([qemu, '-nographic', '-machine', chip, '-drive', f'file={flash},if=mtd,format=raw', '-serial', 'stdio',
+                          *(line if chip == 'esp32s3' else ['-serial', 'null', *line]), '-monitor', 'none', '-nic', 'none'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines, kind = [], f'{chip}, {kind}'
     threading.Thread(target=lambda: [lines.append(l.decode(errors='replace').rstrip()) for l in q.stdout], daemon=True).start()
     def ask(text, starts, wait=15):

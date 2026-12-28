@@ -20,9 +20,11 @@ static const int PIN_A = 4, PIN_B = 5, PIN_BOOT = 9;
 #define INVERTER_SERIAL Serial1
 static const int PIN_A = 16, PIN_B = 17, PIN_BOOT = 0;
 #elif CONFIG_IDF_TARGET_ESP32S3
-#define INVERTER_SERIAL Serial2
 static const int PIN_A = 1, PIN_B = 3, PIN_BOOT = 0;  // both can measure, and boards with a camera leave them free (it has 4 to 13 and 15 to 18)
-#ifndef EMULATED
+#ifdef EMULATED
+#define INVERTER_SERIAL Serial1  // the emulated S3 has no third one, and can not measure
+#else
+#define INVERTER_SERIAL Serial2
 #define CAN_MEASURE 1
 #include <driver/rtc_io.h>
 #if ESP_ARDUINO_VERSION_MAJOR < 3
