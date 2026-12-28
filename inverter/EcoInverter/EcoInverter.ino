@@ -12,7 +12,7 @@
 #include "engine.h"
 #include "page.h"
 
-static const char* VERSION = "2.0";
+static const char* VERSION = "2.1";
 static const char* AP_NAME = "EcoSafar-Inverter";
 static const char* AP_PASS = "solar12345";
 static const uint16_t FIND_PORT = 4210;  // the phone app calls here to find the box in the home Wi-Fi

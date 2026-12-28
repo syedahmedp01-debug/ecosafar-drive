@@ -2,10 +2,10 @@
 //
 // RS232 rests at -5 to -12 V and is upside down compared with the ESP32's own serial signal. The ESP32's serial port can turn
 // the signal over by itself, and an RS232 input accepts its 0 and 3.3 V. The voltage from the inverter is taken off by one
-// resistor (47k, 33k to 68k is fine) in the wire from the inverter's sending pin; the ESP32 pin must never get it without.
+// resistor (47k, 20k to 68k is fine) in the wire from the inverter's sending pin; the ESP32 pin must never get it without.
 // A MAX3232 board also works: the two are told apart by feeling the pins.
 //
-// The plain ESP32 also measures the voltage on its pins. So it notices when the resistor is in the wrong wire, before the other
+// The plain ESP32 and the S3 also measure the voltage on their pins. So it notices when the resistor is in the wrong wire, before the other
 // one, with its -5 to -12 V, is connected without a resistor.
 #pragma once
 #include <Arduino.h>
@@ -21,7 +21,12 @@ static const int PIN_A = 4, PIN_B = 5, PIN_BOOT = 9;
 static const int PIN_A = 16, PIN_B = 17, PIN_BOOT = 0;
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define INVERTER_SERIAL Serial2
-static const int PIN_A = 16, PIN_B = 17, PIN_BOOT = 0;
+static const int PIN_A = 1, PIN_B = 3, PIN_BOOT = 0;  // both can measure, and boards with a camera leave them free (it has 4 to 13 and 15 to 18)
+#define CAN_MEASURE 1
+#include <driver/rtc_io.h>
+#if ESP_ARDUINO_VERSION_MAJOR < 3
+#include <driver/adc.h>
+#endif
 #else  // the plain ESP32
 #define INVERTER_SERIAL Serial2
 static const int PIN_A = 32, PIN_B = 33, PIN_BOOT = 0;
@@ -167,8 +172,9 @@ class Wires : public Line {
     mv[1] = lowest(pin, GPIO_PULLDOWN_ONLY);
     pinMode(pin, INPUT);  // digital again
     // Against the pull-up of about 45k the sending wire stays below 0 V behind 47k. The listening wire comes to 1.8 V behind it,
-    // to 0.3 V without it, and no wire at all to 3.3 V. The limits allow for 33k to 68k, pull-ups of 30k to 80k and a poor meter.
-    if (!held && mv[0] > 850 && mv[0] < 2700) return 'r';
+    // to 0.3 V without it, and no wire at all to 3.3 V. Behind 20k it comes to 1.2 V. The limits allow for 33k to 47k with
+    // pull-ups of 30k to 80k, for 20k to 68k with 35k to 60k, and for a poor meter.
+    if (!held && mv[0] > 740 && mv[0] < 2700) return 'r';
 #endif
     return held ? 'h' : up ? 'n' : 'l';
   }
@@ -177,6 +183,10 @@ class Wires : public Line {
   static int lowest(int pin, gpio_pull_mode_t pull) {
     analogRead(pin);  // makes it an analog pin, and switches its pulls off
     gpio_set_pull_mode((gpio_num_t)pin, pull);
+#if CONFIG_IDF_TARGET_ESP32S3  // an analog pin has pulls of its own there
+    if (pull == GPIO_PULLUP_ONLY) rtc_gpio_pullup_en((gpio_num_t)pin);
+    else rtc_gpio_pulldown_en((gpio_num_t)pin);
+#endif
     delay(10);
     int low = 4095;
     for (int i = 0; i < 25; i++) {
@@ -187,7 +197,13 @@ class Wires : public Line {
 #endif
       delay(1);
     }
+#if CONFIG_IDF_TARGET_ESP32S3
+    rtc_gpio_pullup_dis((gpio_num_t)pin);
+    rtc_gpio_pulldown_dis((gpio_num_t)pin);
+    return low * 3100 / 4095;
+#else
     return 142 + low * 806 / 1000;
+#endif
   }
 #endif
 };

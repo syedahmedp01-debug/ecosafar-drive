@@ -161,7 +161,7 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await p.click('#nav [data-do="tab:set"]');
     await wait(1500);
     shot('10-dark');
-    const r = JSON.parse((await p.evaluate(() => native('sendFirmware', S.link.base, '2468'))).text);
+    const r = JSON.parse((await p.evaluate(() => native('sendFirmware', S.link.base, '2468', 'esp32'))).text);
     check(r.ok && r.code === 'done' && /update of 1\d{6} bytes/.test(log), 'the app updates the box: ' + (log.match(/update of \d+ bytes/) || ['nothing'])[0]);
     check(await until(async () => (await state()).setup), 'which starts again with its settings');
     await p.click('#nav [data-do="tab:now"]');

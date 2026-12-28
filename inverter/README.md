@@ -20,9 +20,9 @@ Axpert, InfiniSolar V and SMG families).
 
 | | |
 |---|---|
-| ESP32 board | the plain ESP32 (ESP32-WROOM-32, "DevKit", 30 or 38 pins) |
+| ESP32 board | the plain ESP32 (ESP32-WROOM-32, "DevKit", 30 or 38 pins), or the ESP32-S3 (usually two USB ports, marked UART and OTG) |
 | Cut LAN cable | one end with its plug, under 2 m |
-| **One resistor, 47 kΩ** | yellow, violet, orange. 33 kΩ to 68 kΩ also works. A few rupees, or from any old circuit board |
+| **One resistor, 47 kΩ** | yellow, violet, orange. 20 kΩ to 68 kΩ also works. A few rupees, or from any old circuit board |
 | USB phone charger, 5 V | powers the ESP32 |
 
 No MAX3232 board and nothing else. (If you have one, it also works: the box notices it.)
@@ -35,28 +35,38 @@ The resistor keeps the current so small that the pin is safe. Everything else th
 | | |
 |---|---|
 | [EcoSafar-Inverter.apk](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoSafar-Inverter.apk) | the phone app, Android 7 and newer |
-| [EcoInverter-full.bin](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-full.bin) | the program for a new ESP32 |
-| [EcoInverter-update.bin](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-update.bin) | the same for a box that already works, without the app |
+| [EcoInverter-full.bin](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-full.bin) | the program for a new plain ESP32, only needed with a computer |
+| [EcoInverter-S3-full.bin](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-S3-full.bin) | the same for an ESP32-S3 |
+| [EcoInverter-update.bin](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-update.bin) | an update for a box that already works, without the app ([for the S3](https://github.com/syedahmedp01-debug/ecosafar-drive/releases/download/inverter-latest/EcoInverter-S3-update.bin)) |
 
 ## 1. Program the ESP32
 
-On a computer, with no wire on the ESP32 except USB:
+**With the phone (easiest).** The Android app carries the program for both boards and chooses the right one:
 
-1. Download `EcoInverter-full.bin`.
+1. No wire on the ESP32 except USB. Connect it to the phone: USB-C to USB-C, or an OTG adapter and a data cable.
+   Two USB ports on the board? Take the one marked **UART** or **COM**.
+2. Open the app: **Program a new ESP32 with this phone**, then **Program it**, and tap OK when Android asks.
+3. If it asks for help: hold **BOOT**, press **RESET** (RST, EN) once, let go of BOOT.
+4. After "The ESP32 is ready" unplug it.
+
+The phone sees no ESP32? Try the board's other port and another cable. Oppo, Realme, Vivo and OnePlus phones have a switch
+"OTG connection" in their settings.
+
+**With a computer**, with no wire on the ESP32 except USB:
+
+1. Download `EcoInverter-full.bin`, for an ESP32-S3 `EcoInverter-S3-full.bin`.
 2. Open [espressif.github.io/esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge.
 3. Baudrate **460800**, then **Connect**, and choose the ESP32 (CP210x, CH340 or "USB Serial").
    If it stays at "Connecting...", hold the **BOOT** button on the ESP32 until it goes on.
 4. It shows the chip, for example "Connected to device: ESP32-D0WD-V3". D0WD, U4WDH and PICO are all the plain ESP32: go on.
-   Only if it says ESP32-**S2, S3, C3, C6** or H2, use the Arduino way below.
-5. Flash Address: replace `0x1000` by **`0x0`**. File: `EcoInverter-full.bin`. Then **Program**.
+   An **ESP32-S3** needs the file with S3 in its name. Only if it says ESP32-**S2, C3, C6** or H2, use the Arduino way below.
+5. Flash Address: replace `0x1000` by **`0x0`**. File: the one from step 1. Then **Program**.
 6. After "Leaving..." unplug it.
-
-*No computer?* Chrome on an Android phone with an OTG adapter also works for boards with a CH340 chip: tick "WebUSB (CH340)".
 
 *Arduino IDE:* install the boards "esp32 by Espressif Systems", open `EcoInverter/EcoInverter.ino`, choose your board and
 the partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)", then Upload. No extra libraries.
-On an S2 or S3 the two wires go to GPIO 16 and 17 instead of 32 and 33, on a C3 or C6 to GPIO 4 and 5. Only the plain ESP32 can
-measure the wires as described in step 3, so with the others check them with a multimeter first.
+On an S2 the two wires go to GPIO 16 and 17, on a C3 or C6 to GPIO 4 and 5. Those boards can't measure the wires as described
+in step 3, so check them with a multimeter first.
 
 ## 2. Put it into your Wi-Fi
 
@@ -73,6 +83,8 @@ The app now says "Looking for the inverter" and "nothing felt" for both pins. Th
 ## 3. Connect the wires
 
 ![Wiring](wiring.svg)
+
+> **ESP32-S3:** use **GPIO 1** instead of 32 and **GPIO 3** instead of 33, everywhere below, also on boards with a camera. [Its own picture](wiring-s3.svg), with a 20 kΩ resistor.
 
 | RJ45 contact | Colour (T-568B) | Goes to |
 |---|---|---|
@@ -146,7 +158,7 @@ settings as it found them. **Settings, Saved copy, Put them back** returns to th
 | Something answers, but not in a language this box knows | **More, Copy the report**, and send it: it shows exactly what the inverter says |
 | Wrong PIN, forgotten PIN, new router | hold BOOT on the ESP32 for 5 seconds: Wi-Fi and PIN are erased, history and server stay |
 
-**Update:** the phone app carries the newest program for the box (**More, Update the box**). In a browser choose `EcoInverter-update.bin` there.
+**Update:** the phone app carries the newest program for the box (**More, Update the box**). In a browser choose `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`.
 
 ## Safety of the network
 

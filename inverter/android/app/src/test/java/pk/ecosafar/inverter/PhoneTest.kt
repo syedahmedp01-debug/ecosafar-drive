@@ -118,7 +118,7 @@ class PhoneTest {
         assertEquals("pin", JSONObject(Net.sendFirmware(app, box, "1111", ByteArray(5000)).text).getString("code"))
         Thread.sleep(300)
         assertEquals("badfile", JSONObject(Net.sendFirmware(app, box, "2468", ByteArray(5000)).text).getString("code"))
-        val program = app.assets.open("firmware.bin").use { it.readBytes() }
+        val program = app.assets.open("esp32.bin").use { it.readBytes() }
         assertTrue(program.size > 1000000 && app.assets.open("firmware.txt").use { it.readBytes().decodeToString() } == state().getString("fw"))
         assertEquals("done", JSONObject(Net.sendFirmware(app, box, "2468", program).text).getString("code"))
         Thread.sleep(1500)

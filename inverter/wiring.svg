@@ -53,7 +53,7 @@
 <rect x="280" y="842" width="40" height="13" fill="#ee7b18"/>
 <rect x="280" y="875" width="40" height="13" fill="#c9a227"/>
 <path d="M265 838H232" stroke="#b4262c" stroke-width="3"/>
-<text x="222" y="834" class="t r" text-anchor="end">Resistor 47k</text><text x="222" y="862" class="s" text-anchor="end">yellow, violet, orange</text><text x="222" y="888" class="s" text-anchor="end">33k to 68k also work</text>
+<text x="222" y="834" class="t r" text-anchor="end">Resistor 47k</text><text x="222" y="862" class="s" text-anchor="end">yellow, violet, orange</text><text x="222" y="888" class="s" text-anchor="end">20k to 68k also work</text>
 <rect x="200" y="938" width="560" height="212" rx="14" fill="#123c4a" stroke="#10212c" stroke-width="3"/>
 <rect x="287" y="926" width="26" height="36" rx="3" fill="url(#gold)" stroke="#10212c" stroke-width="2"/><text x="300" y="994" class="t m" fill="#fff">GPIO 32</text><text x="300" y="1020" class="s m" style="fill:#b9d3dc">or D32</text>
 <rect x="467" y="926" width="26" height="36" rx="3" fill="url(#gold)" stroke="#10212c" stroke-width="2"/><text x="480" y="994" class="t m" fill="#fff">GPIO 33</text><text x="480" y="1020" class="s m" style="fill:#b9d3dc">or D33</text>

@@ -206,8 +206,46 @@ function drawFind() {
   paint($('#page'), `<div class="center"><h1>Find your inverter</h1>
 <div class="choices">${foundList()}</div>
 ${S.found && !S.found.length ? (Phone.canJoin() ? '<button class="btn main" data-do="newbox">Set up a new box</button>' : '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, and come back here.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>') : ''}
-${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}${S.found && !S.found.length ? `<label class="field"><span>Or type the address of the box</span><input id="addr" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50" value="${esc(phone().ip || '')}"></label><button class="btn" data-do="byaddress">Open</button>` : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
+${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}${S.found && !S.found.length ? `<label class="field"><span>Or type the address of the box</span><input id="addr" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50" value="${esc(phone().ip || '')}"></label><button class="btn" data-do="byaddress">Open</button>` : ''}${Phone.hasUsb() ? '<button class="btn quiet" data-do="cable">Program a new ESP32 with this phone</button>' : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
 }
+
+// ---------- a new ESP32 on the phone's USB cable ----------
+
+const CABLE = {
+  look: ['Looking for the ESP32', ''], ask: ['Allow the app to use the USB device', 'Tap OK in the window that opened.'],
+  boot: ['The ESP32 needs your help', '<b>Hold the BOOT button. Press RESET (RST, EN) once. Then let go of BOOT.</b> It goes on by itself.'],
+  write: ['Writing the program', 'Leave the cable alone. This takes about a minute.']
+};
+const CABLEBAD = {
+  none: 'This phone sees no ESP32. Is it a cable for data, and not only for charging? Try the other USB port of the board. Oppo, Realme, Vivo and OnePlus phones: switch on "OTG connection" in the settings.',
+  permission: 'The app may not use the USB port. Try again and tap OK.',
+  boot: 'The ESP32 does not answer. Try the other USB port of the board, or another cable.',
+  chip: 'This is another kind of ESP32. This app has the program for the plain ESP32 and for the ESP32-S3.',
+  write: 'The connection broke while writing. Plug the cable in again and try once more. Nothing is damaged.'
+};
+function startCable() {
+  S.finding = null;
+  S.cable = {step: '', percent: 0, bad: '', done: ''};
+  alone('cable');
+  drawCable();
+}
+window.cableSays = (step, percent) => { if (S.screen !== 'cable') return; Object.assign(S.cable, {step, percent}); drawCable(); };
+function drawCable() {
+  const c = S.cable, now = CABLE[c.step];
+  if (c.done) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The ESP32 is ready</h1><ol class="steps"><li>Pull the cable out of the phone.</li><li>Plug the ESP32 into a USB phone charger, still without any wire of the inverter. Wait 10 seconds.</li><li>Tap the button below and choose your home Wi-Fi.</li></ol><p>Your board is the <b>${c.done === 'esp32s3' ? 'ESP32-S3' : 'plain ESP32'}</b>. Its pins for the inverter are <b>GPIO ${c.done === 'esp32s3' ? '1 and 3' : '32 and 33'}</b>.</p><button class="btn main" data-do="${Phone.canJoin() ? 'newbox' : 'find'}">Set up the box</button><button class="btn quiet" data-do="find">Later</button></div>`);
+  if (now) return paint($('#page'), `<div class="center"><h1>${now[0]}</h1>${c.step === 'write' ? `<p class="code">${c.percent} %</p><progress max="100" value="${c.percent}"></progress>` : '<p><span class="spin"></span></p>'}<p>${now[1]}</p></div>`);
+  paint($('#page'), `<div class="center"><h1>Program a new ESP32</h1><ol class="steps"><li>No wire of the inverter may be on the ESP32.</li><li>Connect it to this phone: USB-C to USB-C, or with an OTG adapter.</li><li>Does it have two USB ports? Take the one marked <b>UART</b> or <b>COM</b>.</li></ol>
+${c.bad ? `<div class="note bad">${ic('warn')}<div>${CABLEBAD[c.bad] || CABLEBAD.boot}</div></div>` : ''}<button class="btn main" data-do="program">${c.bad ? 'Try again' : 'Program it'}</button><button class="btn quiet" data-do="find">Back</button></div>`);
+}
+async function programCable() {
+  const c = S.cable;
+  Object.assign(c, {step: 'look', percent: 0, bad: ''});
+  drawCable();
+  const r = await native('program');
+  Object.assign(c, {step: '', bad: r.status === 200 ? '' : r.text, done: r.status === 200 ? r.text : ''});
+  if (S.cable === c && S.screen === 'cable') drawCable();
+}
+
 // While away the app looks now and then whether it is home again, and the other way round.
 let lookedAt = 0;
 async function changeOver(bad) {
@@ -314,6 +352,7 @@ const DO = {
     const h = await atHome('192.168.4.1');
     if (h) { $('#toast').innerHTML = ''; use(h.link); } else toast(ANSWER.nobox, false);
   },
+  cable: startCable, program: programCable,
   byaddress: async () => {
     const ip = $('#addr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*/, ''), h = /^[\d.:]+$/.test(ip) && await atHome(ip);
     if (!h) return toast('No box answers at this address. Is this phone in the same Wi-Fi?', false);
@@ -437,7 +476,7 @@ function topColour() {
 }
 addEventListener('scroll', topColour, {passive: true});
 // The back button of the phone: true when the app used it.
-window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(true); return true; } if (Date.now() - closedAt < 900) return true; if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
+window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(true); return true; } if (Date.now() - closedAt < 900) return true; if (S.screen === 'cable') { if (!S.cable.step) startFind(); return true; } if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
 
 document.addEventListener('DOMContentLoaded', () => {
   const box = document.createElement('dialog');

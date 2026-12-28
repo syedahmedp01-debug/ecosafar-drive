@@ -155,9 +155,9 @@ static std::string feels(int resistorOn) {  // for each way of wiring: the lette
 
 static void feeling() {
   const std::string right = "ll ln nn rn rl lr hn hn";
-  for (int pin : {PIN_A, PIN_B}) for (float rests : {-5.0f, -12.0f}) for (float r : {33.0f, 47.0f, 68.0f}) for (float in : {3.0f, 7.0f}) for (float pull : {30.0f, 80.0f})
+  for (int pin : {PIN_A, PIN_B}) for (float rests : {-5.0f, -12.0f}) for (float r : {20.0f, 33.0f, 47.0f, 68.0f}) for (float in : {3.0f, 7.0f}) for (float pull : {30.0f, 80.0f})
     for (float limit : {0.83f, 2.47f}) for (float meter : {0.92f, 1.08f}) {
-      simRests = rests; simResistor = r; simInput = in; simPullK = pull; simThreshold = limit; simMeter = meter;
+      simRests = rests; simResistor = r; simInput = in; simPullK = r > 30 && r < 50 ? pull : fmaxf(35, fminf(60, pull)); simThreshold = limit; simMeter = meter;
       SAME(feels(pin), right);
     }
   simUsual();

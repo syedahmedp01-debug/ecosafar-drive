@@ -64,6 +64,6 @@ dependencies {
 tasks.named("preBuild") {
     val assets = file("src/main/assets")
     doFirst {
-        for (f in listOf("index.html", "firmware.bin", "firmware.txt")) if (!File(assets, f).exists()) throw GradleException("$f is missing, see inverter/android/README.md")
+        for (f in listOf("index.html", "esp32.bin", "esp32-start.bin", "esp32s3.bin", "esp32s3-start.bin", "firmware.txt")) if (!File(assets, f).exists()) throw GradleException("$f is missing, see inverter/android/README.md")
     }
 }

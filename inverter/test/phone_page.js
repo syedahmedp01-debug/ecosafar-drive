@@ -25,7 +25,8 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     },
     async find(ms) { await wait(Math.min(ms, 700)); return [200, JSON.stringify(world.home && !world.joined && !world.deaf && world.ip ? [{id: 'A1B2C3', name: 'My inverter', ip: world.ip}] : [])]; },
     async joinBox() { await wait(500); world.joined = !world.ip; return world.joined ? [200, 'true'] : [0, '']; },
-    async sendFirmware(base, code) { world.sent = [base, code]; return [200, '{"ok":true,"code":"done"}']; },
+    async program() { const s = (...a) => world.page.evaluate(([x, y]) => cableSays(x, y), a); await s('look', 0); await wait(300); if (world.cable === 'none') return [0, 'none']; await s('boot', 0); await wait(900); await s('write', 42); await wait(900); return [200, 'esp32s3']; },
+    async sendFirmware(base, code, chip) { world.sent = [base, code, chip]; return [200, '{"ok":true,"code":"done"}']; },
     leaveBox() { world.joined = false; world.left++; }, remember(json) { world.remembered = JSON.parse(json); }, saw(t) { world.saw = t; }, askNotify() { world.asked++; },
     bars(light) { world.light = light; }, share(t) { world.shared = t; }, copy(t) { world.copied = t; }, wifiSettings() {}
   };
@@ -34,7 +35,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.route('**/*', r => (r.request().url().split('#')[0] === HOME ? r.fulfill({body: fs.readFileSync(PAGE), contentType: 'text/html; charset=utf-8'}) : (check(false, 'the page went out by itself: ' + r.request().url()), r.abort())));
     await p.exposeFunction('played', async (name, args) => native[name](...args));
     await p.addInitScript(names => {
-      const answers = ['request', 'find', 'joinBox', 'sendFirmware'], n = {firmware: () => sessionStorage.fw || '2.0', canJoin: () => true, edges: () => '30 16'};
+      const answers = ['request', 'find', 'joinBox', 'sendFirmware', 'program'], n = {firmware: () => sessionStorage.fw || '2.1', canJoin: () => true, hasUsb: () => true, edges: () => '30 16'};
       names.forEach(k => { n[k] = answers.includes(k) ? (id, ...a) => { played(k, a).then(([s, t]) => nativeDone(id, s, t)); } : (...a) => { played(k, a); }; });
       window.Native = n;
     }, Object.keys(native));
@@ -42,7 +43,25 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
   };
   const pill = async (p, ...words) => { let t = ''; const r = await until(async () => { t = await text(p, '#pill'); return words.some(w => t.includes(w)); }, 30000); if (!r) console.log(`  the page says "${t}"`); return r; };
   const away = async (p, yes) => { world.home = !yes; await p.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')); }); await wait(300); await p.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); };
-  const p = await open();
+  const p = world.page = await open();
+
+  await part('a new ESP32 on the cable', async () => {
+    await p.goto(HOME);
+    await p.waitForSelector('[data-do=cable]');
+    await p.click('[data-do=cable]');
+    await shot(p, 'c1-cable');
+    world.cable = 'none';
+    await p.click('[data-do=program]');
+    check(await until(async () => (await text(p, '#page')).includes('This phone sees no ESP32')), 'says when there is no board');
+    world.cable = '';
+    await p.click('[data-do=program]');
+    check(await until(async () => (await text(p, '#page')).includes('Hold the BOOT button')), 'says which button to press');
+    check(await until(async () => (await text(p, '#page')).includes('42 %')), 'shows how far it is');
+    check(await p.evaluate(() => goBack() && S.screen === 'cable'), 'and does not leave while it writes');
+    await shot(p, 'c2-write');
+    check(await until(async () => (await text(p, '#page')).includes('GPIO 1 and 3')), 'and names the pins of this board');
+    await shot(p, 'c3-ready');
+  });
 
   if (!await part('a new box', async () => {
     await p.goto(HOME);
@@ -195,7 +214,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await p.click('[data-do=update]');
     await shot(p, 'a6-update');
     await p.click('#form .main');  // the PIN is remembered on this phone
-    check(await until(async () => world.sent && world.sent[0] === 'http://192.168.1.77' && world.sent[1] === '2468'), 'and sent with the PIN');
+    check(await until(async () => world.sent && world.sent[0] === 'http://192.168.1.77' && world.sent[1] === '2468' && world.sent[2] === 'esp32'), 'and sent with the PIN');
   });
 
   await part('sign-in no longer valid', async () => {

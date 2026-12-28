@@ -21,7 +21,7 @@ function drawMore() {
 }
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); return x[0] > y[0] || (x[0] === y[0] && (x[1] || 0) > (y[1] || 0)); };
 // the phone app carries the program for the plain ESP32
-const canUpdate = () => { const s = S.state || {}; return !!Phone && !!s.fw && (s.chip || 'esp32') === 'esp32' && newer(Phone.firmware(), s.fw); };
+const canUpdate = () => { const s = S.state || {}; return !!Phone && !!s.fw && ['esp32', 'esp32s3'].includes(s.chip || 'esp32') && newer(Phone.firmware(), s.fw); };
 const alertsOn = () => store.get('alerts', {gridOff: 1, low: 1, fault: 1, lost: 1});
 
 // ---------- small forms in the sheet ----------
@@ -99,13 +99,13 @@ const FORMS = {
       return openForm('Update the box', `<p>${can ? `Version ${esc(v)} is in this app. The box restarts and is back in half a minute.` : `The box has the newest version this app knows (${esc((S.state || {}).fw)}).`}</p>`, [], can ? 'Update to ' + v : '', async () => {
         if (!(await havePin())) return true;
         formNote('Sending the new version. Do not switch the box off.');
-        const r = parse((await native('sendFirmware', S.link.base, S.pin)).text) || {ok: false, code: 'nobox'};
+        const r = parse((await native('sendFirmware', S.link.base, S.pin, (S.state || {}).chip || 'esp32')).text) || {ok: false, code: 'nobox'};
         if (r.code === 'pin') forgetPin();
         if (!r.ok) return answer(r);
         toast('Updated. The box restarts.', true);
       });
     }
-    openForm('Update the box', '<p>Choose the file <b>EcoInverter-update.bin</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile.</p>', [['file', 'File', 'file']], 'Update', async () => {
+    openForm('Update the box', `<p>Choose the file <b>EcoInverter-${(S.state || {}).chip === 'esp32s3' ? 'S3-' : ''}update.bin</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile.</p>`, [['file', 'File', 'file']], 'Update', async () => {
       const f = $('#f-file').files[0];
       if (!f) return 'Choose the file first.';
       if (!(await havePin())) return true;

@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <!-- to program a new ESP32 with a cable -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- The box speaks plain http in the home Wi-Fi. Net.kt allows that for home addresses only. -->
     <application

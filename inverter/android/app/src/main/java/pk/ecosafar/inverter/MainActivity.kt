@@ -208,6 +208,12 @@ class MainActivity : Activity() {
 
     private val firmware by lazy { assets.open("firmware.txt").use { it.readBytes().decodeToString().trim() } }
 
+    private val programming = AtomicBoolean()
+
+    private fun tellCable(step: String, percent: Int) = runOnUiThread { if (!isDestroyed) web.evaluateJavascript("cableSays('$step',$percent)", null) }
+
+    private fun stayAwake(on: Boolean) = runOnUiThread { if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+
     /** The page may still ask for something while its window is being closed. */
     private fun work(f: () -> Unit) {
         try { pool.execute(f) } catch (_: RejectedExecutionException) { /* nobody is waiting for it any more */ }
@@ -228,9 +234,27 @@ class MainActivity : Activity() {
         fun firmware() = firmware
 
         @JavascriptInterface
-        fun sendFirmware(id: Int, base: String, pin: String) = work {
-            done(id, Net.sendFirmware(this@MainActivity, base, pin, assets.open("firmware.bin").use { it.readBytes() }))
+        fun sendFirmware(id: Int, base: String, pin: String, chip: String) = work {
+            done(id, Net.sendFirmware(this@MainActivity, base, pin, assets.open(if (chip == "esp32s3") "esp32s3.bin" else "esp32.bin").use { it.readBytes() }))
         }
+
+        /** Programs a new ESP32 at the phone's USB port. */
+        @JavascriptInterface
+        fun program(id: Int) = work {
+            if (!programming.compareAndSet(false, true)) return@work done(id, Net.Reply(0, "busy"))
+            stayAwake(true)
+            try {
+                var last = "" to 0
+                val (ok, text) = UsbCable.program(this@MainActivity) { step, percent -> if (last != step to percent) { last = step to percent; tellCable(step, percent) } }
+                done(id, Net.Reply(if (ok) 200 else 0, text))
+            } finally {
+                stayAwake(false)
+                programming.set(false)
+            }
+        }
+
+        @JavascriptInterface
+        fun hasUsb() = packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
 
         @JavascriptInterface
         fun canJoin() = Build.VERSION.SDK_INT >= 29 && packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)
