@@ -1,6 +1,6 @@
 """Builds the engine for a real ESP32 and ESP32-S3 and runs it on Espressif's emulator against the pretend inverter.
 usage: run.py <qemu-system-xtensa> <pio> <work folder>"""
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, struct, subprocess, sys, threading, time, zlib
 qemu, pio, work = sys.argv[1:4]
 here = os.path.dirname(os.path.abspath(__file__))
 env = dict(os.environ, PLATFORMIO_BUILD_DIR=work + '/emu')
@@ -71,6 +71,35 @@ def one(chip, kind, port, talks):
         q.kill(); inverter.kill()
         if failed: print('\n'.join(lines[-25:]))
 
-ts = [threading.Thread(target=one, args=a) for a in (('esp32', 'max2', 5571, 'PI30'), ('esp32', 'infini', 5572, 'PI18'), ('esp32s3', 'max2', 5573, 'PI30'))]
+# An update over Wi-Fi has put a new program into the second place. Does the board's own bootloader go back when that one does not run?
+def trial(chip):
+    flash = bytearray(open(f'{work}/{chip}.bin', 'rb').read())
+    program = open(f'{work}/emu/{chip}/firmware.bin', 'rb').read()
+    flash[0x1F0000:0x1F0000 + len(program)] = program
+    turn = struct.pack('<I', 2)
+    flash[0xF000:0xF020] = turn + b'\xff' * 20 + struct.pack('<II', 0, zlib.crc32(turn, 0xFFFFFFFF))  # number 2, a new one
+    file = f'{work}/flash-{chip}-trial.bin'
+    def starts(orders, count):  # what runs at each start
+        q = subprocess.Popen([qemu, '-nographic', '-machine', chip, '-drive', f'file={file},if=mtd,format=raw', '-serial', 'stdio', '-monitor', 'none', '-nic', 'none'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        runs = []
+        def read():
+            for l in q.stdout:
+                l = l.decode(errors='replace').strip()
+                if not l.startswith('RUNS '): continue
+                runs.append(l[5:])
+                time.sleep(1)
+                for o in orders.pop(0) if orders else ():
+                    q.stdin.write((o + '\n').encode()); q.stdin.flush(); time.sleep(1)
+        threading.Thread(target=read, daemon=True).start()
+        end = time.time() + 60
+        while time.time() < end and len(runs) < count: time.sleep(0.2)
+        q.kill()
+        return runs
+    for orders, want, what in ([['crash']], ['app1 on trial', 'app0'], 'a new program that crashes: the one from before comes back'), ([['keep', 'crash']], ['app1 on trial', 'app1'], 'one that has passed its trial stays'):
+        open(file, 'wb').write(flash)
+        runs = starts(orders, 2)
+        check(runs == want, f'{chip}: {what}: {", then ".join(runs)}')
+
+ts = [threading.Thread(target=one, args=a) for a in (('esp32', 'max2', 5571, 'PI30'), ('esp32', 'infini', 5572, 'PI18'), ('esp32s3', 'max2', 5573, 'PI30'))] + [threading.Thread(target=trial, args=(c,)) for c in ('esp32', 'esp32s3')]
 [t.start() for t in ts]; [t.join() for t in ts]
 sys.exit(1 if failed else 0)

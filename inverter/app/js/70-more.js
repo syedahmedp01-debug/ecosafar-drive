@@ -7,7 +7,7 @@ function drawMore() {
   const box = $('#more'), s = S.state || {}, i = s.inverter || {}, far = S.link.far, demo = S.link.kind === 'demo';
   if (!box) return;
   const net = s.net || {}, bars = !ok(s.rssi) || !s.rssi ? '' : s.rssi > -60 ? 'strong signal' : s.rssi > -72 ? 'fair signal' : 'weak signal, move the box nearer to the router';
-  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', boxName(s.name), 'Name', 'name')}${line('wifi', s.wifi ? named(s.wifi) : 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}${s.memory ? line('down', 'Its own memory: ' + (s.memory.days > 60 ? 'about ' + Math.round(s.memory.days / 30) + ' months' : s.memory.days + ' days'), `A reading every ${s.memory.every < 90 ? 'minute' : Math.round(s.memory.every / 60) + ' minutes'}, also without internet` + (s.memory.since > 1e9 ? '. The oldest: ' + small(new Date(s.memory.since * 1000)) : '')) : ''}</section>`;
+  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', boxName(s.name), 'Name', 'name')}${line('wifi', s.wifi ? named(s.wifi) : 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), wentBack() ? `Version ${Phone.firmware()} did not run, the box went back by itself` : canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}${s.memory ? line('down', 'Its own memory: ' + (s.memory.days > 60 ? 'about ' + Math.round(s.memory.days / 30) + ' months' : s.memory.days + ' days'), `A reading every ${s.memory.every < 90 ? 'minute' : Math.round(s.memory.every / 60) + ' minutes'}, also without internet` + (s.memory.since > 1e9 ? '. The oldest: ' + small(new Date(s.memory.since * 1000)) : '')) : ''}</section>`;
   const away = far
     ? `<section class="panel list"><div class="grouphead"><h2>Through the internet</h2></div>${(S.boxes || []).map(b => line('home', boxName(b.name), b.id === S.link.box ? 'shown now' : b.seen < 200 ? 'online' : 'last seen ' + ago(b.seen) + ' ago', b.id === S.link.box ? '' : 'usebox:' + b.id)).join('')}${line('plus', 'Add a box', 'Makes a code for another inverter', 'addbox')}${line('mail', 'E-mail alerts', 'Grid off, low battery, faults', 'mail')}${line('key', 'Server password', 'Change it', 'serverpw')}${line('close', 'Sign out', '', 'signout')}</section>`
     : `<section class="panel list"><div class="grouphead"><h2>Away from home</h2><p>${net.on ? 'Your readings go to your own Google account. Open the server link or this app from anywhere.' : 'Connect the box to your own free Google server, to see and control the inverter from anywhere.'}</p></div>${line('cloud', net.on ? (NET[net.state] || 'Problem: ' + named(net.state)) : 'Connect to the server', net.on ? (net.state === 'ok' ? 'last message ' + ago(net.ago) + ' ago' : 'tap to look at it') : 'about 10 minutes, once', 'server')}</section>`;
@@ -21,8 +21,11 @@ function drawMore() {
     + (Phone ? `<section class="panel list">${line('search', 'Use another box', 'Search again, or sign in to a server', 'find')}</section>` : ''));
 }
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); return x[0] > y[0] || (x[0] === y[0] && (x[1] || 0) > (y[1] || 0)); };
-// the phone app carries the program for the plain ESP32
+// the phone app carries the program for both kinds of board
 const canUpdate = () => { const s = S.state || {}; return !!Phone && !!s.fw && ['esp32', 'esp32s3'].includes(s.chip || 'esp32') && newer(Phone.firmware(), s.fw); };
+// It was sent and the box has started again, but with the version from before: the new one did not run there
+const wentBack = () => { const t = store.get('tried', {}), s = S.state || {}, ago = (Date.now() - t.at) / 1000; return canUpdate() && t.id === s.id && t.v === Phone.firmware() && ago > 60 && s.up < ago; };
+const GOES_BACK = 'If the new version does not run, the box goes back to the old one by itself.';
 const alertsOn = () => Object.assign({gridOff: 1, low: 1, fault: 1, lost: 1, units: 1}, store.get('alerts', {}));
 
 // ---------- small forms in the sheet ----------
@@ -105,16 +108,17 @@ const FORMS = {
   update: () => {
     if (Phone && Phone.firmware()) {
       const v = Phone.firmware(), can = canUpdate();
-      return openForm('Update the box', `<p>${can ? `Version ${esc(v)} is in this app. The box restarts and is back in half a minute.` : `The box has the newest version this app knows (${esc((S.state || {}).fw)}).`}</p>`, [], can ? 'Update to ' + v : '', async () => {
+      return openForm('Update the box', `<p>${can ? `Version ${esc(v)} is in this app. The box restarts and is back in half a minute. ${GOES_BACK}` : `The box has the newest version this app knows (${esc((S.state || {}).fw)}).`}</p>`, [], can ? 'Update to ' + v : '', async () => {
         if (!(await havePin())) return true;
         formNote('Sending the new version. Do not switch the box off.');
         const r = parse((await native('sendFirmware', S.link.base, S.pin, (S.state || {}).chip || 'esp32')).text) || {ok: false, code: 'nobox'};
         if (r.code === 'pin') forgetPin();
         if (!r.ok) return answer(r);
+        store.set('tried', {id: (S.state || {}).id, v, at: Date.now()});
         toast('Updated. The box restarts.', true);
       });
     }
-    openForm('Update the box', `<p>Choose the file <b>${named(`EcoInverter-${(S.state || {}).chip === 'esp32s3' ? 'S3-' : ''}update.bin`)}</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile.</p>`, [['file', 'File', 'file']], 'Update', async () => {
+    openForm('Update the box', `<p>Choose the file <b>${named(`EcoInverter-${(S.state || {}).chip === 'esp32s3' ? 'S3-' : ''}update.bin`)}</b>. The box restarts and is back in half a minute. Do not switch it off meanwhile. ${GOES_BACK}</p>`, [['file', 'File', 'file']], 'Update', async () => {
       const f = $('#f-file').files[0];
       if (!f) return 'Choose the file first.';
       if (!(await havePin())) return true;

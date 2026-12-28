@@ -5,6 +5,7 @@
 #include "HTTPClient.h"
 #include "Update.h"
 #include "WiFi.h"
+#include "esp_ota_ops.h"
 #include "inverters.h"
 #include "leadacid.h"
 static void startAp(); static void joinHome();  // the Arduino IDE adds these lines itself
@@ -605,6 +606,22 @@ static void access() {
 
   auto loops = [](uint32_t ms) { for (uint64_t end = simMs + ms; simMs < end && !ESP.restarted;) loop(); return ESP.restarted; };
   CHECK(!loops(500) && loops(2000));  // it starts again with the new program, but answers first
+  ESP.restarted = false;
+  restartAt = 0;
+  restart();
+
+  // The new program is on trial for three minutes. Until then the bootloader would bring back the old one at the next start.
+  auto tried = [] { simOta.state = ESP_OTA_IMG_PENDING_VERIFY; ESP.restarted = false; restartAt = 0; restart(); };
+  auto kept = [] { return simOta.state == ESP_OTA_IMG_VALID; };
+  CHECK(!loops(200000) && simOta.state == ESP_OTA_IMG_UNDEFINED);  // one that came over a cable is not
+  tried();
+  CHECK(!loops(178000) && !kept() && !loops(4000) && kept());
+  tried();  // the owner uses it: another update, or a new Wi-Fi, after which the box starts again
+  CHECK(has(upload(program, "1111"), "\"pin\"") && !kept() && has(upload("not a program", "8642"), "badfile") && kept());
+  tried();
+  restartAt = millis() + 1;
+  CHECK(loops(1000) && kept());
+  simOta = SimOta();
   ESP.restarted = false;
   restartAt = 0;
   restart();

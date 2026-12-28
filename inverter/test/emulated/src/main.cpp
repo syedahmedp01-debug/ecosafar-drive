@@ -1,20 +1,24 @@
 #include <Arduino.h>
 #include <Preferences.h>  // so PlatformIO finds the library
 #include "../../../EcoInverter/engine.h"
+#include "../../../EcoInverter/trial.h"
 
 static Engine engine;
+static Trial trial;
 static TaskHandle_t task;
 static void serialTask(void*) { for (;;) engine.step(); }
 
 void setup() {
   Serial.begin(115200);
+  trial.begin();
+  Serial.printf("RUNS %s%s\n", esp_ota_get_running_partition()->label, trial.running() ? " on trial" : "");
   setenv("TZ", "PKT-5", 1);
   tzset();
   engine.begin();
   xTaskCreatePinnedToCore(serialTask, "inverter", 8192, nullptr, 2, &task, 0);
 }
 
-void loop() {  // lines from the test: "set output 2", "state", "settings"
+void loop() {  // lines from the test: "set output 2", "state", "settings", "keep", "crash"
   static std::string line;
   while (Serial.available()) {
     char c = Serial.read();
@@ -24,6 +28,11 @@ void loop() {  // lines from the test: "set output 2", "state", "settings"
     if (f[0] == "set") {
       Outcome o = engine.change(f[1], pi::num(f[2]), "app");
       Serial.printf("ANSWER %s %s\n", o.code, o.ref.c_str());
+    } else if (f[0] == "keep") {
+      trial.passed();
+      Serial.println("KEPT");
+    } else if (f[0] == "crash") {
+      abort();
     } else {
       Json j;
       if (f[0] == "settings") engine.writeSettings(j);

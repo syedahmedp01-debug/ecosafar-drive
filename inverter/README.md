@@ -190,7 +190,8 @@ until the next power cut.
 
 1. **The phone app:** install the new `EcoSafar-Inverter.apk` over the old one and open it once.
 2. **The box:** at home, in the app, **More**, then "Version ... is ready". It takes about a minute, and the inverter runs on. In a browser choose
-   `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`.
+   `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`. For the first three minutes the new version is on trial: if it
+   gets stuck or starts again, the box goes back to the old one by itself.
 3. **The server**, if you have one: [paste the newer script](cloud/SETUP.md#later).
 
 The order does not matter. Until all three are new, the app says what is still missing for the new pages.
@@ -205,7 +206,7 @@ Wi-Fi password and the PIN never leave the box.
 
 | | |
 |---|---|
-| `EcoInverter/` | the ESP32's program. `wires.h` the direct connection, `pi30.h` `pi18.h` `smg.h` the three languages, `engine.h` readings, energy, events, timers, `flashlog.h` the memory of months, `battery.h` counts what goes in and out of the battery, `cloud.h` the server link |
+| `EcoInverter/` | the ESP32's program. `wires.h` the direct connection, `pi30.h` `pi18.h` `smg.h` the three languages, `engine.h` readings, energy, events, timers, `flashlog.h` the memory of months, `battery.h` counts what goes in and out of the battery, `cloud.h` the server link, `trial.h` the way back from a bad update |
 | `app/` | the app: one page without a framework. `build.py` puts it into the box, the server and the phone app. It is written in English; `22-urdu.js` is the table for Urdu |
 | `cloud/EcoInverter.gs` | the server, a Google Apps Script. Its database is a Google Sheet |
 | `android/` | the phone app around the page: finding the box, home or away, notifications, the widget, updates |
@@ -226,8 +227,8 @@ After a change in `app/` or `cloud/`: `python3 build.py`. The firmware: `pio run
 - the phone app's own code against both, on Android 7 and 15,
 - the firmware's three tasks under a race detector.
 
-`test/emulated/run.py` runs the firmware's engine as a real ESP32 program on Espressif's emulator, `test/emulator.js` the finished
-phone app on an Android emulator. GitHub does all of it after every push that touches this folder.
+`test/emulated/run.py` runs the firmware's engine as a real ESP32 program on Espressif's emulator, also through a bad update,
+`test/emulator.js` the finished phone app on an Android emulator. GitHub does all of it after every push that touches this folder.
 
 **What no test here can show:** the electrical side, Wi-Fi reception, and how other inverters answer.
 

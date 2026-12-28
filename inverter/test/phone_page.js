@@ -244,6 +244,13 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await shot(p, 'a6-update');
     await p.click('#form .main');  // the PIN is remembered on this phone
     check(await until(async () => world.sent && world.sent[0] === 'http://192.168.1.77' && world.sent[1] === '2468' && world.sent[2] === 'esp32'), 'and sent with the PIN');
+    await until(() => p.evaluate(() => store.get('tried')));
+    await p.goto(HOME);
+    await pill(p, 'Live');
+    await tab(p, 'more');
+    check((await text(p, '#more')).includes('Version 9.0 is ready'), 'right after it the box has not started again yet');
+    await p.evaluate(() => { store.set('tried', Object.assign(store.get('tried'), {at: Date.now() - 1e9})); draw(); });
+    check((await text(p, '#more')).includes('Version 9.0 did not run, the box went back by itself'), 'a box that went back to the version from before is noticed');
   });
 
   await part('sign-in no longer valid', async () => {

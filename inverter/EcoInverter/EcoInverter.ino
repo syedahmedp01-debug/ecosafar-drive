@@ -12,6 +12,7 @@
 #include "cloud.h"
 #include "engine.h"
 #include "page.h"
+#include "trial.h"
 
 static const char* VERSION = "3.0";
 static const char* AP_NAME = "EcoSafar-Inverter";
@@ -24,6 +25,7 @@ static Preferences prefs;
 static WebServer web(80);
 static DNSServer dns;
 static WiFiUDP udp;
+static Trial trial;
 static String boxId, boxName, wifiName, wifiPass, pin, zone;
 static bool apOn = false, mdnsOn = false, updating = false, updateOk = false;
 static uint32_t offlineSince = 0, onlineSince = 0, lastJoin = 0, restartAt = 0;
@@ -272,7 +274,9 @@ static void handleUpdateData() {
   HTTPUpload& up = web.upload();
   if (up.status == UPLOAD_FILE_START) {
     updateOk = false;
-    updating = pin.length() && pinFails < 5 && web.header("X-Pin") == pin && Update.begin(UPDATE_SIZE_UNKNOWN);
+    updating = pin.length() && pinFails < 5 && web.header("X-Pin") == pin;
+    if (updating) trial.passed();  // the place of the program from before is needed for the new one
+    updating = updating && Update.begin(UPDATE_SIZE_UNKNOWN);
   } else if (up.status == UPLOAD_FILE_WRITE && updating) {
     if (Update.write(up.buf, up.currentSize) != up.currentSize) { Update.abort(); updating = false; }
   } else if (up.status == UPLOAD_FILE_END && updating) {
@@ -360,6 +364,7 @@ static void watchBootButton() {  // held for 5 seconds: forget Wi-Fi and PIN
     prefs.remove("pass");
     prefs.remove("pin");
     Serial.println("Wi-Fi and PIN erased");
+    trial.passed();
     delay(200);
     ESP.restart();
   }
@@ -372,6 +377,7 @@ static void cloudTask(void*) { for (;;) cloud.step(); }
 
 void setup() {
   Serial.begin(115200);
+  trial.begin();
   pinMode(PIN_BOOT, INPUT_PULLUP);
   char hex[16];
   uint64_t mac = ESP.getEfuseMac();
@@ -442,6 +448,7 @@ void loop() {
   keepWifi();
   answerFinder();
   watchBootButton();
-  if (restartAt && (int32_t)(millis() - restartAt) > 0) ESP.restart();
+  trial.step();
+  if (restartAt && (int32_t)(millis() - restartAt) > 0) { trial.passed(); ESP.restart(); }
   delay(2);
 }
