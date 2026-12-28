@@ -11,23 +11,55 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.SystemClock
 import android.text.format.DateFormat
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Every quarter of an hour, also with the app closed: has something happened that the owner wants to know? */
 class Watch : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         thread {
-            try { look(this) } finally { jobFinished(p, false) }
+            try {
+                val waited = awaitNetwork()
+                var answered = look(this)
+                if (!answered) {
+                    Thread.sleep(3000)
+                    answered = look(this)
+                }
+                Log.i("EcoInverter", "looked for news after $waited ms, " + if (answered) "answered" else "no answer")
+            } finally {
+                jobFinished(p, false)
+            }
         }
         return true
+    }
+
+    /** Since Android 15 an app that is not on the screen has no network. Its job gets it back, but only a moment after it has begun. */
+    private fun awaitNetwork(): Long {
+        val start = SystemClock.elapsedRealtime()
+        if (Build.VERSION.SDK_INT >= 29) {
+            val open = CountDownLatch(1)
+            val c = object : ConnectivityManager.NetworkCallback() {
+                override fun onBlockedStatusChanged(n: Network, blocked: Boolean) { if (!blocked) open.countDown() }
+            }
+            val m = getSystemService(ConnectivityManager::class.java)
+            m.registerDefaultNetworkCallback(c)
+            open.await(20, TimeUnit.SECONDS)
+            m.unregisterNetworkCallback(c)
+        }
+        return SystemClock.elapsedRealtime() - start
     }
 
     override fun onStopJob(p: JobParameters) = false
@@ -64,11 +96,12 @@ class Watch : JobService() {
             jobs.schedule(job.build())
         }
 
-        fun look(context: Context) {
+        /** false: neither the box nor the server has answered. */
+        fun look(context: Context): Boolean {
             val keep = store(context)
-            val page = try { JSONObject(keep.getString("page", null) ?: return) } catch (_: JSONException) { return }
-            val alerts = page.optJSONObject("alerts") ?: return
-            val news = (atHome(context, page) ?: fromServer(context, page)) ?: return
+            val page = try { JSONObject(keep.getString("page", null) ?: return true) } catch (_: JSONException) { return true }
+            val alerts = page.optJSONObject("alerts") ?: return true
+            val news = (atHome(context, page) ?: fromServer(context, page)) ?: return false
             val told = keep.getLong("told", 0)
             val fresh = (0 until news.events.length()).mapNotNull { news.events.optJSONArray(it) }.filter { it.optLong(1) > told }
             val edit = keep.edit()
@@ -83,6 +116,7 @@ class Watch : JobService() {
             }
             edit.apply()
             if (lines.isNotEmpty()) show(context, news.name, lines.takeLast(8))
+            return true
         }
 
         private class News(val name: String, val events: JSONArray, val seen: Int)

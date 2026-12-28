@@ -31,6 +31,7 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -207,22 +208,27 @@ class MainActivity : Activity() {
 
     private val firmware by lazy { assets.open("firmware.txt").use { it.readBytes().decodeToString().trim() } }
 
+    /** The page may still ask for something while its window is being closed. */
+    private fun work(f: () -> Unit) {
+        try { pool.execute(f) } catch (_: RejectedExecutionException) { /* nobody is waiting for it any more */ }
+    }
+
     @Suppress("unused")  // called by the page
     private inner class Bridge {
         @JavascriptInterface
-        fun request(id: Int, method: String, url: String, headers: String, body: String, ms: Int) = pool.execute {
+        fun request(id: Int, method: String, url: String, headers: String, body: String, ms: Int) = work {
             val h = JSONObject(headers)
             done(id, Net.call(this@MainActivity, method, url, h.keys().asSequence().associateWith { h.getString(it) }, body.toByteArray(), ms))
         }
 
         @JavascriptInterface
-        fun find(id: Int, ms: Int) = pool.execute { done(id, Net.Reply(200, Net.find(this@MainActivity, ms).toString())) }
+        fun find(id: Int, ms: Int) = work { done(id, Net.Reply(200, Net.find(this@MainActivity, ms).toString())) }
 
         @JavascriptInterface
         fun firmware() = firmware
 
         @JavascriptInterface
-        fun sendFirmware(id: Int, base: String, pin: String) = pool.execute {
+        fun sendFirmware(id: Int, base: String, pin: String) = work {
             done(id, Net.sendFirmware(this@MainActivity, base, pin, assets.open("firmware.bin").use { it.readBytes() }))
         }
 

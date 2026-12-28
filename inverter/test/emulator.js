@@ -115,12 +115,14 @@ const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), e
     await wait(4000);
     const before = (await state()).events;
     await tell('grid off');
-    // Playwright keeps the page awake there, so the page learns of it before Android looks. The owner has not seen it all the same.
-    await until(() => p.evaluate(n => S.sawEvents > n, before));
-    await wait(1000);
-    job();
+    await until(async () => (await state()).events > before);
+    // Android 14: Playwright keeps the page awake there, so it learns of it before Android looks. The owner has not seen it all the same.
+    // Android 15 and newer: by now the app has no network any more, and gets it back only for its look.
+    await wait(6000);
+    const said = job();
     const told = () => shell('dumpsys', 'notification', '--noredact');
-    check(await until(async () => /The grid went off at \d/.test(told())), 'a notification when the grid goes');
+    if (!check(await until(async () => /The grid went off at \d/.test(told()), 60000), 'a notification when the grid goes'))
+      console.log([said, shell('logcat -d -s EcoInverter:I'), shell(`dumpsys jobscheduler ${APP} | tail -70`), shell('dumpsys netpolicy | tail -60')].join('\n---\n'));
     shell('cmd', 'statusbar', 'expand-notifications');
     await wait(2500);
     shot('8-notification');
