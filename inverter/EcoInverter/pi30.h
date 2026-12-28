@@ -78,6 +78,7 @@ class Pi30 : public Driver {
       accepted = got && b == "ACK";
       if (!refused) break;  // accepted, or no clear reply: read back before anything else is sent
     }
+    if (refused && o.commands[0] == "PLEDB0") ledMax = true;  // at brightness 1 the two look the same until then
     if (o.group == None) return refused ? Answer::Refused : accepted ? Answer::Sent : Answer::Unclear;
     bool read = false;  // what the inverter says afterwards decides, not the ACK
     for (int i = 0; i < 4 && !(refused && read); i++) {
@@ -225,7 +226,11 @@ class Pi30 : public Driver {
   }
   bool readEqualize(Line& line) { return readList(line, "QBEQI", equalize, 9, eq); }
   bool readSecond(Line& line) { return readList(line, "QDOP", second, 14, dop); }
-  bool readLed(Line& line) { return readList(line, "QLED", led, 5, lights); }
+  bool readLed(Line& line) {
+    if (!readList(line, "QLED", led, 5, lights)) return false;
+    if (pi::num(lights, 3) > 2) ledMax = true;
+    return true;
+  }
 
   bool refresh(Line& line, Group g) {
     switch (g) {
@@ -240,7 +245,7 @@ class Pi30 : public Driver {
 
   float r(int i) const { return pi::num(rating, i); }
   bool lithium() const { return r(12) >= 3; }
-  bool ledMax() const { return pi::num(lights, 3) > 2; }  // MAX counts brightness 1, 5, 9; MAX II and VM IV 0, 1, 2
+  bool ledMax = false;  // the lights of the MAX: brightness 1, 5, 9 and effects of its own. MAX II and VM IV count 0, 1, 2
 
   // -1 when this model does not list the letter
   int flagOf(char letter) const {
@@ -305,9 +310,13 @@ class Pi30 : public Driver {
     if (isfinite(r(26))) v.push_back(choice("logic", 0, r(26), {0, 1, 2}));
     if (led.yes()) {
       v.push_back(onOff("led", 51, pi::num(lights, 0)));
-      v.push_back(choice("ledBright", 52, pi::num(lights, 3), ledMax() ? std::vector<float>{1, 5, 9} : std::vector<float>{0, 1, 2}));
+      v.push_back(choice("ledBright", 52, pi::num(lights, 3), ledMax ? std::vector<float>{1, 5, 9} : std::vector<float>{0, 1, 2}));
       v.push_back(choice("ledSpeed", 53, pi::num(lights, 1), {0, 1, 2}));
-      if (!ledMax()) v.push_back(choice("ledShows", 55, pi::num(lights, 4), {0, 1, 2, 3, 4}));
+      if (ledMax) v.push_back(choice("ledEffect", 54, pi::num(lights, 2) + 10, {10, 12, 13}));  // the two have different effects under the same numbers
+      else {
+        v.push_back(choice("ledEffect", 54, pi::num(lights, 2), {0, 1, 2, 3}));
+        v.push_back(choice("ledShows", 55, pi::num(lights, 4), {0, 1, 2, 3, 4}));
+      }
     }
     if (second.yes() && pi::num(dop, 2) != 2) {  // 2: this model has no second output
       v.push_back(onOff("second", 0, pi::num(dop, 0)));
@@ -365,6 +374,7 @@ class Pi30 : public Driver {
     if (id == "led") return {Led, {pi::fmt("PLEDE%d", i)}};
     if (id == "ledBright") return {Led, {pi::fmt("PLEDB%d", i)}};
     if (id == "ledSpeed") return {Led, {pi::fmt("PLEDS%d", i)}};
+    if (id == "ledEffect") return {Led, {pi::fmt("PLEDM%d", i % 10)}};
     if (id == "ledShows") return {Led, {pi::fmt("PLEDD%d", i)}};
     if (id == "toGridPct") return {Second, {pi::fmt("PBCC%03d", i)}};
     if (id == "toBattPct") return {Second, {pi::fmt("PBDC%03d", i)}};

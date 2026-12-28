@@ -43,4 +43,6 @@ screen on narrow and wide phones.
 - `tool/make_icons.py` app icon and splash (`python3 tool/make_icons.py logo.png` for the real logo)
 
 ## Inverter
-`inverter/` is a separate project: an ESP32 and app for a Ziewnic solar inverter ([inverter/README.md](inverter/README.md)).
+`inverter/` is a separate project: an ESP32 directly on the RS232 port of a Ziewnic solar inverter, with its own app (phone and
+browser), every numbered setting, and a free Google server ([inverter/README.md](inverter/README.md)). It has its own workflow and
+its own release, `inverter-latest`; nothing in it is built into the EcoSafar Drive apps.

@@ -7,7 +7,7 @@ function drawMore() {
   const box = $('#more'), s = S.state || {}, i = s.inverter || {}, far = S.link.far, demo = S.link.kind === 'demo';
   if (!box) return;
   const net = s.net || {}, bars = !ok(s.rssi) || !s.rssi ? '' : s.rssi > -60 ? 'strong signal' : s.rssi > -72 ? 'fair signal' : 'weak signal, move the box nearer to the router';
-  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', s.name || 'My inverter', 'Name', 'name')}${line('wifi', s.wifi || 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), Phone && Phone.firmware && s.fw && newer(Phone.firmware(), s.fw) ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}</section>`;
+  const near = `<section class="panel list"><div class="grouphead"><h2>The box</h2></div>${line('tag', s.name || 'My inverter', 'Name', 'name')}${line('wifi', s.wifi || 'No Wi-Fi yet', 'Wi-Fi' + (bars ? ', ' + bars : ''), 'wifi')}${line('key', 'PIN', 'Asked before every change', 'newpin')}${line('chip', 'Version ' + (s.fw || '?'), canUpdate() ? 'Version ' + Phone.firmware() + ' is ready' : 'Update the box', 'update')}</section>`;
   const away = far
     ? `<section class="panel list"><div class="grouphead"><h2>Through the internet</h2></div>${(S.boxes || []).map(b => line('home', b.name, b.id === S.link.box ? 'shown now' : b.seen < 200 ? 'online' : 'last seen ' + ago(b.seen) + ' ago', b.id === S.link.box ? '' : 'usebox:' + b.id)).join('')}${line('plus', 'Add a box', 'Makes a code for another inverter', 'addbox')}${line('mail', 'E-mail alerts', 'Grid off, low battery, faults', 'mail')}${line('key', 'Server password', 'Change it', 'serverpw')}${line('close', 'Sign out', '', 'signout')}</section>`
     : `<section class="panel list"><div class="grouphead"><h2>Away from home</h2><p>${net.on ? 'Your readings go to your own Google account. Open the server link or this app from anywhere.' : 'Connect the box to your own free Google server, to see and control the inverter from anywhere.'}</p></div>${line('cloud', net.on ? (NET[net.state] || 'Problem: ' + net.state) : 'Connect to the server', net.on ? (net.state === 'ok' ? 'last message ' + ago(net.ago) + ' ago' : 'tap to look at it') : 'about 10 minutes, once', 'server')}</section>`;
@@ -20,6 +20,8 @@ function drawMore() {
     + (Phone ? `<section class="panel list">${line('search', 'Use another box', 'Search again, or sign in to a server', 'find')}</section>` : ''));
 }
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); return x[0] > y[0] || (x[0] === y[0] && (x[1] || 0) > (y[1] || 0)); };
+// the phone app carries the program for the plain ESP32
+const canUpdate = () => { const s = S.state || {}; return !!Phone && !!s.fw && (s.chip || 'esp32') === 'esp32' && newer(Phone.firmware(), s.fw); };
 const alertsOn = () => store.get('alerts', {gridOff: 1, low: 1, fault: 1, lost: 1});
 
 // ---------- small forms in the sheet ----------
@@ -92,8 +94,8 @@ const FORMS = {
   },
   wifi: () => { closeSheet(); S.screen = 'setup'; startSetup(); },
   update: () => {
-    if (Phone && Phone.firmware) {
-      const v = Phone.firmware(), can = newer(v, (S.state || {}).fw || '0');
+    if (Phone && Phone.firmware()) {
+      const v = Phone.firmware(), can = canUpdate();
       return openForm('Update the box', `<p>${can ? `Version ${esc(v)} is in this app. The box restarts and is back in half a minute.` : `The box has the newest version this app knows (${esc((S.state || {}).fw)}).`}</p>`, [], can ? 'Update to ' + v : '', async () => {
         if (!(await havePin())) return true;
         formNote('Sending the new version. Do not switch the box off.');

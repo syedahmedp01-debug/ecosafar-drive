@@ -256,6 +256,7 @@ class Pi18 : public Driver {
       v.push_back(onOff("led", 51, pi::num(lights, 0)));
       v.push_back(choice("ledBright", 52, pi::num(lights, 3), {0, 1, 2}));
       v.push_back(choice("ledSpeed", 53, pi::num(lights, 1), {0, 1, 2}));
+      v.push_back(choice("ledEffect", 54, pi::num(lights, 2), {0, 1, 2, 3}));
       v.push_back(choice("ledShows", 55, pi::num(lights, 4), {0, 1, 2, 3, 4}));
     }
     v.push_back(action("clearEnergy", 37));
@@ -296,6 +297,7 @@ class Pi18 : public Driver {
     if (id == "led") return Order(Led, pi::fmt("LEDE%d", i));
     if (id == "ledBright") return Order(Led, pi::fmt("LEDB%d", i));
     if (id == "ledSpeed") return Order(Led, pi::fmt("LEDS%d", i));
+    if (id == "ledEffect") return Order(Led, pi::fmt("LEDM%d", i));
     if (id == "ledShows") return Order(Led, pi::fmt("LEDD%d", i));
     if (id == "clearEnergy") return Order(None, "CLE");
     if (id == "factory") return Order(None, "PF");

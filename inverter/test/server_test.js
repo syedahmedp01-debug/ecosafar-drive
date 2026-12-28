@@ -183,5 +183,13 @@ same(s2.post({action: 'remove', token: k2, box: 'A1B2C3'}).ok, true);
 same(s2.box({esp: 'A1B2C3', tok, state: state()}), 'no removed\n');
 same(s2.post({action: 'list', token: k2}).boxes, []);
 yes(s2.state.sheets.Days.rows.length > 2, 'its readings stay');
+
+// ---- the owner has forgotten the password and deletes it by hand, see SETUP.md
+same(s2.post({action: 'hello'}).ready, true);
+delete s2.state.props.PW;
+same([s2.post({action: 'hello'}).ready, s2.alive().ready], [false, false], 'seen at once');
+same(s2.post({action: 'create', password: 'Another-1'}).ok, true);
+same(s2.post({action: 'login', password: 'New-pass-1'}).code, 'password');
+yes(s2.post({action: 'login', password: 'Another-1'}).ok && s2.post({action: 'list', token: k2}).ok, 'phones that are signed in stay signed in');
 yes(s.page().includes('<title>EcoSafar Inverter</title>') && s.page().includes('google.script.run'));
 console.log(`server: ${n} checks passed`);

@@ -1,0 +1,130 @@
+// The finished app on an Android emulator, with the real firmware (live.cpp) on the computer as its box.
+//   node emulator.js <the program made from live.cpp> <the app, .apk> <folder for screenshots>
+// The emulator reaches the computer at 10.0.2.2.
+const {_android} = require('playwright'), {execFileSync, spawn} = require('child_process'), fs = require('fs'), http = require('http'), path = require('path');
+const [, , program, apk, shots] = process.argv, PORT = 8200, APP = 'pk.ecosafar.inverter', STORE = path.join(shots, '..', 'emulator.store');
+let good = 0, bad = 0;
+const check = (ok, what) => { ok ? good++ : bad++; console.log((ok ? '  ok    ' : '  FAIL  ') + what); return ok; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(400)) { const v = await f().catch(() => null); if (v) return v; } return null; };
+const adb = (...a) => execFileSync('adb', a, {encoding: 'utf8', maxBuffer: 1 << 26});
+const shell = (...a) => adb('shell', ...a);
+const get = url => new Promise((y, n) => http.get({port: PORT, path: url}, r => { let d = ''; r.on('data', c => { d += c; }); r.on('end', () => y(d)); }).on('error', n));
+const post = (url, data) => new Promise((y, n) => { const q = http.request({port: PORT, method: 'POST', path: url, headers: {'X-Pin': '2468', 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': data.length}}, r => { r.resume(); r.on('end', y); }); q.on('error', n); q.end(data); });
+const state = async () => JSON.parse(await get('/api/state'));
+const tell = line => get('/sim?line=' + encodeURIComponent(line));
+const shot = name => { try { fs.writeFileSync(path.join(shots, name + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], {maxBuffer: 1 << 26})); } catch (e) { console.log('  no picture ' + name); } };
+
+(async () => {
+  fs.mkdirSync(shots, {recursive: true});
+  fs.rmSync(STORE, {force: true});
+  let over = false, log = '', box;
+  const boxOn = () => { box = spawn(program, ['twin', '5'], {env: Object.assign({}, process.env, {SIM_PORT: String(PORT), SIM_SERVER: '1', SIM_STORE: STORE}), stdio: ['pipe', 'ignore', 'pipe']}); box.stderr.on('data', d => { log += d; }); box.on('exit', () => over || setTimeout(boxOn, 700)); };  // it starts again after an update
+  boxOn();
+  try {
+    await until(() => get('/api/state'));
+    await post('/api/setup', 'ssid=Home&pass=secret12');
+    await tell('grid on');
+    adb('install', '-r', apk);
+    const api = +shell('getprop', 'ro.build.version.sdk');
+    if (api >= 33) shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
+    adb('logcat', '-c');
+    const [device] = await _android.devices();
+    device.setDefaultTimeout(60000);
+    const open = async (...more) => { shell('am', 'start', '-W', '-n', APP + '/.MainActivity', ...more); return (await device.webView({pkg: APP})).page(); };
+    const text = async (p, sel) => (await p.textContent(sel)).replace(/\s+/g, ' ').trim();
+
+    let p = await open();
+    check(await until(async () => (await text(p, '#page')).includes('No box in this Wi-Fi')), `Android ${api}: the app starts and has looked for a box`);
+    shot('1-find');
+    await p.fill('#addr', '10.0.2.2:' + PORT);
+    await p.evaluate(() => document.activeElement.blur());
+    await p.click('[data-do=byaddress]');
+    check(await until(async () => (await text(p, '#pill')) === 'Live'), 'shows the inverter live');
+    const now = await state();
+    check(Math.abs(parseInt(await text(p, '#v-batt')) - now.live.soc) <= 1, 'the same battery as in the inverter');
+    await wait(1500);
+    shot('2-now');
+    const edges = await p.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--st'), getComputedStyle(document.documentElement).getPropertyValue('--sb')].map(parseFloat));
+    check(edges[0] > 10 && edges[0] < 80 && edges[1] >= 0, 'the page knows the status bar and the navigation bar: ' + edges);
+
+    await p.click('#quick [data-do="open:output"]');
+    await p.click('[data-do="choose:0"]');
+    await p.click('[data-do=save]');
+    await p.waitForSelector('#pinbox[open]');
+    await p.fill('#pin', '2468');
+    shot('3-pin');
+    await p.click('#pinform .main');
+    check(await until(async () => (await text(p, '#sheet')).includes('The inverter confirms it')), 'a setting is changed with the PIN');
+    check(JSON.parse(await get('/api/settings')).list.find(x => x.id === 'output').v === 0, 'and the inverter has it');
+    shot('4-changed');
+    shell('input', 'keyevent', 'KEYCODE_BACK');
+    check(await until(async () => !(await p.$('#sheet[open]'))), 'back closes the sheet');
+    await p.click('#nav [data-do="tab:energy"]');
+    check(await until(async () => (await p.locator('#p1 path').count()) > 3), 'the curve of today');
+    shot('5-energy');
+    shell('settings', 'put', 'system', 'accelerometer_rotation', '0');
+    shell('settings', 'put', 'system', 'user_rotation', '1');
+    await wait(3000);
+    check(await p.evaluate(() => innerWidth > innerHeight && document.documentElement.scrollWidth <= innerWidth && !!document.querySelector('#p1')), 'turned sideways, on the same page');
+    shot('6-sideways');
+    shell('settings', 'put', 'system', 'user_rotation', '0');
+    await wait(2000);
+    await p.click('#nav [data-do="tab:set"]');
+    await p.click('#nav [data-do="tab:more"]');
+    await p.evaluate(() => document.querySelector('[data-do="notify:gridOff"]').scrollIntoView({block: 'center'}));
+    await wait(500);
+    shot('7-more');
+    shell('input', 'keyevent', 'KEYCODE_BACK');
+    check(await until(async () => !!(await p.$('#hero'))), 'back goes to the first page');
+    shell('input', 'keyevent', 'KEYCODE_BACK');
+    check(await until(async () => !shell('dumpsys', 'activity', 'activities').split('\n').some(l => /ResumedActivity/.test(l) && l.includes(APP))), 'and then leaves the app');
+
+    // the alerts, with the app closed
+    const job = () => shell('cmd', 'jobscheduler', 'run', '-f', APP, '1');
+    check(/JOB #u0a\d+\/1[^\d]/.test(shell('dumpsys', 'jobscheduler', APP)), 'Android will look for alerts by itself');
+    job();
+    await wait(4000);
+    await tell('grid off');
+    await until(async () => (await state()).live.gridV < 90);
+    await wait(4000);
+    job();
+    const told = () => shell('dumpsys', 'notification', '--noredact');
+    check(await until(async () => /The grid went off at \d/.test(told())), 'a notification when the grid goes');
+    shell('cmd', 'statusbar', 'expand-notifications');
+    await wait(2500);
+    shot('8-notification');
+    shell('cmd', 'statusbar', 'collapse');
+    await tell('grid on');
+    p = await open('--es', 'tab', 'bell');
+    check(await until(async () => (await text(p, '#alerts')).includes('grid')), 'it opens the alerts');
+    shot('9-alerts');
+
+    // light and dark, and a new version for the box
+    shell('cmd', 'uimode', 'night', 'yes');
+    await wait(4000);
+    p = await open();
+    check(await until(async () => (await text(p, '#pill')) === 'Live'), 'still there after a change to dark');
+    check(await p.evaluate(() => matchMedia('(prefers-color-scheme:dark)').matches), 'the page is dark too');
+    await p.click('#nav [data-do="tab:set"]');
+    await wait(1500);
+    shot('10-dark');
+    const r = JSON.parse((await p.evaluate(() => native('sendFirmware', S.link.base, '2468'))).text);
+    check(r.ok && r.code === 'done' && /update of 1\d{6} bytes/.test(log), 'the app updates the box: ' + (log.match(/update of \d+ bytes/) || ['nothing'])[0]);
+    check(await until(async () => (await state()).setup), 'which starts again with its settings');
+    await p.click('#nav [data-do="tab:now"]');
+    check(await until(async () => (await text(p, '#pill')) === 'Live', 60000), 'and the app finds it again');
+    const crashes = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'chromium:I').split('\n').filter(l => /FATAL|Uncaught/.test(l) || /AndroidRuntime.*pk\.ecosafar/.test(l));
+    check(!crashes.length, 'no crash and no script error ' + crashes.slice(0, 5).join(' | '));
+    await device.close();
+  } catch (e) {
+    check(false, e.stack);
+    shot('failed');
+    console.log(adb('logcat', '-d', '-t', '150'));
+  } finally {
+    over = true;
+    if (box) box.kill();
+  }
+  console.log(`${good} of ${good + bad} checks passed`);
+  process.exit(bad ? 1 : 0);
+})();

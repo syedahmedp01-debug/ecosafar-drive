@@ -4,7 +4,7 @@ class Demo {
     this.far = false; this.kind = 'demo'; this.every = 2500;
     this.rev = 1;
     this.v = {output: 2, charger: 1, maxCharge: 80, inputRange: 0, battType: 2, restartLoad: 1, restartHot: 1, outHz: 50, outV: 230, maxGridCharge: 30, toGridV: 49, toBattV: 54, buzzer: 1, screenHome: 1, backlight: 1, sourceBeep: 1, bypass: 0, faultLog: 1,
-      bulkV: 56.4, floatV: 54, cutoffV: 46, equalize: 0, equalizeV: 58.4, equalizeMin: 60, equalizeMax: 120, equalizeDays: 30, equalizeNow: 0, bulkMin: 0, maxDischarge: 0, solarBalance: 1, led: 1, ledBright: 1, ledSpeed: 1, ledShows: 4, second: 1, secondV: 48, secondMin: 999, secondFrom: 0, secondTo: 23};
+      bulkV: 56.4, floatV: 54, cutoffV: 46, equalize: 0, equalizeV: 58.4, equalizeMin: 60, equalizeMax: 120, equalizeDays: 30, equalizeNow: 0, bulkMin: 0, maxDischarge: 0, solarBalance: 1, led: 1, ledBright: 1, ledSpeed: 1, ledEffect: 3, ledShows: 4, second: 1, secondV: 48, secondMin: 999, secondFrom: 0, secondTo: 23};
     this.timerText = '1 127 1020 output 2;1 127 1380 output 1';
     this.copied = Object.assign({}, this.v, {output: 0, charger: 2, maxCharge: 60});
     this.copyAt = Math.floor(Date.now() / 1000) - 86400 * 9;
@@ -69,7 +69,7 @@ class Demo {
     return {rev: this.rev, copyAt: this.copyAt, copy: this.copied, timers: this.timerText, list: [c('output', 1, [0, 1, 2]), c('maxCharge', 2, tens(10, 160)), c('inputRange', 3, [0, 1]), c('battType', 5, [0, 1, 2, 3, 5, 6, 8, 9]), b('restartLoad', 6), b('restartHot', 7),
       c('outHz', 9, [50, 60]), c('outV', 10, [220, 230, 240]), c('maxGridCharge', 11, [2].concat(tens(10, 100))), c('toGridV', 12, ones(44, 56)), c('toBattV', 13, [0].concat(ones(48, 62))), c('charger', 16, [1, 2, 3]), b('buzzer', 18), b('screenHome', 19), b('backlight', 20),
       b('sourceBeep', 22), b('bypass', 23), b('faultLog', 25), n('bulkV', 26, 48, 62, .1), n('floatV', 27, 48, 62, .1), n('cutoffV', 29, 40, 52, .1), b('equalize', 30), n('equalizeV', 31, 48, 62, .1), n('bulkMin', 32, 5, 900, 5, 0), n('equalizeMin', 33, 5, 900, 5), n('equalizeMax', 34, 5, 900, 5),
-      n('equalizeDays', 35, 0, 90, 1), b('equalizeNow', 36), {id: 'clearEnergy', p: 37, k: 'a'}, c('maxDischarge', 41, [0].concat(tens(30, 150))), b('led', 51), c('ledBright', 52, [0, 1, 2]), c('ledSpeed', 53, [0, 1, 2]), c('ledShows', 55, [0, 1, 2, 3, 4]), b('second', 0),
+      n('equalizeDays', 35, 0, 90, 1), b('equalizeNow', 36), {id: 'clearEnergy', p: 37, k: 'a'}, c('maxDischarge', 41, [0].concat(tens(30, 150))), b('led', 51), c('ledBright', 52, [0, 1, 2]), c('ledSpeed', 53, [0, 1, 2]), c('ledEffect', 54, [0, 1, 2, 3]), c('ledShows', 55, [0, 1, 2, 3, 4]), b('second', 0),
       n('secondV', 60, 42, 60, .1), n('secondMin', 61, 0, 990, 5, 999), n('secondFrom', 62, 0, 23, 1), n('secondTo', 62, 0, 23, 1), {id: 'secondAuto', p: 0, k: 'a'}, b('solarBalance', 0), {id: 'clearLog', p: 93, k: 'a'}, {id: 'logMin', p: 94, k: 'c', v: null, o: [3, 5, 10, 20, 30, 60]}, {id: 'factory', p: 0, k: 'a'}]};
   }
   async events() {

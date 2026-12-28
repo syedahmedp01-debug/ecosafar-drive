@@ -56,7 +56,9 @@ class Cloud {
       Hold h(lock);
       to = url; tok = token; code = join;
     }
-    if (to.empty() || (tok.empty() && code.empty()) || WiFi.status() != WL_CONNECTED || (int32_t)(millis() - nextAt) < 0) {
+    // An event does not wait for its turn: when the grid goes, the router may have only seconds left.
+    bool news = goodAt && !fails && engine.lastEvent() != sentEvent && millis() - goodAt > 3000;
+    if (to.empty() || (tok.empty() && code.empty()) || WiFi.status() != WL_CONNECTED || ((int32_t)(millis() - nextAt) < 0 && !news)) {
       vTaskDelay(pdMS_TO_TICKS(500));
       return;
     }

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <time.h>
+#include <atomic>
 #include <deque>
 #include "model.h"
 #include "pi18.h"
@@ -64,8 +65,8 @@ class Engine {
   static const size_t TIMERS = 10;
 
   Wires wires;
-  uint8_t lowBattery = 20;  // percent, an event is written below it
-  bool keepClock = true;    // set the inverter's clock when it is wrong
+  std::atomic<uint8_t> lowBattery{20};  // percent, an event is written below it
+  std::atomic<bool> keepClock{true};    // set the inverter's clock when it is wrong
 
   void begin() {
     data = xSemaphoreCreateMutex();
@@ -287,8 +288,8 @@ class Engine {
   Smg smg;
   Driver* driver = nullptr;  // changed only by the serial task, while holding lineLock
   const char* driverName = "";
-  bool linked = false, everLinked = false, heard = false, restoring = false;
-  volatile bool wantSettings = false;
+  bool linked = false, everLinked = false, heard = false;
+  std::atomic<bool> restoring{false}, wantSettings{false};
   int fails = 0, searches = 0;
   uint32_t round = 0, liveAt = 0, settingsAt = 0, infoAt = 0, clockAt = 0, savedAt = 0, settingsRev = 0, eventSeq = 0;
   Live live;
@@ -322,8 +323,6 @@ class Engine {
       driver = all[i];
       Hold d(data);
       driverName = names[i];
-      linked = everLinked = true;
-      heard = true;
       info = Info();
       status = Status();
       settingsAt = infoAt = 0;
@@ -338,18 +337,21 @@ class Engine {
       return;
     }
     wires.forget();
-    if (searches++) note("found", driverName);
   }
 
   void lose() {
     { Hold h(lineLock); driver = nullptr; }
+    bool was;
     {
       Hold h(data);
+      was = linked;
       linked = false;
+      heard = true;
       settings.clear();  // nothing can be changed until it has been read again
       settingsRev++;
       gridState = gridCandidate = -1;
     }
+    if (!was) return;  // it answered the first question but gave no reading: the report shows what it said
     wires.forget();
     note("lost", "");
   }
@@ -374,9 +376,11 @@ class Engine {
 
   void take(const Live& l, uint32_t now) {
     float gap = (now - liveAt) / 1000.0f;
-    bool gridJust = false, gridIs = l.gridOn();
+    bool gridJust = false, gridIs = l.gridOn(), found;
     {
       Hold h(data);
+      found = !linked;
+      linked = everLinked = true;  // only now: before the first reading there is nothing to show
       if (!liveAt || gap > 30) gap = 0;  // the first reading after a pause counts nothing
       add(l, gap);
       live = l;
@@ -387,6 +391,7 @@ class Engine {
       }
       gridCandidate = gridIs;
     }
+    if (found && searches++) note("found", driverName);
     if (gridJust) note(gridIs ? "gridOn" : "gridOff", "");
     if (isfinite(l.battPct)) {
       if (!wasLow && l.battPct > 0 && l.battPct <= lowBattery) { wasLow = true; note("low", plain(l.battPct)); }

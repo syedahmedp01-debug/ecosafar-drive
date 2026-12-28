@@ -8,8 +8,9 @@ ${fig('solar', 'Solar')}${fig('grid', 'Grid')}${fig('batt', 'Battery')}${fig('ho
 function pillOf() {
   const s = S.state, l = S.link;
   if (l.kind === 'demo') return ['demo', 'Demo'];
+  if (!s && !S.bad) return ['', 'Connecting'];
   if (S.bad > 2 || !s) return ['bad', l.far ? 'No internet' : 'No answer'];
-  if (!s.linked) return ['bad', 'Inverter silent'];
+  if (!s.linked) return ['bad', s.ever ? 'Inverter silent' : 'Searching'];
   const a = readingAge();
   if (isOld()) return ['warn', ago(a) + ' old'];
   return l.far ? ['good', a > 90 ? ago(a) + ' ago' : 'Internet'] : ['good', 'Live'];
@@ -41,12 +42,13 @@ function story() {
 
 function drawNow() {
   const s = S.state, l = live(), hero = $('#hero');
-  if (!s || !hero) return;
+  if (!hero) return;
   dressScene(hero, s, window.sceneTime);
-  paint($('#name'), esc(s.name || 'My inverter') + (S.boxes && S.boxes.length > 1 ? ic('next') : ''));
+  if (s) paint($('#name'), esc(s.name || 'My inverter') + (S.boxes && S.boxes.length > 1 ? ic('next') : ''));
   const p = pillOf();
   paint($('#pill'), `<i></i>${esc(p[1])}`);
   $('#pill').className = 'pill ' + p[0];
+  if (!s) return paint($('#story'), S.bad ? esc(S.link.far ? ANSWER.noserver : ANSWER.nobox) : '');
   if (l) {
     const g = l.gridV > 90, off = (S.events || []).slice().reverse().find(e => e[2] === 'gridOff' || e[2] === 'gridOn');
     paint($('#v-solar'), watt(l.solarW));

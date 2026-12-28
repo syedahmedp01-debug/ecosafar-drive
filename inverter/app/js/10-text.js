@@ -85,6 +85,7 @@ const SET = {
   led: {g: 'screen', n: 'Coloured lights', o: YES},
   ledBright: {g: 'screen', n: 'Brightness of the lights', o: Object.assign({5: ['', 'Normal'], 9: ['', 'High']}, LEVELS)},
   ledSpeed: {g: 'screen', n: 'Speed of the lights', o: LEVELS},
+  ledEffect: {g: 'screen', n: 'Effect of the lights', o: {0: ['', 'Growing and shrinking'], 1: ['', 'Turning wheel'], 2: ['', 'Chasing'], 3: ['', 'Steady'], 10: ['', 'Breathing'], 11: ['', 'Flashing'], 12: ['', 'Steady'], 13: ['', 'Scrolling']}},
   ledShows: {g: 'screen', n: 'The lights show', o: {0: ['', 'Solar power'], 1: ['', 'Battery level'], 2: ['', 'Load'], 3: ['', 'Which source is used'], 4: ['', 'Battery charging or giving']}},
 
   faultLog: {g: 'records', n: 'Remember fault codes', o: YES},

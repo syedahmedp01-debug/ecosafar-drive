@@ -56,7 +56,7 @@ class Server {
     if (this.url) r = parse((await http('POST', this.url, {'Content-Type': 'text/plain'}, JSON.stringify(body), ms || 40000)).text);
     else r = await new Promise(y => google.script.run.withSuccessHandler(y).withFailureHandler(() => y(null)).appCall(body));
     r = r || {ok: false, code: 'noserver'};
-    if (r.code === 'login' && this.token) { this.token = ''; signOut(); }
+    if (r.code === 'login' && this.token) { this.token = ''; signOut(this); }
     return r;
   }
   async must(o) { const r = await this.ask(o); if (!r.ok) throw new Error(r.code); return r; }

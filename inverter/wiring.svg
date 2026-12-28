@@ -1,58 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1220" font-family="Roboto,Arial,sans-serif" fill="#143642">
-<rect width="1000" height="1220" fill="#fff"/>
-<style>.t{font-size:26px;font-weight:700}.l{font-size:21px}.s{font-size:18px;fill:#54707a}.b{fill:#f3f7f7;stroke:#143642;stroke-width:3}.w{fill:none;stroke-width:9;stroke-linejoin:round}.o{fill:none;stroke:#143642;stroke-width:13;stroke-linejoin:round}</style>
-<text x="40" y="50" style="font-size:32px;font-weight:700">ESP32 to Ziewnic Diamond PV8500</text>
-<text x="40" y="82" class="s">Colours are for a T-568B cable. Measure with a multimeter before connecting (step 1 below).</text>
-<rect x="40" y="120" width="330" height="150" rx="10" class="b"/><text x="40" y="112" class="l"></text>
-<rect x="59" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="70" y="215" text-anchor="middle" class="l" style="font-weight:700">1</text>
-<rect x="97" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="108" y="215" text-anchor="middle" class="l" style="font-weight:700">2</text>
-<rect x="135" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="146" y="215" text-anchor="middle" class="l" style="font-weight:400">3</text>
-<rect x="173" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="184" y="215" text-anchor="middle" class="l" style="font-weight:400">4</text>
-<rect x="211" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="222" y="215" text-anchor="middle" class="l" style="font-weight:400">5</text>
-<rect x="249" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="260" y="215" text-anchor="middle" class="l" style="font-weight:400">6</text>
-<rect x="287" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="298" y="215" text-anchor="middle" class="l" style="font-weight:400">7</text>
-<rect x="325" y="136" width="22" height="50" fill="#d9a821" stroke="#143642" stroke-width="1.5"/><text x="336" y="215" text-anchor="middle" class="l" style="font-weight:700">8</text>
-<text x="205" y="252" text-anchor="middle" class="s">Gold side facing you, clip behind</text>
-<text x="400" y="150" class="t">Inverter port (RS232)</text><text x="400" y="182" class="l">Only wires 1, 2 and 8 are used.</text><text x="400" y="212" class="l" style="fill:#b3261e;font-weight:700">Insulate wires 3, 4, 5, 6 and 7 one by one.</text><text x="400" y="240" class="s">Some of them can carry 12 V.</text>
-<path class="o" d="M146 272V312"/><path class="w" stroke="#fff" d="M146 272V312"/>
-<path class="w" stroke="#2f9e44" stroke-dasharray="14 14" d="M146 272V312"/>
-<path d="M137 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
-<path class="o" d="M184 272V312"/><path class="w" stroke="#1f6fd0" d="M184 272V312"/>
-<path d="M175 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
-<path class="o" d="M222 272V312"/><path class="w" stroke="#fff" d="M222 272V312"/>
-<path class="w" stroke="#1f6fd0" stroke-dasharray="14 14" d="M222 272V312"/>
-<path d="M213 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
-<path class="o" d="M260 272V312"/><path class="w" stroke="#2f9e44" d="M260 272V312"/>
-<path d="M251 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
-<path class="o" d="M298 272V312"/><path class="w" stroke="#fff" d="M298 272V312"/>
-<path class="w" stroke="#7a4a24" stroke-dasharray="14 14" d="M298 272V312"/>
-<path d="M289 306l18 18m0-18l-18 18" stroke="#b3261e" stroke-width="5"/>
-<rect x="230" y="500" width="540" height="190" rx="12" class="b"/><text x="500" y="592" text-anchor="middle" class="t">MAX3232 board</text><text x="500" y="620" text-anchor="middle" class="s">RS232 socket (DB9) on top, ESP32 pins below</text>
-<circle cx="330" cy="520" r="9" fill="#143642"/><text x="330" y="556" text-anchor="middle" class="l">DB9 pin 3</text>
-<circle cx="500" cy="520" r="9" fill="#143642"/><text x="500" y="556" text-anchor="middle" class="l">DB9 pin 2</text>
-<circle cx="670" cy="520" r="9" fill="#143642"/><text x="670" y="556" text-anchor="middle" class="l">DB9 pin 5</text>
-<path class="o" d="M70 272V440H330V512"/><path class="w" stroke="#fff" d="M70 272V440H330V512"/>
-<path class="w" stroke="#e87b1c" stroke-dasharray="14 14" d="M70 272V440H330V512"/>
-<path class="o" d="M108 272V400H500V512"/><path class="w" stroke="#e87b1c" d="M108 272V400H500V512"/>
-<path class="o" d="M336 272V360H670V512"/><path class="w" stroke="#7a4a24" d="M336 272V360H670V512"/>
-<text x="345" y="470" class="s">wire 1</text><text x="515" y="470" class="s">wire 2</text><text x="685" y="470" class="s">wire 8 (ground)</text>
-<circle cx="290" cy="672" r="9" fill="#143642"/><text x="290" y="652" text-anchor="middle" class="l">VCC</text>
-<circle cx="430" cy="672" r="9" fill="#143642"/><text x="430" y="652" text-anchor="middle" class="l">GND</text>
-<circle cx="570" cy="672" r="9" fill="#143642"/><text x="570" y="652" text-anchor="middle" class="l">TXD</text>
-<circle cx="710" cy="672" r="9" fill="#143642"/><text x="710" y="652" text-anchor="middle" class="l">RXD</text>
-<rect x="230" y="850" width="540" height="140" rx="12" class="b"/><text x="500" y="950" text-anchor="middle" class="t">ESP32 DevKit</text>
-<path class="o" d="M290 680V862"/><path class="w" stroke="#c92a2a" d="M290 680V862"/>
-<circle cx="290" cy="868" r="9" fill="#143642"/><text x="290" y="904" text-anchor="middle" class="l" style="font-weight:700">3V3</text>
-<path class="o" d="M430 680V862"/><path class="w" stroke="#222" d="M430 680V862"/>
-<circle cx="430" cy="868" r="9" fill="#143642"/><text x="430" y="904" text-anchor="middle" class="l" style="font-weight:700">GND</text>
-<path class="o" d="M570 680V862"/><path class="w" stroke="#1f6fd0" d="M570 680V862"/>
-<circle cx="570" cy="868" r="9" fill="#143642"/><text x="570" y="904" text-anchor="middle" class="l" style="font-weight:700">GPIO 16</text>
-<path class="o" d="M710 680V862"/><path class="w" stroke="#2f9e44" d="M710 680V862"/>
-<circle cx="710" cy="868" r="9" fill="#143642"/><text x="710" y="904" text-anchor="middle" class="l" style="font-weight:700">GPIO 17</text>
-<text x="785" y="760" class="s">GPIO 16 and 17 may be</text><text x="785" y="784" class="s">swapped. The ESP32</text><text x="785" y="808" class="s">finds out by itself.</text><text x="60" y="760" class="s">3V3 only.</text><text x="60" y="784" class="s">Never 5V or VIN.</text>
-<text x="785" y="910" class="s">USB cable to a</text><text x="785" y="934" class="s">phone charger</text>
-<text x="40" y="1040" class="t">Before you connect</text>
-<text x="40" y="1076" class="l">1. Plug in the inverter end only. Multimeter on DC volts, black lead on wire 8, red on wire 1:</text>
-<text x="64" y="1104" class="l">it should show about -5 to -12 V. If not, stop: this port is wired differently.</text>
-<text x="40" y="1140" class="l">2. Unplug it, join all wires as drawn, power the ESP32, and plug the inverter in last.</text>
-<text x="40" y="1176" class="l">3. App says "the inverter does not answer"? Swap wires 1 and 2 at the DB9 socket. Boards differ.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1490" font-family="Roboto,Helvetica,Arial,sans-serif" fill="#10212c">
+<title>Wiring: inverter pin 1 through a 47k resistor to GPIO 16, pin 2 to GPIO 17, pin 8 to GND</title>
+<defs>
+<linearGradient id="gold" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f3d36b"/><stop offset="1" stop-color="#c9961a"/></linearGradient>
+<linearGradient id="can" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#dfe5e8"/><stop offset="1" stop-color="#a9b4ba"/></linearGradient>
+<linearGradient id="body" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e9cfa6"/><stop offset=".5" stop-color="#d8b27c"/><stop offset="1" stop-color="#b98f55"/></linearGradient>
+</defs>
+<rect width="1000" height="1490" fill="#fff"/>
+<style>.h{font-size:36px;font-weight:700}.t{font-size:25px;font-weight:700}.l{font-size:21px}.s{font-size:19px;fill:#536874}.r{fill:#b4262c;font-weight:700}.m{text-anchor:middle}.w{fill:none;stroke-width:11;stroke-linejoin:round;stroke-linecap:butt}.o{fill:none;stroke:#10212c;stroke-width:15;stroke-linejoin:round}</style>
+<text x="40" y="58" class="h">ESP32 on the inverter's RS232 port</text>
+<text x="40" y="92" class="s">Ziewnic Diamond PV8500 and inverters of the same type. Go by the pin number, not only by the colour.</text>
+<path d="M56 130h340a12 12 0 0112 12v150a14 14 0 01-14 14H58a14 14 0 01-14-14V142a12 12 0 0112-12z" fill="#eef4f6" stroke="#10212c" stroke-width="3"/>
+<rect x="76" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="86" y="240" class="l m" font-weight="700" fill="#10212c">1</text>
+<rect x="116" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="126" y="240" class="l m" font-weight="700" fill="#10212c">2</text>
+<rect x="156" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="166" y="240" class="l m" font-weight="400" fill="#8597a1">3</text>
+<rect x="196" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="206" y="240" class="l m" font-weight="400" fill="#8597a1">4</text>
+<rect x="236" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="246" y="240" class="l m" font-weight="400" fill="#8597a1">5</text>
+<rect x="276" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="286" y="240" class="l m" font-weight="400" fill="#8597a1">6</text>
+<rect x="316" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="326" y="240" class="l m" font-weight="400" fill="#8597a1">7</text>
+<rect x="356" y="142" width="20" height="62" rx="2" fill="url(#gold)" stroke="#7d5c10" stroke-width="1.500"/><text x="366" y="240" class="l m" font-weight="700" fill="#10212c">8</text>
+<text x="226" y="284" class="s m">gold contacts facing you, clip behind</text>
+<text x="450" y="160" class="t">Plug of a LAN cable (RJ45)</text>
+<text x="450" y="194" class="l">Into the inverter's port marked <tspan font-weight="700">RS232</tspan> or <tspan font-weight="700">COM</tspan>.</text>
+<text x="450" y="224" class="l">Not into BMS, and never into a router or laptop.</text>
+<text x="450" y="268" class="l">Only wires <tspan font-weight="700">1</tspan>, <tspan font-weight="700">2</tspan> and <tspan font-weight="700">8</tspan> are used.</text>
+<path class="o" d="M166 306V352"/><path class="w" stroke="#ffffff" d="M166 306V352"/>
+<path class="w" stroke="#2f9e44" stroke-dasharray="15 15" d="M166 306V352"/>
+<rect x="154" y="348" width="24" height="42" rx="9" fill="#33424b"/>
+<path class="o" d="M206 306V352"/><path class="w" stroke="#1f6fd0" d="M206 306V352"/>
+<rect x="194" y="348" width="24" height="42" rx="9" fill="#33424b"/>
+<path class="o" d="M246 306V352"/><path class="w" stroke="#ffffff" d="M246 306V352"/>
+<path class="w" stroke="#1f6fd0" stroke-dasharray="15 15" d="M246 306V352"/>
+<rect x="234" y="348" width="24" height="42" rx="9" fill="#33424b"/>
+<path class="o" d="M286 306V352"/><path class="w" stroke="#2f9e44" d="M286 306V352"/>
+<rect x="274" y="348" width="24" height="42" rx="9" fill="#33424b"/>
+<path class="o" d="M326 306V352"/><path class="w" stroke="#ffffff" d="M326 306V352"/>
+<path class="w" stroke="#7a4a24" stroke-dasharray="15 15" d="M326 306V352"/>
+<rect x="314" y="348" width="24" height="42" rx="9" fill="#33424b"/>
+<path d="M154 404v10h184v-10" fill="none" stroke="#536874" stroke-width="2"/><path d="M246 414v14" stroke="#536874" stroke-width="2"/>
+<text x="246" y="454" class="l m r">Tape each of these</text><text x="246" y="480" class="l m r">one by one</text><text x="246" y="506" class="s m">Some can carry 12 V.</text>
+<path class="o" d="M366 306V560H660V946"/><path class="w" stroke="#7a4a24" d="M366 306V560H660V946"/>
+<path class="o" d="M126 306V640H480V946"/><path class="w" stroke="#e87b1c" d="M126 306V640H480V946"/>
+<path class="o" d="M86 306V720H300V946"/><path class="w" stroke="#ffffff" d="M86 306V720H300V946"/>
+<path class="w" stroke="#e87b1c" stroke-dasharray="15 15" d="M86 306V720H300V946"/>
+<text x="682" y="640" class="l"><tspan font-weight="700">Wire 8</tspan>, brown</text><text x="682" y="668" class="s">ground</text>
+<text x="502" y="720" class="l"><tspan font-weight="700">Wire 2</tspan>,</text><text x="502" y="746" class="l">orange</text><text x="502" y="774" class="s">needs no resistor</text>
+<text x="86" y="700" class="l" text-anchor="start"></text>
+<text x="40" y="766" class="l"><tspan font-weight="700">Wire 1</tspan>, white-orange</text><text x="40" y="794" class="s">the inverter sends here</text>
+<rect x="291" y="760" width="18" height="156" fill="#c3ccd1" stroke="#10212c" stroke-width="2"/>
+<path d="M281 776h38q14 8 8 26q-6 16-2 36q-4 20 2 36q6 18-8 26h-38q-14-8-8-26q6-16 2-36q4-20-2-36q-6-18 8-26z" fill="url(#body)" stroke="#10212c" stroke-width="3"/>
+<rect x="280" y="793" width="40" height="13" fill="#f2c500"/>
+<rect x="280" y="818" width="40" height="13" fill="#7d3fb5"/>
+<rect x="280" y="842" width="40" height="13" fill="#ee7b18"/>
+<rect x="280" y="875" width="40" height="13" fill="#c9a227"/>
+<path d="M265 838H232" stroke="#b4262c" stroke-width="3"/>
+<text x="222" y="834" class="t r" text-anchor="end">Resistor 47k</text><text x="222" y="862" class="s" text-anchor="end">yellow, violet, orange</text><text x="222" y="888" class="s" text-anchor="end">22k to 100k also work</text>
+<rect x="200" y="938" width="560" height="212" rx="14" fill="#123c4a" stroke="#10212c" stroke-width="3"/>
+<rect x="287" y="926" width="26" height="36" rx="3" fill="url(#gold)" stroke="#10212c" stroke-width="2"/><text x="300" y="994" class="t m" fill="#fff">GPIO 16</text><text x="300" y="1020" class="s m" style="fill:#b9d3dc">or RX2</text>
+<rect x="467" y="926" width="26" height="36" rx="3" fill="url(#gold)" stroke="#10212c" stroke-width="2"/><text x="480" y="994" class="t m" fill="#fff">GPIO 17</text><text x="480" y="1020" class="s m" style="fill:#b9d3dc">or TX2</text>
+<rect x="647" y="926" width="26" height="36" rx="3" fill="url(#gold)" stroke="#10212c" stroke-width="2"/><text x="660" y="994" class="t m" fill="#fff">GND</text><text x="660" y="1020" class="s m" style="fill:#b9d3dc"></text>
+<rect x="236" y="1042" width="250" height="84" rx="6" fill="url(#can)" stroke="#5d6b73" stroke-width="2"/><text x="361" y="1093" class="t m">ESP32</text>
+<text x="510" y="1078" class="s" style="fill:#b9d3dc">16 and 17 may be changed</text><text x="510" y="1104" class="s" style="fill:#b9d3dc">over, the box finds out</text>
+<rect x="440" y="1142" width="80" height="26" rx="4" fill="#c3ccd1" stroke="#10212c" stroke-width="3"/>
+<path d="M480 1170v26q0 16 16 16h168" fill="none" stroke="#10212c" stroke-width="12"/>
+<rect x="664" y="1176" width="92" height="72" rx="12" fill="#fff" stroke="#10212c" stroke-width="4"/><path d="M756 1198h26M756 1226h26" stroke="#10212c" stroke-width="7"/><path d="M714 1188l-14 26h16l-6 22" fill="none" stroke="#6abf00" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="800" y="1200" class="l">USB phone</text><text x="800" y="1228" class="l">charger, 5 V</text>
+<rect x="28" y="1262" width="944" height="204" rx="18" fill="#eff4f7"/>
+<circle cx="62" cy="1293" r="17" fill="#6abf00"/><text x="62" y="1300" class="l m" font-weight="700">1</text><text x="94" y="1300" class="l">Program the ESP32 and put it into your Wi-Fi <tspan font-weight="700">before</tspan> any wire is connected.</text>
+<circle cx="62" cy="1339" r="17" fill="#6abf00"/><text x="62" y="1346" class="l m" font-weight="700">2</text><text x="94" y="1346" class="l">Connect wires 8 and 1 (with the resistor). The app must say <tspan font-weight="700">"wire felt"</tspan>.</text>
+<circle cx="62" cy="1385" r="17" fill="#6abf00"/><text x="62" y="1392" class="l m" font-weight="700">3</text><text x="94" y="1392" class="l">It says something else? Stop, the port is wired differently. Otherwise connect wire 2.</text>
+<text x="44" y="1446" class="l r">Wire 1 never without the resistor: it carries up to -12 V, the ESP32 takes 3.3 V.</text></svg>

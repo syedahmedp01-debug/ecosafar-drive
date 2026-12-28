@@ -26,9 +26,23 @@ def page():
     return (APP / 'index.html').read_text().replace('%%CSS%%', css).replace('%%JS%%', js)
 
 
+def pack(html):
+    # Another Python packs the same page into slightly different bytes. As long as the page is the same, the old ones stay.
+    old = HERE / 'EcoInverter' / 'page.h'
+    m = old.exists() and re.search(r'PAGE\[\] PROGMEM = \{([\d,\s]+)\}', old.read_text())
+    if m:
+        packed = bytes(map(int, m[1].split(',')))
+        try:
+            if gzip.decompress(packed) == html:
+                return packed
+        except (OSError, EOFError, ValueError):
+            pass
+    return gzip.compress(html, 9, mtime=0)
+
+
 def outputs():
     html = page()
-    packed = gzip.compress(html.encode(), 9, mtime=0)
+    packed = pack(html.encode())
     tag = hashlib.sha256(packed).hexdigest()[:12]
     rows = [','.join(map(str, packed[i:i + 40])) for i in range(0, len(packed), 40)]
     yield HERE / 'EcoInverter' / 'page.h', (
@@ -36,9 +50,8 @@ def outputs():
         f'#define PAGE_TAG "\\"{tag}\\""\nstatic const uint8_t PAGE[] PROGMEM = {{\n' + ',\n'.join(rows) + '};\n')
     b64 = base64.b64encode(packed).decode()
     yield SERVER, with_page(SERVER.read_text(), "' +\n  '".join(b64[i:i + 1000] for i in range(0, len(b64), 1000)))
-    assets = HERE / 'android' / 'app' / 'src' / 'main' / 'assets'
-    if assets.parent.exists():
-        yield assets / 'index.html', html
+    if '--check' not in sys.argv:  # not kept in git, see android/README.md
+        yield HERE / 'android' / 'app' / 'src' / 'main' / 'assets' / 'index.html', html
 
 
 stale = []

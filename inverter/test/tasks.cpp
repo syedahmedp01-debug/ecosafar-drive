@@ -1,4 +1,4 @@
-// The firmware with its real tasks at the same time, for the race detector (see run.sh):
+// The firmware with its real tasks at the same time, for the race detector (see race.sh):
 //   g++ -std=c++17 -g -O1 -fsanitize=thread -DSIM_THREADS -DSIM_NET -I inverter/test/sim -o /tmp/tasks inverter/test/tasks.cpp -lpthread
 #include "Arduino.h"
 #include "HTTPClient.h"

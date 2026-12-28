@@ -78,13 +78,14 @@ if (require.main === module) {
       const send = (code, type, body, more) => { res.writeHead(code, Object.assign({'Content-Type': type, 'Content-Length': Buffer.byteLength(body), 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}, more)); res.end(body); };
       try {
         if (req.url.startsWith('/state')) return send(200, 'application/json', JSON.stringify({mails: server.state.mails, sheets: Object.fromEntries(Object.entries(server.state.sheets).map(([k, v]) => [k, v.rows])), props: Object.keys(server.state.props)}));
+        if (req.url.startsWith('/shift=')) { server.clock.shift += +req.url.slice(7) * 1000; return send(200, 'text/plain', 'ok'); }
         if (req.url.startsWith('/lose=')) { lose = +req.url.slice(6); return send(200, 'text/plain', 'ok'); }
         if (req.url.startsWith('/macros/echo')) {
           const k = req.url.split('=')[1], out = waiting[k];
           if (lose > 0 && out && !out.startsWith('{')) { lose--; delete waiting[k]; return req.socket.destroy(); }
           delete waiting[k]; return out == null ? send(404, 'text/html', 'gone') : send(200, 'text/plain', out); }
         if (req.url === '/run') return send(200, 'application/json', JSON.stringify(server.run(JSON.parse(data))));
-        if (req.method === 'POST') { waiting[++n] = server.raw(data); return send(302, 'text/html', '', {Location: 'https://script.googleusercontent.com/macros/echo?key=' + n}); }
+        if (req.method === 'POST') { waiting[++n] = server.raw(data); return send(302, 'text/html', '', {Location: (req.url === '/plain/exec' ? '' : 'https://script.googleusercontent.com') + '/macros/echo?key=' + n}); }
         const shim = `<script>window.google={script:{run:new Proxy({},{get(_,k){let y,z;const o={withSuccessHandler(f){y=f;return o},withFailureHandler(f){z=f;return o},appCall(b){fetch('/run',{method:'POST',body:JSON.stringify(b)}).then(r=>r.json()).then(y,z)}};return o[k]}})}}</script>`;
         return send(200, 'text/html; charset=utf-8', server.page().replace('<head>', '<head>' + shim));
       } catch (e) { console.error(e); send(500, 'text/html', String(e)); }

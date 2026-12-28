@@ -168,6 +168,19 @@ static void finding() {
   inverter = &max2;
   run(30000);
   CHECK(has(state(), "\"linked\":true"));
+  // One that knows the first question but gives no readings: never shown as connected, and the report holds what it said.
+  struct Stranger : Axpert {
+    Stranger() : Axpert(Max2) {}
+    std::string answer(const std::string& in, uint32_t rate) override { return starts(in, "QPIGS") ? pi::withCrc("(NAK") + '\r' : Axpert::answer(in, rate); }
+  } stranger;
+  fresh(&stranger);
+  for (int i = 0; i < 60; i++) {
+    engine.step();
+    std::string s = state();
+    CHECK(has(s, "\"linked\":false") && has(s, "\"ever\":false") && !has(s, "\"live\""));
+  }
+  CHECK(has(state(), "\"heard\":true") && has(web.get("/api/report"), "QPIGS") && has(web.get("/api/report"), "NAK"));
+  CHECK(!has(web.get("/api/events"), "lost") && !has(web.get("/api/events"), "found"));
 }
 
 // ---------- 3. every setting of every inverter, every kind of value ----------
@@ -218,17 +231,19 @@ static void everySetting(Pretend* i, const char* name, size_t least) {
 }
 
 static void settings() {
-  Axpert max2(Axpert::Max2), old(Axpert::Old), twin(Axpert::Twin), lithium(Axpert::Twin);
+  Axpert max2(Axpert::Max2), max(Axpert::Max2), old(Axpert::Old), twin(Axpert::Twin), lithium(Axpert::Twin);
   lithium.type = 8;
+  max.ledBright = 5; max.ledEffect = 2; max.ledShows = -1;
   Infini infini, infiniTwin;
   infiniTwin.twin = true;
   Registers wide, narrow(false);
-  max2.eq = twin.eq = 1;
-  everySetting(&max2, "MAX II", 38);
+  max2.eq = max.eq = twin.eq = 1;
+  everySetting(&max2, "MAX II", 39);
+  everySetting(&max, "MAX", 38);
   everySetting(&old, "old", 24);
-  everySetting(&twin, "Twin", 44);
+  everySetting(&twin, "Twin", 45);
   everySetting(&infini, "Infini", 26);
-  everySetting(&infiniTwin, "Infini Tw", 30);
+  everySetting(&infiniTwin, "Infini Tw", 35);
   everySetting(&wide, "Modbus", 30);
   everySetting(&narrow, "Modbus 1", 24);
 
@@ -239,6 +254,13 @@ static void settings() {
   CHECK(change("output", 2) == "done" && change("output", 2) == "same" && change("charger", 3) == "done" && change("maxCharge", 120) == "done");
   CHECK(change("toBattV", 0) == "done" && change("bulkV", 57.6f) == "done" && change("equalizeV", 59.2f) == "done" && change("buzzer", 0) == "done");
   SAME(max2.orders, (std::vector<std::string>{"POP02", "PCP03", "MNCHGC0120", "PBDV00.0", "PCVV57.6", "PBEQV59.20", "PDa"}));
+  fresh(&max);
+  run(20000);
+  CHECK(nowOf("ledEffect") == 12 && change("ledEffect", 13) == "done" && max.ledEffect == 3 && change("ledEffect", 1) == "range" && !isfinite(nowOf("ledShows")));
+  CHECK(change("ledBright", 1) == "done" && change("ledBright", 9) == "done" && change("ledBright", 1) == "done");
+  fresh(&max);
+  run(20000);
+  CHECK(change("ledBright", 9) == "range" && change("ledBright", 0) == "refused" && change("ledBright", 9) == "done" && max.ledBright == 9);
   old.maxTotal = 60;
   fresh(&old);
   run(20000);
@@ -571,6 +593,14 @@ static void internet() {
   size_t before = got.size();
   net(66000);
   CHECK(a.output == 2 && got.size() == before + 2 && has(got.back(), "\"done\":[[\"17\",\"done\",\"\"],[\"18\",\"under\",\"floatV\"]]") && has(got.back(), "set") && has(got.back(), "net output 0 2"));
+  // When the grid goes, the server hears it within seconds.
+  a.p.gridV = 0;
+  before = got.size();
+  net(15000);
+  CHECK(got.size() == before + 1 && has(got.back(), "gridOff"));
+  a.p.gridV = 230;
+  net(15000);
+  CHECK(got.size() == before + 2 && has(got.back(), "gridOn") && !has(got.back(), "gridOff"));
   // Samples are sent once, from the time the server already has.
   net(1200000);
   std::string log = field(got.back(), "log");

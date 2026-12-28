@@ -40,7 +40,7 @@ struct Axpert : Pretend {
   std::map<char, bool> flags = {{'a', true}, {'k', true}, {'x', true}, {'y', true}, {'z', true}, {'b', false}, {'u', false}, {'v', false}};
   int eq = 0, eqMin = 60, eqDays = 30, eqMax = 120, eqNow = 0;
   float eqV = 58.4f;
-  int led = 1, ledSpeed = 1, ledEffect = 3, ledBright = 1, ledShows = 4;
+  int led = 1, ledSpeed = 1, ledEffect = 3, ledBright = 1, ledShows = 4;  // ledShows -1: the lights of the MAX, which has other numbers
   int l2 = 1, l2Min = 999, l2Pct = 0, l2From = 0, l2To = 23, pctGrid = 10, pctBatt = 80, pctCut = 5;
   float l2V = 42;
   std::string clock = "20261227143000";
@@ -75,7 +75,7 @@ struct Axpert : Pretend {
     if (c == "QSID") return "1492932105105335005535";
     if (c == "QMN") return "MAX2-6500";
     if (c == "QBEQI") return text("%d %03d %03d 080 021 %05.2f 224 %03d %d 0234", eq, eqMin, eqDays, eqV, eqMax, eqNow);
-    if (c == "QLED") return text("%d %d %d %d %d 148000211255255255000255255", led, ledSpeed, ledEffect, ledBright, ledShows);
+    if (c == "QLED") return text("%d %d %d %d %d 148000211255255255000255255", led, ledSpeed, ledEffect, ledBright, maxLights() ? 3 : ledShows);
     if (c == "QT") return clock;
     if (c == "QET") return text("%08.0f", solarWh);
     if (c == "QLT") return text("%08.0f", loadWh);
@@ -83,6 +83,8 @@ struct Axpert : Pretend {
       return text("%d %d 0 0 03.2 %04.1f %03d 00 %03d %03d %03d %03d %02d %02d", l2, l2 ? 3 : 2, l2V, l2Min, pctGrid, pctBatt, pctCut, l2Pct, l2From, l2To);
     return "NAK";
   }
+
+  bool maxLights() const { return ledShows < 0; }
 
   // Returns whether the value is taken.
   bool order(const std::string& c) {
@@ -130,8 +132,9 @@ struct Axpert : Pretend {
     if (starts(c, "PBEQA")) return put(eqNow, d1, eq == 1);
     if (starts(c, "PLEDE")) return put(led, d1, within(d1, 0, 1));
     if (starts(c, "PLEDS")) return put(ledSpeed, d1, within(d1, 0, 2));
-    if (starts(c, "PLEDB")) return put(ledBright, d1, within(d1, 0, 2));
-    if (starts(c, "PLEDD")) return put(ledShows, d1, within(d1, 0, 4));
+    if (starts(c, "PLEDB")) return put(ledBright, d1, maxLights() ? within(d1, 1, 9) : within(d1, 0, 2));
+    if (starts(c, "PLEDM")) return put(ledEffect, d1, within(d1, 0, 3) && !(maxLights() && d1 == 1));
+    if (starts(c, "PLEDD")) return put(ledShows, d1, !maxLights() && within(d1, 0, 4));
     if (kind != Twin) return false;
     if (starts(c, "PBCC")) return put(pctGrid, (int)tail(3), within(tail(3), 5, 95));
     if (starts(c, "PBDC")) return put(pctBatt, (int)tail(3), within(tail(3), 10, 100));
@@ -161,7 +164,7 @@ struct Infini : Pretend {
   std::string flags = "110001110";
   bool twin = false;
   int l2 = 1, pct[4] = {5, 10, 80, 20};
-  std::string chargeHours = "0000,0000", loadHours = "0000,0000", clock = "20261227143000";
+  std::string chargeHours = "0000,0000", loadHours = "0000,0000", clock = "20261227143000", lights = "1,1,3,1,4";
 
   std::string question(const std::string& c) {
     if (c == "PI") return "18";
@@ -186,6 +189,7 @@ struct Infini : Pretend {
     if (c == "ACCT") return chargeHours;
     if (c == "ACLT") return loadHours;
     if (twin && c == "TWIN") return text("420,000,0000,0000,%d", l2);
+    if (twin && c == "LED") return lights + ",000128128,255000000,000000255,0";
     if (twin && c == "BSC") return text("%03d,%03d,%03d,%03d", pct[0], pct[1], pct[2], pct[3]);
     return "";
   }
@@ -213,6 +217,12 @@ struct Infini : Pretend {
     if (starts(c, "ACCT")) { chargeHours = c.substr(4); return c.size() == 13; }
     if (starts(c, "ACLT")) { loadHours = c.substr(4); return c.size() == 13; }
     if (!twin) return false;
+    if (starts(c, "LED") && c.size() == 5) {
+      size_t at = std::string("ESMBD").find(c[3]);
+      if (at > 4 || !within(last, 0, "12324"[at] - '0')) return false;
+      lights[at * 2] = c[4];
+      return true;
+    }
     if (starts(c, "PSDS2")) return put(pct[3], n3, within(n3, 5, 95));
     if (starts(c, "PSDS")) return put(pct[0], n3, within(n3, 5, 80));
     if (starts(c, "PBCS")) return put(pct[1], n3, within(n3, 5, 95));

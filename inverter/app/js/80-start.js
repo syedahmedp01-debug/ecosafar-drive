@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- screens around the app, and the start
 const TABS = [['now', 'Now', NOW, drawNow], ['energy', 'Energy', ENERGY, drawEnergy], ['set', 'Settings', SETTINGS, drawSettings], ['bell', 'Alerts', ALERTS, drawAlerts], ['more', 'More', MORE, drawMore]];
-const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); } };
+const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); topColour(); } };
 
 function showTab(id) {
   const fresh = S.tab !== id || !$('#nav') || !$('#page').firstChild;
@@ -20,19 +20,28 @@ function finder() {
   let box = $('#finder');
   if (!s || s.ever) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('section'); box.id = 'finder'; body.prepend(box); }
-  const w = s.wires || {}, pins = w.pins || [16, 17], felt = c => c === 'n' ? ['bad', 'nothing felt'] : c === 'h' ? ['good', 'converter board felt'] : ['good', 'wire felt'];
+  const w = s.wires || {}, pins = w.pins || [16, 17], felt = c => c === 'n' ? ['bad', 'nothing felt'] : c === 'h' ? ['bad', 'positive voltage'] : ['good', 'wire felt'];
   const why = w.heard ? 'Something answers, but not in a language this box knows. Copy the report under "More" and send it to whoever helps you.'
+    : w.a === 'h' || w.b === 'h' ? `Pin ${w.a === 'h' ? pins[0] : pins[1]} has a positive voltage. That is right only for a MAX3232 board. If the wire comes straight from the inverter, it is on the wrong contact of the plug: take it off.`
     : w.a === 'n' && w.b === 'n' ? 'No wire is felt. Check the plug in the inverter and the two wires on the box.'
-    : w.a === 'n' || w.b === 'n' ? `The wire on pin ${w.a === 'n' ? pins[0] : pins[1]} is loose or on the wrong contact.`
+    : w.a === 'n' || w.b === 'n' ? `Pin ${w.a === 'n' ? pins[1] : pins[0]} feels its wire, pin ${w.a === 'n' ? pins[0] : pins[1]} feels nothing. Connect that wire too, or check whether it is loose.`
     : 'Both wires are felt, but the inverter does not answer. Is it switched on? Is the plug in the port marked RS232 or COM, and not in the one for the battery (BMS)?';
   paint(box, `<div class="panel"><h2>Looking for the inverter</h2><p>${why}</p><div class="wires">${[w.a, w.b].map((c, i) => `<div class="${felt(c)[0]}"><i></i><b>Pin ${pins[i]}</b><span>${felt(c)[1]}</span></div>`).join('')}</div><p class="dim">The box tries every language and both ways round, again and again. Nothing is changed in the inverter while it looks.</p></div>`);
+}
+
+// A page of its own, without the bar below: setup, signing in, searching.
+function alone(screen, html) {
+  S.screen = screen;
+  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  paint($('#page'), html || '<div class="center"><span class="spin"></span></div>');
+  topColour();
 }
 
 // ---------- first start: Wi-Fi and PIN ----------
 
 function startSetup() {
   S.setup = {nets: null, ssid: '', other: false, text: '', done: null};
-  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  alone('setup');
   drawSetup();
   scan();
 }
@@ -47,6 +56,7 @@ async function scan() {
 }
 function drawSetup() {
   const u = S.setup, has = S.state && S.state.setup;
+  if (u.done && Phone) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1>${u.text ? `<p>${esc(u.text)}</p><button class="btn main" data-do="setupdone">Look again</button>` : '<p><span class="spin"></span> This phone goes back to your Wi-Fi and looks for the box there</p>'}</div>`);
   if (u.done) return paint($('#page'), `<div class="center"><span class="badge big good">${ic('check')}</span><h1>The box is in your Wi-Fi</h1><p>Put this phone back into the Wi-Fi <b>${esc(u.ssid)}</b>. Then open</p><p class="code">http://inverter.local</p><p>or, if that does not open, <b>http://${esc(u.done)}</b></p><p class="dim">Tip: in Chrome choose "Add to Home screen", then it opens like an app.</p><button class="btn main" data-do="setupdone">Go on</button></div>`);
   const keep = {pass: $('#s-pass') && $('#s-pass').value, pin: $('#s-pin') && $('#s-pin').value, name: $('#s-name') && $('#s-name').value};
   paint($('#page'), `<div class="center"><h1>${has ? 'Change the Wi-Fi' : 'Put the box into your Wi-Fi'}</h1><p>Choose your home Wi-Fi. The box needs 2.4 GHz.</p>
@@ -68,26 +78,42 @@ async function saveSetup() {
   const r = await S.link.setup({ssid: u.ssid, pass}, pin);
   if (!r.ok) { u.busy = false; u.text = answer(r); return drawSetup(); }
   keepPin(pin, false);
+  u.id = (S.state || {}).id || '';
   let away = 0;
   for (let i = 0; i < 20; i++) {
     await wait(2000);
     try {
       const s = await S.link.state();
-      if (s.online && s.ip) { S.state = s; u.done = s.ip; if (Phone) keepPhone({ip: s.ip, id: s.id}); return drawSetup(); }
+      u.id = s.id;
+      if (s.online && s.ip) { S.state = s; u.done = s.ip; drawSetup(); return Phone && backHome(); }
       away = 0;
     } catch (e) { if (++away > 5) break; }
   }
+  if (Phone && away > 5) { u.done = '?'; u.text = ''; drawSetup(); return backHome(); }  // the box has changed over and taken its own Wi-Fi to another channel
   u.busy = false;
   u.text = away > 5 ? `This phone has lost the box, which is normal when it changes over. Go into the Wi-Fi ${u.ssid} and open http://inverter.local` : `The box could not join ${u.ssid}. Check the password and try again.`;
+  drawSetup();
+}
+
+async function backHome() {  // the phone app lets go of the box's own Wi-Fi and finds the box in the home Wi-Fi
+  const u = S.setup;
+  u.text = '';
+  drawSetup();
+  if (u.done !== '?') keepPhone({ip: u.done, id: u.id});
+  Phone.leaveBox();
+  for (let i = 0; i < 10 && S.setup === u && S.screen === 'setup'; i++) {
+    await wait(2000);
+    const f = (await search()).find(b => !u.id || b.id === u.id) || (u.done !== '?' && await atHome(u.done) && {id: u.id, ip: u.done});
+    if (f) { keepPhone({ip: f.ip, id: f.id}); return use(new Box('http://' + f.ip)); }
+  }
+  u.text = `The box does not answer yet. Is this phone in the Wi-Fi ${u.ssid}?${u.done === '?' ? ' If the password was wrong, the box opens its own Wi-Fi again after a minute.' : ''}`;
   drawSetup();
 }
 
 // ---------- server: signing in ----------
 
 async function startLogin(url) {
-  S.screen = 'login';
-  $('#app').innerHTML = '<main id="page" class="alone"></main>';
-  paint($('#page'), '<div class="center"><span class="spin"></span></div>');
+  alone('login');
   const h = await new Server(url, '', '').ask({action: 'hello'});
   S.login = {url, ready: h.ready, text: h.ok ? '' : answer(h)};
   drawLogin();
@@ -109,26 +135,26 @@ async function sendLogin() {
   store.set('token', r.token);
   startServer(l.url, r.token);
 }
-async function startServer(url, token) {
-  const l = new Server(url, token, store.get('box', ''));
+async function startServer(url, token, tab) {
+  const l = new Server(url, token, store.get('box', Phone ? phone().box || '' : ''));
   const r = await l.ask({action: 'list'});
-  if (!r.ok) { if (r.code !== 'login') { S.link = l; S.boxes = []; showTab('now'); run(); } return; }
+  if (!r.ok) { if (r.code !== 'login') { S.link = l; S.boxes = []; showTab(tab || 'now'); run(); } return; }
   S.boxes = r.boxes;
   if (!r.boxes.some(b => b.id === l.box)) l.box = r.boxes.length ? r.boxes[0].id : '';
   if (!l.box) return noBoxes(l);
   if (Phone) keepPhone({server: url, token, box: l.box});
   store.set('box', l.box);
-  use(l);
+  use(l, tab);
 }
 function noBoxes(l) {
   S.link = l;
-  S.screen = 'none';
-  $('#app').innerHTML = `<main id="page" class="alone"><div class="center"><h1>Your server is ready</h1><p>Now connect the box to it. At home open <b>http://inverter.local</b>, go to <b>More</b>, <b>Connect to the server</b>, and paste this server's link and your password.</p><button class="btn main" data-do="again">Look again</button><button class="btn quiet" data-do="signout">Sign out</button></div></main>`;
+  alone('none', `<div class="center"><h1>Your server is ready</h1><p>Now connect the box to it. At home open <b>http://inverter.local</b>, go to <b>More</b>, <b>Connect to the server</b>, and paste this server's link and your password.</p><button class="btn main" data-do="again">Look again</button><button class="btn quiet" data-do="signout">Sign out</button></div>`);
 }
-function signOut() {
+function signOut(server) {  // also when the server does not know this phone any more
   store.set('token', null);
-  if (Phone) { keepPhone({server: '', token: ''}); if (S.link && S.link.far) return startFind(); return; }
-  if (S.link && S.link.far) startLogin(S.link.url);
+  if (!Phone) return startLogin(server.url);
+  keepPhone({server: '', token: ''});
+  startFind();
 }
 
 // ---------- the phone app: at home or away ----------
@@ -137,7 +163,7 @@ const phone = () => store.get('phone', {});
 function keepPhone(o) {
   const p = Object.assign(phone(), o);
   store.set('phone', p);
-  if (Phone) Phone.remember(JSON.stringify(Object.assign({alerts: alertsOn(), low: (S.state || {}).low || 20}, p)));
+  if (Phone) Phone.remember(JSON.stringify(Object.assign({alerts: alertsOn(), words: {warn: WARN, fault: FAULT}}, p)));
 }
 async function atHome(ip) {  // is our box answering at this address?
   if (!ip) return null;
@@ -146,7 +172,8 @@ async function atHome(ip) {  // is our box answering at this address?
 }
 async function startPhone() {
   const p = phone();
-  $('#app').innerHTML = '<main id="page" class="alone"><div class="center"><span class="spin"></span></div></main>';
+  keepPhone({});
+  alone('start');
   const h = p.ip && await atHome(p.ip);
   if (h && (!p.id || h.state.id === p.id)) return use(h.link);
   if (p.server && p.token) return startServer(p.server, p.token);
@@ -156,9 +183,8 @@ async function startPhone() {
 const search = async () => parse((await native('find', 4000)).text) || [];
 async function startFind() {
   S.link = null;
-  S.screen = 'find';
   S.found = null;
-  $('#app').innerHTML = '<main id="page" class="alone"></main>';
+  alone('find');
   drawFind();
   const setup = await atHome('192.168.4.1');
   if (S.screen !== 'find') return;
@@ -169,20 +195,22 @@ async function startFind() {
 function drawFind() {
   paint($('#page'), `<div class="center"><h1>Find your inverter</h1>
 <div class="choices">${S.found === null ? '<div class="empty"><span class="spin"></span> Looking in this Wi-Fi</div>' : S.found.length ? S.found.map((b, i) => `<button data-do="found:${i}"><span class="grow"><b>${esc(b.name)}</b><small>${esc(b.ip)}</small></span>${ic('next')}</button>`).join('') : '<div class="empty">No box in this Wi-Fi.</div>'}</div>
-${S.found && !S.found.length ? '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, come back here and search again.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>' : ''}
-${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
+${S.found && !S.found.length ? (Phone.canJoin() ? '<button class="btn main" data-do="newbox">Set up a new box</button>' : '<p class="dim">Is the box new? Then choose the Wi-Fi <b>EcoSafar-Inverter</b> on this phone, password <b>solar12345</b>, come back here and search again.</p><button class="btn" data-do="wifisettings">Open the Wi-Fi settings</button>') : ''}
+${S.found ? '<button class="btn" data-do="find">Search again</button>' : ''}${S.found && !S.found.length ? `<label class="field"><span>Or type the address of the box</span><input id="addr" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50" value="${esc(phone().ip || '')}"></label><button class="btn" data-do="byaddress">Open</button>` : ''}<hr><p>Not at home? Sign in to your server.</p><label class="field"><span>Link of the server</span><input id="srv" type="url" autocapitalize="none" value="${esc(store.get('serverurl', phone().server || ''))}" placeholder="https://script.google.com/…/exec"></label><button class="btn" data-do="away">Sign in</button><button class="btn quiet" data-do="demo">Try the app without an inverter</button></div>`);
 }
 // While away the app looks now and then whether it is home again, and the other way round.
 let lookedAt = 0;
-async function changeOver() {
-  if (!Phone || S.busy || Date.now() - lookedAt < 25000 || $('#sheet').open) return;
-  const p = phone();
+async function changeOver(bad) {
+  if (!Phone || !S.link || S.screen || S.busy || Date.now() - lookedAt < 25000 || $('#sheet').open) return;
+  const p = phone(), was = S.link, ip = (S.state || {}).ip || p.ip;  // the server knows the box's newest address
   lookedAt = Date.now();
-  if (S.link.far && p.ip) { const h = await atHome(p.ip); if (h && h.state.id === p.id) use(h.link); }
-  else if (S.link.kind === 'box' && S.bad > 2) {
+  if (was.far) {
+    const h = await atHome(ip);
+    if (h && h.state.id === was.box && S.link === was && !S.busy && !$('#sheet').open) { keepPhone({ip, id: was.box}); use(h.link, S.tab); }
+  } else if (was.kind === 'box' && S.bad >= (bad || 3)) {
     const f = (await search()).find(b => b.id === p.id);
-    if (f && 'http://' + f.ip !== S.link.base) { keepPhone({ip: f.ip}); use(new Box('http://' + f.ip)); }
-    else if (p.server && p.token) startServer(p.server, p.token);
+    if (f && 'http://' + f.ip !== S.link.base) { keepPhone({ip: f.ip}); use(new Box('http://' + f.ip), S.tab); }
+    else if (p.server && p.token) startServer(p.server, p.token, S.tab);
   }
 }
 
@@ -260,7 +288,7 @@ const DO = {
   pick: k => { S.day = dayOf(+k); S.span = 'day'; drawEnergy(); loadHistory(); }, table: () => { S.table = !S.table; drawEnergy(); },
   kind: k => { S.kind = k; drawAlerts(); }, pinno: () => pinDone(false),
   net: i => { const u = S.setup; u.other = i === 'other'; u.ssid = u.other ? '' : u.nets[+i][0]; u.text = ''; drawSetup(); }, setupsave: saveSetup, setupdone: () => { S.screen = ''; if (Phone && S.setup.done) return startPhone(); showTab('now'); },
-  signout: () => { closeSheet(); const l = S.link; if (l && l.ask) l.ask({action: 'logout'}); signOut(); }, again: () => startServer(S.link.url, S.link.token),
+  signout: () => { closeSheet(); const l = S.link; l.ask({action: 'logout'}); signOut(l); }, again: () => startServer(S.link.url, S.link.token),
   usebox: id => { S.link.box = id; store.set('box', id); if (Phone) keepPhone({box: id}); use(S.link); }, boxes: () => { if (S.boxes && S.boxes.length > 1) showTab('more'); },
   unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); closeSheet(); },
   mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
@@ -268,6 +296,19 @@ const DO = {
   copytext: () => { const t = $('#reporttext').value; if (Phone) return Phone.share(t); if (copyText(t)) toast('Copied', true); else $('#reporttext').select(); },
   script: () => { if (script === null) return toast('One moment, then tap again', false); if (script && copyText(script)) toast('Copied. Now paste it at script.google.com', true); else toast('This browser does not copy. The script is also in the file EcoInverter.gs.', false); },
   find: () => { closeSheet(); startFind(); }, found: i => { const b = S.found[+i]; keepPhone({ip: b.ip === '192.168.4.1' ? '' : b.ip, id: b.id}); use(new Box('http://' + b.ip)); },
+  newbox: async () => {
+    toast('Choose EcoSafar-Inverter in the window that opens', true);
+    const r = await native('joinBox');
+    if (r.status !== 200) return toast('The Wi-Fi of the box was not found. Is the box switched on and near?', false);
+    const h = await atHome('192.168.4.1');
+    if (h) { $('#toast').innerHTML = ''; use(h.link); } else toast(ANSWER.nobox, false);
+  },
+  byaddress: async () => {
+    const ip = $('#addr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*/, ''), h = /^[\d.:]+$/.test(ip) && await atHome(ip);
+    if (!h) return toast('No box answers at this address. Is this phone in the same Wi-Fi?', false);
+    keepPhone({ip, id: h.state.id});
+    use(h.link);
+  },
   wifisettings: () => Phone.wifiSettings(), away: () => { const u = $('#srv').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast(ANSWER.address, false); store.set('serverurl', u); startLogin(u); }, demo: () => use(new Demo())
 };
 document.addEventListener('click', e => {
@@ -317,9 +358,14 @@ async function tick() {
     S.state = s;
     S.at = Date.now();
     S.bad = 0;
+    if (l.far && S.boxes && !S.boxes.length) { const r = await l.ask({action: 'list'}); if (r.ok) S.boxes = r.boxes; }  // it was without internet at first
     if (s.setup === false && l.kind === 'box') { if (S.screen !== 'setup') { S.screen = 'setup'; startSetup(); } return; }
     if (!S.settings || S.settings.rev !== s.rev || (s.linked && !S.settings.list.length)) S.settings = await l.settings();
-    if (S.sawEvents !== s.events) { S.events = await l.events(); S.sawEvents = s.events; }
+    if (S.sawEvents !== s.events) {
+      S.events = await l.events();
+      S.sawEvents = s.events;
+      if (Phone && l.kind !== 'demo' && S.events.length) Phone.saw(Math.max(...S.events.map(e => e[1])));  // no notification for what is on the screen
+    }
   } catch (e) {
     if (S.link === l) S.bad++;
   } finally {
@@ -339,7 +385,7 @@ async function run() {
     await wait(S.link ? (S.bad > 2 ? 5000 : S.link.every) : 1000);
   }
 }
-function use(link) {
+function use(link, tab) {  // tab: stays there when only the way to the box has changed
   S.link = link;
   S.state = S.settings = S.events = null;
   S.log = [];
@@ -348,12 +394,24 @@ function use(link) {
   S.sawEvents = -1;
   S.historyFor = '';
   S.pin = store.get('pin', '') || '';
-  if (link.kind === 'box' && Phone) setTimeout(() => S.link === link && S.state && keepPhone({id: S.state.id, ip: link.base.slice(7)}), 6000);
-  showTab('now');
+  if (Phone && link.kind !== 'demo') setTimeout(() => {
+    if (S.link !== link || !S.state || S.screen) return;
+    if (link.kind === 'box') keepPhone({id: S.state.id, ip: link.base.slice(7)});
+    if (!store.get('asked')) { store.set('asked', 1); Phone.askNotify(); }
+  }, 8000);
+  showTab(location.hash === '#bell' ? 'bell' : tab || 'now');  // #bell: from a notification
+  if (location.hash) history.replaceState(null, '', location.pathname);
   run();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  await tick();
+  lookedAt = 0;  // the phone may have come home, or left
+  changeOver(1);
+});
 addEventListener('resize', () => { if (S.tab === 'energy' && !S.screen) { [$('#p1'), $('#p2')].forEach(p => p && (p._html = '')); drawEnergy(); } });
+// The phone's clock and signs on top are dark on a light page.
+function topColour() { if (Phone) Phone.bars(S.tab === 'now' && !S.screen ? !!$('#hero.day') : !matchMedia('(prefers-color-scheme:dark)').matches); }
 // The back button of the phone: true when the app used it.
 window.goBack = () => { if ($('#pinbox').open) { pinDone(false); return true; } if ($('#sheet').open) { closeSheet(); return true; } if (!S.screen && S.tab !== 'now' && $('#nav')) { showTab('now'); return true; } return false; };
 
