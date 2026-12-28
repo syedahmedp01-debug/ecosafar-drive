@@ -12,7 +12,7 @@ subprocess.run([sys.executable.replace('python3', 'python') if not os.path.exist
                 home + 'tool-esptoolpy/esptool.py', '--chip', 'esp32', 'merge_bin', '-o', work + '/flash.bin', '--fill-flash-size', '4MB', '--flash_mode', 'dio', '--flash_size', '4MB',
                 '0x1000', d + 'bootloader.bin', '0x8000', d + 'partitions.bin', '0xe000', home + 'framework-arduinoespressif32/tools/partitions/boot_app0.bin', '0x10000', d + 'firmware.bin'],
                check=True, stdout=subprocess.DEVNULL)
-subprocess.run(['g++', '-std=c++17', '-DSIM_LIVE', '-I', here + '/../sim', '-o', work + '/pretend', here + '/pretend.cpp', '-lpthread'], check=True)
+subprocess.run(['g++', '-std=c++17', '-DSIM_THREADS', '-DSIM_NET', '-I', here + '/../sim', '-o', work + '/pretend', here + '/pretend.cpp', '-lpthread'], check=True)
 
 failed = 0
 def check(ok, what):

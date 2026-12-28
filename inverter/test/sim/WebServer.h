@@ -1,6 +1,6 @@
 #pragma once
 #include "Arduino.h"
-#ifdef SIM_LIVE
+#ifdef SIM_NET
 #include "net.h"
 #endif
 #define HTTP_GET 1
@@ -91,7 +91,7 @@ struct WebServer {
   }
   std::string get(const std::string& p) { request(HTTP_GET, p, {}, ""); return body; }
 
-#ifdef SIM_LIVE
+#ifdef SIM_NET
   int sock = -1;
   void begin() { sock = simListen(getenv("SIM_PORT") ? atoi(getenv("SIM_PORT")) : 8080); fprintf(stderr, "app on http://127.0.0.1:%s\n", getenv("SIM_PORT")); }
   void handleClient() {

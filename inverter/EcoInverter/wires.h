@@ -28,26 +28,35 @@ struct Hold {
   Hold(const Hold&) = delete;
 };
 
+// What each pin feels: 'n' nothing, 'l' an RS232 wire, 'h' the output of a MAX3232 board.
+struct Felt {
+  char a = 'n', b = 'n';
+  bool direct = true, swapped = false;
+};
+
 class Wires : public Line {
  public:
-  // What each pin feels: 'n' nothing, 'l' an RS232 wire, 'h' the output of a MAX3232 board.
-  char feelsA = 'n', feelsB = 'n';
-  bool direct = true, swapped = false;
-
   void begin() { lock = xSemaphoreCreateMutex(); }
+
+  Felt felt() {
+    Hold h(lock);
+    return last;
+  }
 
   // Feels the pins and opens the serial port. Which wire sends can not always be felt, so it is tried both ways in turn.
   void open() {
     INVERTER_SERIAL.end();
-    feelsA = feel(PIN_A);
-    feelsB = feel(PIN_B);
-    direct = feelsA != 'h' && feelsB != 'h';
-    if (!direct && feelsA != feelsB) swapped = feelsB == 'h';
-    else swapped = !swapped;
-    int rx = swapped ? PIN_B : PIN_A, tx = swapped ? PIN_A : PIN_B;
+    Felt f = felt();
+    f.a = feel(PIN_A);
+    f.b = feel(PIN_B);
+    f.direct = f.a != 'h' && f.b != 'h';
+    if (!f.direct && f.a != f.b) f.swapped = f.b == 'h';
+    else f.swapped = !f.swapped;
+    { Hold h(lock); last = f; }
+    int rx = f.swapped ? PIN_B : PIN_A, tx = f.swapped ? PIN_A : PIN_B;
     INVERTER_SERIAL.setRxBufferSize(1024);
-    INVERTER_SERIAL.begin(2400, SERIAL_8N1, rx, tx, direct);  // the last one turns the signal over
-    if (direct) gpio_set_pull_mode((gpio_num_t)rx, GPIO_FLOATING);  // the resistor alone sets the level
+    INVERTER_SERIAL.begin(2400, SERIAL_8N1, rx, tx, f.direct);  // the last one turns the signal over
+    if (f.direct) gpio_set_pull_mode((gpio_num_t)rx, GPIO_FLOATING);  // the resistor alone sets the level
     gpio_set_drive_capability((gpio_num_t)tx, GPIO_DRIVE_CAP_0);    // weakest, harmless if it meets another output
   }
 
@@ -114,6 +123,7 @@ class Wires : public Line {
 
  private:
   SemaphoreHandle_t lock = nullptr;
+  Felt last;
   std::map<std::string, std::string> replies;
 
   static bool mostlyHigh(int pin, int mode) {

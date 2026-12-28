@@ -18,8 +18,9 @@ struct Outcome {
 
 struct Event {
   uint32_t seq;
-  uint32_t t;  // 0: the clock was not set yet
+  uint32_t t;  // 0: the clock was not set yet, writeEvents() works it out later
   std::string code, text;
+  uint32_t ms;
 };
 
 struct Sample {  // the average of five minutes
@@ -96,7 +97,7 @@ class Engine {
     bool ok;
     { Hold h(lineLock); ok = driver->live(wires, l); }
     if (!ok) {
-      if (++fails >= 5) lose();
+      if (++fails >= 4) lose();
       else wires.pause(500);
       return;
     }
@@ -182,11 +183,13 @@ class Engine {
   static uint32_t clockNow() { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
 
   void writeState(Json& j) {
+    Felt f = wires.felt();
     Hold h(data);
     j.key("linked").flag(linked).key("ever").flag(everLinked);
     j.key("talks").text(linked ? driverName : "");
-    j.key("wires").open('{').key("a").text(std::string(1, wires.feelsA)).key("b").text(std::string(1, wires.feelsB))
-        .key("direct").flag(wires.direct).key("swapped").flag(wires.swapped).key("heard").flag(heard).close('}');
+    j.key("wires").open('{').key("pins").open('[').whole(PIN_A).whole(PIN_B).close(']');
+    j.key("a").text(std::string(1, f.a)).key("b").text(std::string(1, f.b));
+    j.key("direct").flag(f.direct).key("swapped").flag(f.swapped).key("heard").flag(heard).close('}');
     if (everLinked) {
       const Live& l = live;
       j.key("age").whole((millis() - liveAt) / 1000).key("mode").text(std::string(1, l.mode));
@@ -230,8 +233,10 @@ class Engine {
 
   void writeEvents(Json& j, uint32_t after, size_t most = EVENTS) {
     Hold h(data);
+    const uint32_t now = clockNow();
     j.open('[');
     for (auto& e : events) {
+      if (!e.t && now) e.t = now - (millis() - e.ms) / 1000;
       if (e.seq <= after || !most) continue;
       most--;
       j.open('[').whole(e.seq).whole(e.t).text(e.code).text(e.text).close(']');
@@ -264,7 +269,7 @@ class Engine {
 
   void note(const std::string& code, const std::string& text) {
     Hold h(data);
-    events.push_back({++eventSeq, clockNow(), code, text});
+    events.push_back({++eventSeq, clockNow(), code, text, millis()});
     if (events.size() > EVENTS) events.pop_front();
   }
 
@@ -321,7 +326,7 @@ class Engine {
       heard = true;
       info = Info();
       status = Status();
-      settingsAt = infoAt = clockAt = 0;
+      settingsAt = infoAt = 0;
       wantSettings = true;
       fails = 0;
       break;
@@ -513,8 +518,9 @@ class Engine {
         if (!t && theirs > 1700000000) {  // no internet: the inverter's clock is better than none
           struct timeval tv = {theirs, 0};
           settimeofday(&tv, nullptr);
-        } else if (t && keepClock && labs((long)(theirs - (time_t)t)) > 90) {
+        } else if (t && keepClock && labs((long)(theirs - (time_t)t)) > 90 && (!clockAt || millis() - clockAt > 72000000)) {
           driver->setClock(wires, now);
+          clockAt = millis() | 1;  // at most once a day, should the inverter not keep it
         }
       }
     }

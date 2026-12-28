@@ -1,4 +1,4 @@
-// A few lines of plain sockets, used only with SIM_LIVE.
+// A few lines of plain sockets, used only with SIM_NET.
 #pragma once
 #include <arpa/inet.h>
 #include <netinet/tcp.h>

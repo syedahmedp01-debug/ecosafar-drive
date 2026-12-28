@@ -37,8 +37,10 @@ function drawEnergy() {
       const low = S.state && S.state.low;
       dayPlot($('#p1'), {rows, from, height: 210, left: 34, bands: spansOff(rows), lines: DAYCOLS.map(([at, name, c]) => ({at, name, color: `var(--${c})`, fill: at === 1})), tick: v => trim(v / 1000, 2), label: 'Solar, home and grid power over the day in kilowatt'});
       dayPlot($('#p2'), {rows, from, height: 130, left: 34, top: 100, steps: [0, 50, 100], bands: spansOff(rows), lines: [{at: 5, name: 'Battery', color: 'var(--batt)', fill: true}], mark: low ? [low, 'Alert below ' + low + ' %', Math.abs(rows[0][5] - low) > Math.abs(rows[rows.length - 1][5] - low) && rows[rows.length - 1][0] - from > 60000] : null, tick: v => v, label: 'Battery level over the day in percent'});
-      touchPlots([$('#p1'), $('#p2')], drawKeys);
-      if (!S.touching) drawKeys(null);
+      touchPlots([$('#p1'), $('#p2')], r => { S.picked = r; drawKeys(r); });
+      const still = S.picked && rows.find(r => r[0] === S.picked[0]) || null;  // the finger may still be on the chart
+      [$('#p1'), $('#p2')].forEach(b => b._show(still));
+      drawKeys(still);
       note = spansOff(rows).length ? 'Shaded: no grid. ' : '';
     }
     note = rows.length ? note + 'Power in kW. Touch the chart to read a moment.' : S.loading ? 'Loading' : sum ? 'The curve of this day is not kept here, only its totals.' : 'Nothing was recorded on this day.';
@@ -72,7 +74,8 @@ function sumsPanel(t, month) {
 
 async function loadHistory(force) {
   const need = S.span === 'month' ? S.month : S.day, l = S.link, stamp = need.getTime();
-  if (S.loading || (!force && S.historyFor === stamp + S.span && Date.now() - S.historyAt < 240000)) return;
+  const fresh = S.span === 'day' && +S.day === +today() && !rowsOf(S.day).length ? 15000 : 240000;  // the first readings may still be on their way
+  if (S.loading || (!force && S.historyFor === stamp + S.span && Date.now() - S.historyAt < fresh)) return;
   S.loading = true;
   drawEnergy();
   try {

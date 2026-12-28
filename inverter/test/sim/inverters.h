@@ -308,3 +308,8 @@ SimLog Serial;
 SimUart Serial2;
 SimEsp ESP;
 SimStore simStore;
+#ifndef SIM_THREADS
+bool simPaced = false;
+int simHeld = 0;
+std::function<void()> simMeanwhile;
+#endif

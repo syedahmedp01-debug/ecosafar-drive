@@ -30,27 +30,33 @@ same(s.box({esp: 'A1B2C3', tok: 'x', state: state()}), 'no removed\n');
 const code = ask('add').join;
 yes(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(code));
 let r = s.box({esp: 'a1b2c3', join: code.toLowerCase(), state: state(), settings, log: [], days: [day(20261226, 9000, 8000)], events: [[1, t0 - 90000, 'start', ''], [2, t0 - 60, 'gridOff', '']]});
-const tok = word(r, 'tok');
-same([lines(r)[0], tok.length, word(r, 'have'), word(r, 'next'), word(r, 'now')], ['ok', 64, '0', '60', String(t0)]);
+const first = word(r, 'tok');
+same([lines(r)[0], first.length, word(r, 'have'), word(r, 'next'), word(r, 'now')], ['ok', 64, '0', '60', String(t0)]);
 yes(!r.includes('want'));
-same(s.box({esp: 'BBBBBB', join: code, state: {}}), 'no code\n', 'a code works once');
+same(s.box({esp: 'BBBBBB', join: code, state: {}}), 'no code\n', 'a code works for one box');
+// our answer got lost on the way: the box comes again with the same code, and with the same events
+const again = s.box({esp: 'A1B2C3', join: code, state: state(), settings, log: [], days: [], events: [[1, t0 - 90000, 'start', ''], [2, t0 - 60, 'gridOff', '']]}), tok = word(again, 'tok');
+yes(tok.length === 64 && tok !== first, 'and gets a new key');
+same(s.box({esp: 'A1B2C3', tok: first, state: state()}), 'no removed\n');
 const box = more => s.box(Object.assign({esp: 'A1B2C3', tok, state: state()}, more));
+yes(box().startsWith('ok\n'));
+same(s.box({esp: 'A1B2C3', join: code, state: {}}), 'no code\n', 'once the key has arrived the code is used up');
 yes(!s.box({esp: 'B0B0B0', tok, state: state()}).startsWith('ok'), 'the key of one box does not open another');
 
 // ---- the app sees it, and the box is asked to hurry while someone looks
 same(ask('list').boxes, [{id: 'A1B2C3', name: 'Ghar', seen: 0}]);
 s.clock.shift += 30000;
 let a = ask('state', {rev: -1, events: -1});
-same([a.seen, a.state.live.loadW, a.state.rev, a.settings.rev, a.settings.list[0].id, a.settings.pad.length], [30, 751, 1, 1, 'output', 20000]);
+same([a.seen, a.state.live.loadW, a.state.rev, a.settings.rev - 1, a.settings.list[0].id, a.settings.pad.length], [30, 751, 2, 1, 'output', 20000]);
 same(a.events.map(e => e[2]), ['start', 'gridOff']);
-a = ask('state', {rev: 1, events: 2});
+a = ask('state', {rev: 2, events: 2});
 yes(!a.settings && !a.events, 'only what is new is sent');
 same(word(box(), 'next'), '4');
 s.clock.shift += 61000;
 same(word(box(), 'next'), '60');
 box({settings: Object.assign({}, settings, {rev: 1, list: [{id: 'output', v: 2}]})});  // the box counts from 1 again after a power cut
 a = ask('state', {rev: 1, events: 2});
-same([a.settings.rev, a.settings.list[0].v, a.state.rev], [2, 2, 2]);
+same([a.settings.rev, a.settings.list[0].v, a.state.rev], [3, 2, 3]);
 
 // ---- a change goes to the box once and comes back
 same(ask('order', {do: 'set', id: 'output', value: ''}).code, 'range');
@@ -72,6 +78,13 @@ yes(!/^set/m.test(box()), 'an old change is dropped, not carried out later');
 const o3 = ask('order', {do: 'restore'}).order;
 yes(box().includes(`restore ${o3}\n`));
 
+// ---- somebody else holds the lock for long: nothing is lost
+s.use.busy = true;
+same(box({events: [[4, t0, 'start', '']]}), 'no busy\n');
+same(ask('order', {do: 'copy'}).code, 'busy');
+s.use.busy = false;
+same(ask('state', {events: 0}).events.length, 2);
+
 // ---- readings and days in the sheet, nothing twice
 const at = i => Math.floor((t0 + 600) / 300) * 300 + i * 300, sample = i => [at(i), 1000 + i, 500, 480, 0, 80, 5, 53.2];
 r = box({log: [0, 1, 2].map(sample), days: [day(20261226, 9100, 8000)]});
@@ -90,10 +103,19 @@ same([a.log.length, a.log[3], a.days.length, a.days[0].slice(0, 4)], [4, [at(3),
 a = ask('history', {from: midnight - 26 * 86400, to: midnight + 5 * 86400});
 same([a.log.length, a.days.length], [0, 2]);
 same(ask('history', {from: 5, to: 1}).code, 'range');
+box({log: [[at(3) + 40 * 86400, 1, 1, 1, 0, 1, 1, 1]]});
+same(sheet('Readings 2026-12').length, 5, 'a clock that runs 40 days ahead is not believed');
+s.clock.shift += 10 * 864e5;
 for (let k = 0; k < 4; k++) box({log: Array.from({length: 600}, (_, i) => sample(k * 600 + i + 4))});  // days without internet, sent later
-yes(sheet('Readings 2026-12').length > 1300 && sheet('Readings 2027-01').length > 1000 && sheet('Readings 2026-12').length + sheet('Readings 2027-01').length === 5 + 2400 + 1, 'over the turn of the year, and past the first 1000 rows');
+s.clock.shift += 61000;
+same([word(box({log: Array.from({length: 60}, (_, i) => sample(i + 2404))}), 'next'), word(box(), 'next')], ['4', '60'], 'a box with more waiting is asked to hurry');
+yes(sheet('Readings 2026-12').length > 1300 && sheet('Readings 2027-01').length > 1000 && sheet('Readings 2026-12').length + sheet('Readings 2027-01').length === 5 + 2460 + 1, 'over the turn of the year, and past the first 1000 rows');
 for (const bad of [{log: 'x'}, {log: [[1, 2]]}, {log: [null]}, {days: [[1]]}, {events: 'x'}, {events: [[1, 2, 'gridOff\nset 1 output 1', '<b>']]}, {state: null}, {settings: {list: 5}}, {done: 7}]) yes(box(bad).startsWith('ok\n'), JSON.stringify(bad));
 yes(!JSON.stringify(ask('state', {rev: 0, events: 0}).events).includes('\\n'));
+const known = ask('state', {events: 0}).events.length, twice = {events: [[7, t0 + 999, 'low', '19'], [8, t0 + 999, 'set', 'app output 0 2']]};
+box(twice);
+box(twice);
+same(ask('state', {events: 0}).events.length, known + 2, 'events sent again are written once');
 
 // ---- e-mails
 same(ask('mail'), {ok: true, on: {}, to: 'owner@example.com'});
@@ -104,7 +126,7 @@ same(ask('mail', {set: {grid: true, low: 1, silent: 1, evil: 1}}).on, {grid: 1, 
 same(s.state.triggers.length, 1);
 ask('mail', {set: {grid: 1, low: 1, silent: 1}});
 same(s.state.triggers.length, 1);
-box({events: [[10, now(), 'gridOff', ''], [11, now() - 9000, 'gridOn', ''], [12, now(), 'warn', 'overload'], [13, now(), 'low', '18']]});
+box({events: [[10, now() + 1, 'gridOff', ''], [11, now() - 9000, 'gridOn', ''], [12, now(), 'warn', 'overload'], [13, now(), 'low', '18']]});
 same(s.state.mails.map(m => m.subject), ['Ghar: the grid went off', 'Ghar: the battery is down to 18 %']);
 yes(s.state.mails[0].text.includes('Battery: 83 %') && s.state.mails[0].text.includes('https://script.google.com'));
 s.silence();
@@ -113,8 +135,8 @@ s.silence();
 s.silence();
 same(s.state.mails.length, 3);
 box();
-same(s.state.mails[3].subject, 'Ghar: answers again');
-for (let i = 0; i < 40; i++) box({events: [[20 + i, now(), 'gridOff', '']]});
+same(s.state.mails[3].subject, 'Ghar: the box answers again');
+for (let i = 0; i < 40; i++) box({events: [[20 + i, now() + i, 'gridOff', '']]});
 same(s.state.mails.length, 20, 'never more than 20 a day');
 ask('mail', {set: {}});
 same(s.state.triggers.length, 0);
@@ -136,6 +158,21 @@ s.clock.shift += 16 * 60000;
 yes(s.post({action: 'login', password: 'New-pass-1'}).ok);
 for (let i = 0; i < 30; i++) s.post({action: 'login', password: 'New-pass-1'});
 same(ask('list').code, 'login', 'the oldest of more than 25 devices signs in again');
+
+// ---- a box whose name looks like a number, watched the whole day
+const s3 = load({quiet: true});
+s3.clock.shift = s.clock.shift;
+const k3 = s3.post({action: 'create', password: 'Solar-2026'}).token, c3 = s3.post({action: 'add', token: k3}).join, t3 = word(s3.box({esp: '305419', join: c3, state: state({id: '305419'})}), 'tok');
+let count = 0;
+for (const end = s3.clock.shift + 864e5; s3.clock.shift < end; s3.clock.shift += 4000) {
+  const t = Math.floor((Date.now() + s3.clock.shift) / 1000), sample = t % 300 < 4 ? [[t - t % 300, 100, 100, 0, 0, 50, 5, 53]] : [];
+  if (!s3.box({esp: '305419', tok: t3, state: state({id: '305419'}), log: sample}).startsWith('ok')) throw new Error('box');
+  if (!s3.post({action: 'state', token: k3, box: '305419', rev: 0, events: 0}).ok) throw new Error('app');
+  count += sample.length;
+}
+yes(s3.use.most < 20000, 'a day costs ' + s3.use.most + ' of the 50000 property calls Google allows');
+const n3 = Math.floor((Date.now() + s3.clock.shift) / 1000);
+yes(count > 280 && s3.post({action: 'history', token: k3, box: '305419', from: n3 - 86400, to: n3}).log.length >= count - 1, 'and its readings are found again');
 
 // ---- a newer script pasted over the same data goes on, and a removed box is out
 const s2 = load({quiet: true, props: s.state.props, sheets: s.state.sheets});

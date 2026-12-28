@@ -102,7 +102,7 @@ const ANSWER = {
   pin: 'Wrong PIN. Nothing was changed.', locked: 'Too many wrong PINs. Wait one minute.', setup: 'Choose your Wi-Fi and a PIN first.', badpin: 'A PIN has 4 to 12 digits.',
   ssid: 'Choose your home Wi-Fi.', wifipass: 'A Wi-Fi password has 8 to 63 characters.', address: 'Paste the whole link from Google. It ends in /exec.', badfile: 'This file is not an update for the box.',
   nobox: 'No answer from the box. Is this phone in the same Wi-Fi?', noserver: 'No answer from the server. Check the internet of this phone.', late: 'The box has not picked it up. It is offline, so nothing was changed.',
-  login: 'Please sign in again.', password: 'Wrong password.', wait: 'Too many wrong passwords. Try again in 15 minutes.', short: 'Use at least 8 characters.', busy: 'The server is busy. Try again.', code: 'This code is not valid any more.'
+  login: 'Please sign in again.', password: 'Wrong password.', wait: 'Too many wrong passwords. Try again in 15 minutes.', short: 'Use at least 8 characters.', busy: 'The server is busy. Try again.', trouble: 'Google reports a problem with your server. Try again in a minute.', code: 'This code is not valid any more.'
 };
 
 const WARN = {

@@ -67,7 +67,9 @@ class Cloud {
       wait = obey(reply);
     } else {
       say(problem);
-      wait = fails < 5 ? 15u << fails : 600;
+      tls1.stop();  // gives their memory back
+      tls2.stop();
+      wait = fails < 6 ? 5u << fails : 600;
       fails++;
     }
     Hold h(lock);

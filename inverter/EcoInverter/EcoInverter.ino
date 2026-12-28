@@ -67,7 +67,7 @@ static bool goodPin(const String& p) {
 // The part of the state that is about the box itself, also sent to the server.
 static void writeBox(Json& j) {
   bool online = WiFi.status() == WL_CONNECTED;
-  j.key("id").text(boxId.c_str()).key("name").text(boxName.c_str()).key("fw").text(VERSION);
+  j.key("id").text(boxId.c_str()).key("name").text(boxName.c_str()).key("fw").text(VERSION).key("chip").text(CONFIG_IDF_TARGET);
   j.key("now").whole(Engine::clockNow()).key("up").whole(millis() / 1000).key("free").whole(ESP.getFreeHeap());
   j.key("ip").text(online ? WiFi.localIP().toString().c_str() : "").key("rssi").whole(online ? WiFi.RSSI() : 0);
   j.key("wifi").text(wifiName.c_str()).key("low").whole(engine.lowBattery).key("clock").flag(engine.keepClock);

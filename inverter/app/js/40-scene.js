@@ -62,7 +62,7 @@ function dressScene(root, s, when) {
   $('#stars', root).style.opacity = up ? 0 : .8;
   $('#clouds', root).style.opacity = up ? (h > 10 && h < 15 && solar < peak * .25 ? .85 : .4) : .05;
   $('#glint', root).style.opacity = up ? .1 + .35 * Math.min(1, solar / peak) : 0;
-  const old = isOld(), on = l && !old;
+  const old = isOld(), on = l && !old && s.mode !== 'F' && s.mode !== 'D';
   const beads = (id, w, back) => {
     const f = $('#f-' + id, root), run = on && Math.abs(w) > 25;
     f.classList.toggle('on', !!run);
@@ -76,6 +76,6 @@ function dressScene(root, s, when) {
   const soc = l && ok(l.soc) ? Math.max(0, Math.min(100, l.soc)) : 0, level = $('#level', root);
   level.setAttribute('y', 277 + 33 * (1 - soc / 100));
   level.style.fill = soc <= 12 ? '#e5484d' : soc <= 25 ? '#e0961a' : '#6abf00';
-  $('#lamp', root).style.fill = !on ? '#93a3ad' : s.fault || s.mode === 'F' ? '#e5484d' : '#4fc21a';
-  root.classList.toggle('dark-home', !!(on && !(l.outV > 90)));
+  $('#lamp', root).style.fill = !l || old ? '#93a3ad' : s.fault || s.mode === 'F' ? '#e5484d' : '#4fc21a';
+  root.classList.toggle('dark-home', !!(l && !old && (!on || !(l.outV > 90))));
 }

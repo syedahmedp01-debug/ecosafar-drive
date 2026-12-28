@@ -30,6 +30,12 @@ button:disabled{cursor:default;opacity:.45}
 .dim{color:var(--muted);font-size:15px}
 .grow{flex:1}
 .link{color:var(--link);font-weight:600;min-height:44px}
+a{color:var(--link);font-weight:600}
+.steps{margin:10px 0 0;padding-left:22px}
+.steps li{margin-bottom:12px;padding-left:4px}
+.steps li::marker{font-weight:600;color:var(--muted)}
+.steps .btn{margin-top:8px}
+.offscreen{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0}
 
 #page{padding:0 0 calc(84px + env(safe-area-inset-bottom));max-width:1080px;margin:auto}
 .tab-energy,.tab-set,.tab-bell,.tab-more{padding-left:16px!important;padding-right:16px!important;padding-top:calc(18px + env(safe-area-inset-top))!important}

@@ -350,6 +350,8 @@ static void energy() {
   web.get("/api/state?now=" + std::to_string(good));
   run(5000);
   CHECK(day()[0] == "20261230" && nearly(pi::num(day()[2]), 600, 15));
+  // What happened before the clock was set gets its time afterwards.
+  CHECK(has(web.get("/api/events"), ("[1," + std::to_string(good - 1800)).substr(0, 11).c_str()) && !has(web.get("/api/events"), "[1,0,"));
   run(1900000);
   CHECK(a.clock.substr(0, 8) == "20261230");  // and the inverter's clock is put right
 }
@@ -373,7 +375,7 @@ static void events() {
   Axpert a(Axpert::Max2);
   fresh(&a);
   size_t seen = 0;
-  SAME(newEvents(seen), (V{"start "}).size() ? V{"start"} : V{});
+  SAME(newEvents(seen), V{"start"});
   run(30000);
   SAME(newEvents(seen), V{});
   a.p.gridV = 0; a.p.mode = 'B';
@@ -595,7 +597,14 @@ static void internet() {
   reply = "no removed\n";
   net(700000);
   CHECK(has(state(), "\"state\":\"removed\""));
+  // When the server is too busy to write everything down, everything is sent again.
   reply = "ok\nnext 60\n";
+  net(700000);
+  change("buzzer", 0);
+  once = "no busy\n";
+  before = got.size();
+  net(100000);
+  CHECK(got.size() >= before + 2 && has(got[before], "app buzzer 1 0") && has(got[before + 1], "app buzzer 1 0") && has(got[before + 1], "\"settings\":{") && !has(got.back(), "app buzzer"));
   once = "ok\nnext 60\ntimers 5 1 127 1020 output 1;1 127 60 charger 2\n";
   before = got.size();
   net(700000);

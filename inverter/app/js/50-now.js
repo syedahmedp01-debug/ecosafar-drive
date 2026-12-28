@@ -19,7 +19,7 @@ function story() {
   const s = S.state, l = live();
   if (!l) return '';
   if (isOld()) return `This was ${ago(readingAge())} ago. ${S.bad > 2 ? 'Waiting for ' + (S.link.far ? 'the internet.' : 'the box.') : s.linked ? '' : 'The inverter does not answer the box.'}`;
-  if (s.mode === 'F') return `The inverter has stopped. ${FAULT[s.fault] ? 'Fault ' + pad(s.fault % 100) + ': ' + FAULT[s.fault] + '.' : ''}`;
+  if (s.mode === 'F') return 'The inverter has stopped.';
   const load = l.loadW || 0, solar = l.solarW || 0, batt = l.battW || 0, grid = l.gridW || 0, gridOn = l.gridV > 90;
   const by = [];
   if (solar > 40) by.push('Solar');
@@ -62,7 +62,7 @@ function drawNow() {
   paint($('#story'), esc(story()));
   const w = [];
   if (s.linked && s.fault) w.push(`Fault ${pad(s.fault % 100)}: ${FAULT[s.fault] || 'see the manual'}`);
-  if (s.linked) for (const c of s.warn || []) w.push(WARN[c] || c);
+  if (s.linked) for (const c of s.warn || []) if (!(s.fault && c === 'inverterFault')) w.push(WARN[c] || c);
   paint($('#warns'), w.length ? `<div class="note bad">${ic('warn')}<div>${w.map(esc).join('<br>')}</div></div>` : '');
 
   const pick = id => { const x = setting(id); return x ? `<button class="row" data-do="open:${id}"><span class="grow"><small>${id === 'output' ? 'The home runs on' : 'The battery charges from'}</small><b>${esc(said(id, x.v)[1])}</b></span><code>${esc(said(id, x.v)[0])}</code>${ic('next')}</button>` : ''; };

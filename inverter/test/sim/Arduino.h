@@ -1,6 +1,8 @@
 // Just enough of the ESP32 Arduino core to run the whole firmware on a computer.
-// Without SIM_LIVE time is pretended and jumps forward; with SIM_LIVE it runs in real time with real sockets.
+// Time is pretended and jumps forward, or runs at its real speed once simPaced is set. SIM_THREADS: real time and real tasks.
+// SIM_NET: the web server and the internet link use real sockets.
 #pragma once
+#define CONFIG_IDF_TARGET "esp32"
 #include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
@@ -50,14 +52,25 @@ inline String operator+(const String& a, const char* b) { return a.s + b; }
 // ---------- time ----------
 extern uint64_t simMs;          // pretended milliseconds since the start
 extern int64_t simClock;        // what the clock was set to at simMs 0, below 0: not set
-#ifdef SIM_LIVE
+#ifdef SIM_THREADS
 inline uint64_t realMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 extern uint64_t startMs;
 inline uint32_t millis() { return (uint32_t)(realMs() - startMs); }
 inline void delay(uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 #else
 inline uint32_t millis() { return (uint32_t)simMs; }
-inline void delay(uint32_t ms) { simMs += ms; }
+extern bool simPaced;
+extern int simHeld;                      // locks held at the moment
+extern std::function<void()> simMeanwhile;  // what the other tasks do while this one waits
+inline void delay(uint32_t ms) {
+  static bool inside = false;
+  if (!simPaced) { simMs += ms; return; }
+  for (uint32_t i = 0; i < ms; i += 5) {
+    if (simMeanwhile && !inside && !simHeld) { inside = true; simMeanwhile(); inside = false; }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    simMs += 5;
+  }
+}
 #endif
 inline time_t simTime(time_t* out) {
   time_t t = simClock < 0 ? millis() / 1000 : simClock + millis() / 1000;
@@ -75,7 +88,7 @@ inline void configTzTime(const char* z, const char*, const char*) { setenv("TZ",
 struct SimMutex { std::mutex m; bool held = false; };
 typedef SimMutex* SemaphoreHandle_t;
 inline SemaphoreHandle_t xSemaphoreCreateMutex() { return new SimMutex; }
-#ifdef SIM_LIVE
+#ifdef SIM_THREADS
 inline void xSemaphoreTake(SemaphoreHandle_t m, int) { m->m.lock(); }
 inline void xSemaphoreGive(SemaphoreHandle_t m) { m->m.unlock(); }
 inline void xTaskCreatePinnedToCore(void (*f)(void*), const char*, int, void* a, int, void*, int) { std::thread(f, a).detach(); }
@@ -83,8 +96,9 @@ inline void xTaskCreatePinnedToCore(void (*f)(void*), const char*, int, void* a,
 inline void xSemaphoreTake(SemaphoreHandle_t m, int) {
   if (m->held) { printf("DEADLOCK\n"); exit(2); }
   m->held = true;
+  simHeld++;
 }
-inline void xSemaphoreGive(SemaphoreHandle_t m) { m->held = false; }
+inline void xSemaphoreGive(SemaphoreHandle_t m) { m->held = false; simHeld--; }
 inline void xTaskCreatePinnedToCore(void (*)(void*), const char*, int, void*, int, void*, int) {}
 #endif
 inline void vTaskDelay(uint32_t ms) { delay(ms); }
@@ -120,7 +134,7 @@ struct SimEsp {
   uint32_t getFreeHeap() { return 180000; }
   void restart() {
     restarted = true;
-#ifdef SIM_LIVE
+#ifdef SIM_NET
     exit(0);
 #endif
   }

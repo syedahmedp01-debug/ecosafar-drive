@@ -2,10 +2,15 @@
 the ESP32 (EcoInverter/page.h), the server (cloud/EcoInverter.gs) and the phone app (android/.../assets/index.html).
 usage: python3 inverter/build.py          writes them
        python3 inverter/build.py --check  only looks whether they are up to date (CI)"""
-import base64, gzip, hashlib, pathlib, re, sys
+import base64, gzip, hashlib, json, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 APP = HERE / 'app'
+SERVER = HERE / 'cloud' / 'EcoInverter.gs'
+
+
+def with_page(script, page):
+    return re.sub(r"(// PAGE START.*?\n).*?(// PAGE END)", lambda m: m[1] + f"const PAGE = '{page}';\n" + m[2], script, flags=re.S)
 
 
 def page():
@@ -15,7 +20,9 @@ def page():
     js = '\n'.join(p.read_text() for p in sorted((APP / 'js').glob('*.js')))
     js = re.sub(r'^\s*//.*\n', '', js, flags=re.M)  # whole-line comments
     js = re.sub(r'^[ \t]+', '', js, flags=re.M)
-    assert '</script' not in js
+    # the server's script travels in the app, which puts itself into it: "Copy the script" in 70-more.js
+    js = js.replace('%%SCRIPT%%', json.dumps(with_page(SERVER.read_text(), ''), ensure_ascii=False))
+    assert '</script' not in js and '<!--' not in js
     return (APP / 'index.html').read_text().replace('%%CSS%%', css).replace('%%JS%%', js)
 
 
@@ -27,13 +34,8 @@ def outputs():
     yield HERE / 'EcoInverter' / 'page.h', (
         '// Made by ../build.py from ../app: do not edit.\n#pragma once\n#include <pgmspace.h>\n'
         f'#define PAGE_TAG "\\"{tag}\\""\nstatic const uint8_t PAGE[] PROGMEM = {{\n' + ',\n'.join(rows) + '};\n')
-    script = HERE / 'cloud' / 'EcoInverter.gs'
-    if script.exists():
-        b64 = base64.b64encode(packed).decode()
-        lines = "' +\n  '".join(b64[i:i + 1000] for i in range(0, len(b64), 1000))
-        text = script.read_text()
-        new = re.sub(r"(// PAGE START.*?\n).*?(// PAGE END)", lambda m: m[1] + f"const PAGE = '{lines}';\n" + m[2], text, flags=re.S)
-        yield script, new
+    b64 = base64.b64encode(packed).decode()
+    yield SERVER, with_page(SERVER.read_text(), "' +\n  '".join(b64[i:i + 1000] for i in range(0, len(b64), 1000)))
     assets = HERE / 'android' / 'app' / 'src' / 'main' / 'assets'
     if assets.parent.exists():
         yield assets / 'index.html', html

@@ -1,10 +1,10 @@
 #pragma once
 #include "Arduino.h"
 #include "WiFiClientSecure.h"
-#ifdef SIM_LIVE
+#ifdef SIM_NET
 #include "net.h"
 #endif
-// Every https address leads to the pretend server: a function in the tests, or with SIM_LIVE the port in SIM_SERVER.
+// Every https address leads to the pretend server: a function in the tests, or with SIM_NET the port in SIM_SERVER.
 struct SimReply { int code; std::string location, body; };
 extern std::function<SimReply(const std::string& method, const std::string& url, const std::string& body)> simServer;
 struct HTTPClient {
@@ -20,7 +20,7 @@ struct HTTPClient {
   String getString() { return r.body; }
   void end() {}
   int go(const char* m, const std::string& b) {
-#ifdef SIM_LIVE
+#ifdef SIM_NET
     r = {-1, "", ""};
     int s = getenv("SIM_SERVER") ? simConnect(atoi(getenv("SIM_SERVER"))) : -1;
     if (s < 0) return -1;

@@ -3,10 +3,10 @@ const TABS = [['now', 'Now', NOW, drawNow], ['energy', 'Energy', ENERGY, drawEne
 const draw = () => { if (S.screen) return; const t = TABS.find(x => x[0] === S.tab); if (t && $('#page')) { t[3](); finder(); } };
 
 function showTab(id) {
-  const fresh = S.tab !== id || !$('#page') || !$('#page').firstChild;
+  const fresh = S.tab !== id || !$('#nav') || !$('#page').firstChild;
   S.tab = id;
   S.screen = '';
-  if (!$('#page')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
+  if (!$('#nav')) $('#app').innerHTML = `<main id="page"></main><nav id="nav">${TABS.map(([k, n]) => `<button data-do="tab:${k}">${ic(k)}<span>${n}</span></button>`).join('')}</nav>`;
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.do === 'tab:' + id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (fresh) { $('#page').className = 'tab-' + id; $('#page').innerHTML = TABS.find(x => x[0] === id)[2](); scrollTo(0, 0); }
   draw();
@@ -265,7 +265,8 @@ const DO = {
   unlink: async () => { const e = await configure({server: '', join: ''}, 'Disconnected'); if (e) return e !== true && formNote(e, 'bad'); closeSheet(); },
   mailon: async k => { S.mail[k] = !S.mail[k]; paint($('#mailrows'), mailRows()); const r = await S.link.ask({action: 'mail', set: S.mail}); if (!r.ok) toast(answer(r), false); },
   notify: k => { const a = alertsOn(); a[k] = a[k] ? 0 : 1; store.set('alerts', a); keepPhone({}); if (a[k] && Phone.askNotify) Phone.askNotify(); drawMore(); },
-  copytext: async () => { const t = $('#reporttext'); try { if (Phone && Phone.share) Phone.share(t.value); else await navigator.clipboard.writeText(t.value); toast('Copied', true); } catch (e) { t.select(); document.execCommand('copy'); toast('Copied', true); } },
+  copytext: () => { const t = $('#reporttext').value; if (Phone) return Phone.share(t); if (copyText(t)) toast('Copied', true); else $('#reporttext').select(); },
+  script: () => { if (script === null) return toast('One moment, then tap again', false); if (script && copyText(script)) toast('Copied. Now paste it at script.google.com', true); else toast('This browser does not copy. The script is also in the file EcoInverter.gs.', false); },
   find: () => { closeSheet(); startFind(); }, found: i => { const b = S.found[+i]; keepPhone({ip: b.ip === '192.168.4.1' ? '' : b.ip, id: b.id}); use(new Box('http://' + b.ip)); },
   wifisettings: () => Phone.wifiSettings(), away: () => { const u = $('#srv').value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast(ANSWER.address, false); store.set('serverurl', u); startLogin(u); }, demo: () => use(new Demo())
 };

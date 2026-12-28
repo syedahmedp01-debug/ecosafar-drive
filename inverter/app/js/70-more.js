@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- page: more
 const MORE = () => `<header class="title"><h1>More</h1></header><div class="cols" id="more"></div>`;
-const NET = {off: 'Not set up', waiting: 'Connecting', ok: 'Connected', connect: 'The box has no internet at the moment', notserver: 'The link does not lead to the server. In Google, "Who has access" must be "Anyone".', removed: 'This box was removed on the server. Connect it again.', code: 'The code was already used. Connect again.', address: 'The link is wrong.'};
+const NET = {off: 'Not set up', waiting: 'Connecting', ok: 'Connected', connect: 'The box has no internet at the moment', notserver: 'The link does not lead to the server. In Google, "Who has access" must be "Anyone".', removed: 'This box was removed on the server. Connect it again.', code: 'The code was already used. Connect again.', address: 'The link is wrong.', busy: 'The server is busy, the box tries again', trouble: 'Google reports a problem with the server, the box tries again'};
 const line = (icon, name, sub, act, end) => `<${act ? `button data-do="${act}"` : 'div'} class="row"><span class="badge">${ic(icon)}</span><span class="grow"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${end || (act ? ic('next') : '')}</${act ? 'button' : 'div'}>`;
 
 function drawMore() {
@@ -80,8 +80,15 @@ const FORMS = {
   }),
   server: () => {
     const net = (S.state || {}).net || {};
-    openForm('Your server', (net.on ? `<p>${esc(NET[net.state] || net.state)}</p>` : '') + '<p>Put the script into your Google account first: the guide is in <b>SETUP.md</b> in the folder inverter/cloud. Then paste its link here.</p>', [['url', 'Link of the server', 'url', store.get('serverurl', ''), 'It begins with https://script.google.com and ends in /exec'], ['pw', 'Server password', 'password', '', 'New server? Then this becomes its password. At least 8 characters.']], net.on ? 'Connect again' : 'Connect', joinServer,
-      net.on ? '<button class="btn quiet" data-do="unlink">Disconnect from the server</button>' : '');
+    script = null;
+    serverScript().then(t => { script = t; }, () => { script = ''; });
+    openForm('Your server', net.on ? `<p>${esc(NET[net.state] || net.state)}</p>` : `<p>Free, in your own Google account. You do this once.</p><ol class="steps">
+<li>${matchMedia('(pointer:coarse)').matches ? 'It is easiest on a computer in the same Wi-Fi: open <b>http://inverter.local</b> there, then this page.<br>' : ''}<button type="button" class="btn" data-do="script">${ic('copy')} Copy the script</button></li>
+<li>Open <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a>, sign in, and choose <b>New project</b>. Delete what is written there, paste the script, and save it.</li>
+<li>Choose <b>Deploy</b>, <b>New deployment</b>, and with the gear <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Then <b>Deploy</b>.</li>
+<li>Google asks for your permission and warns, as it does for every private script. This one is yours: <b>Advanced</b>, <b>Go to</b> the project, <b>Allow</b>.</li>
+<li>Copy the web app link, paste it here, and choose a password.</li></ol>`, [['url', 'Link of the server', 'url', store.get('serverurl', ''), 'It begins with https://script.google.com and ends in /exec'], ['pw', 'Server password', 'password', '', 'New server? Then this becomes its password. At least 8 characters.']], net.on ? 'Connect again' : 'Connect', joinServer,
+      net.on ? `<button class="btn quiet" data-do="script">Copy the server's script, to renew it</button><button class="btn quiet" data-do="unlink">Disconnect from the server</button>` : '');
   },
   wifi: () => { closeSheet(); S.screen = 'setup'; startSetup(); },
   update: () => {
@@ -133,6 +140,30 @@ const FORMS = {
 };
 const mailRows = () => [['grid', 'Grid goes off or comes back'], ['low', 'Battery is low'], ['fault', 'Faults and warnings'], ['silent', 'Box silent for 30 minutes']].map(([k, n]) => `<div class="row"><span class="grow"><b>${n}</b></span><button class="switch" role="switch" aria-checked="${!!S.mail[k]}" aria-label="${n}" data-do="mailon:${k}"><i></i></button></div>`).join('');
 
+const SCRIPT = %%SCRIPT%%;
+let script = null;  // ready to be copied: a browser copies only at the very moment of the tap
+async function serverScript() {  // for the owner's Google account, with this very page inside
+  const html = await (await fetch(location.pathname)).text();
+  let page = JSON.stringify(html);
+  if (window.CompressionStream) {
+    const z = new Uint8Array(await new Response(new Blob([html]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()), rows = [];
+    for (let i = 0; i < z.length; i += 750) rows.push(btoa(String.fromCharCode(...z.subarray(i, i + 750))));
+    page = `'${rows.join("' +\n  '")}'`;
+  }
+  return SCRIPT.replace("const PAGE = '';", () => `const PAGE = ${page};`);
+}
+function copyText(text) {
+  if (Phone) { Phone.copy(text); return true; }
+  const t = document.createElement('textarea');  // the old way: the box's page has no https, and browsers keep the new one for that
+  t.value = text;
+  t.className = 'offscreen';
+  ($('#sheet').open ? $('#sheet') : document.body).append(t);
+  t.select();
+  t.setSelectionRange(0, text.length);
+  const did = document.execCommand('copy');
+  t.remove();
+  return did;
+}
 async function serverHello(url, password) {  // signs in, or sets the first password; returns {token} or {error}
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return {error: ANSWER.address};
   const s = new Server(url, '', ''), h = await s.ask({action: 'hello'});
@@ -163,7 +194,7 @@ async function joinServer(v) {
       draw();
       return;
     }
-    if (n.on && !['waiting', 'connect'].includes(n.state)) return NET[n.state] || n.state;
+    if (n.on && !['waiting', 'connect', 'busy', 'trouble'].includes(n.state)) return NET[n.state] || n.state;
   }
   return 'The box could not reach the server yet. Does your Wi-Fi have internet? The box goes on trying.';
 }
