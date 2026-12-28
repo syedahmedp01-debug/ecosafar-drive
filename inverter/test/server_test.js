@@ -7,7 +7,7 @@ s.clock.shift = t0 * 1000 - Date.now();
 const lines = text => text.trim().split('\n'), word = (text, w) => (lines(text).find(l => l.startsWith(w + ' ')) || '').slice(w.length + 1);
 
 // ---- the first password belongs to whoever opens the server first, then never again
-same(s.alive(), {ok: true, service: 'EcoSafar Inverter', version: 1, ready: false});
+same(s.alive(), {ok: true, service: 'EcoSafar Inverter', version: 2, ready: false});
 same(s.post({action: 'hello'}).ready, false);
 same(s.post({action: 'state', box: 'A1B2C3'}).code, 'login');
 same(s.post({action: 'login', password: 'anything'}).code, 'password');
@@ -17,7 +17,7 @@ yes(/^[0-9a-f]{64}$/.test(token));
 same(s.post({action: 'create', password: 'Thief-2026'}).code, 'login');
 yes(!JSON.stringify(s.state.props).includes('Solar-2026') && !JSON.stringify(s.state.props).includes(token), 'neither password nor key is stored');
 const ask = (action, more) => s.post(Object.assign({action, token, box: 'A1B2C3'}, more));
-for (const a of ['list', 'history', 'order', 'result', 'add', 'remove', 'mail', 'password', 'logout']) same(s.post({action: a, token: 'x'}).code, 'login', a);
+for (const a of ['list', 'history', 'hours', 'diary', 'order', 'result', 'add', 'remove', 'mail', 'password', 'logout']) same(s.post({action: a, token: 'x'}).code, 'login', a);
 for (const a of ['constructor', '__proto__', 'toString', 'box_', '', null]) same(s.post({action: a, token}).code, 'badrequest', String(a));
 for (const b of ['', 'null', '[]', '{', '"x"', '5']) yes(!JSON.parse(s.raw(b)).ok, b);
 
@@ -31,7 +31,7 @@ const code = ask('add').join;
 yes(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(code));
 let r = s.box({esp: 'a1b2c3', join: code.toLowerCase(), state: state(), settings, log: [], days: [day(20261226, 9000, 8000)], events: [[1, t0 - 90000, 'start', ''], [2, t0 - 60, 'gridOff', '']]});
 const first = word(r, 'tok');
-same([lines(r)[0], first.length, word(r, 'have'), word(r, 'next'), word(r, 'now')], ['ok', 64, '0', '60', String(t0)]);
+same([lines(r)[0], first.length, word(r, 'have'), word(r, 'seen'), word(r, 'next'), word(r, 'now')], ['ok', 64, '0', String(t0 - 60), '60', String(t0)]);
 yes(!r.includes('want'));
 same(s.box({esp: 'BBBBBB', join: code, state: {}}), 'no code\n', 'a code works for one box');
 // our answer got lost on the way: the box comes again with the same code, and with the same events
@@ -75,6 +75,9 @@ same(ask('result', {order: o2}).code, 'done');
 ask('order', {do: 'set', id: 'output', value: 1});
 s.clock.shift += 155000;
 yes(!/^set/m.test(box()), 'an old change is dropped, not carried out later');
+same(ask('order', {do: 'home', value: 'price=60\nset 9 output 1'}).code, 'range');
+const o4 = ask('order', {do: 'home', value: 'price=60;ah=200;place=Lahore;lat=31.55'}).order;
+yes(box().includes(`home ${o4} price=60;ah=200;place=Lahore;lat=31.55\n`));
 const o3 = ask('order', {do: 'restore'}).order;
 yes(box().includes(`restore ${o3}\n`));
 
@@ -100,16 +103,38 @@ same(sheet('Days')[2].slice(0, 4), ['2026-12-27', 'A1B2C3', 3, 1]);
 const midnight = Date.UTC(2026, 11, 26, 19) / 1000;
 a = ask('history', {from: midnight, to: midnight + 86400});
 same([a.log.length, a.log[3], a.days.length, a.days[0].slice(0, 4)], [4, [at(3), 1003, 500, 480, 0, 80, 5, 53.2], 1, [20261227, 3000, 1000, 1500]]);
+// rows of a box from version 3 on say for how much of the time the panels gave all they could
+box({log: [4, 5, 6].map(i => sample(i).concat([100, 60, 0][i - 4]))});
+same(sheet('Readings 2026-12')[5].slice(9), [at(4), 100]);
+a = ask('history', {from: midnight, to: midnight + 86400});
+same([a.log.length, a.log[3].length, a.log[4]], [7, 8, [at(4), 1004, 500, 480, 0, 80, 5, 53.2, 100]]);
+same(ask('hours', {from: midnight}).hours, [[t0, 585, 134, 8, 292, 280, 0, 0, 0, 35, 35]]);
+same(ask('hours', {from: at(5)}).hours[0].slice(0, 2), [t0, 168]);
+same(ask('hours', {from: midnight, box: 'FFFFFF'}).code, 'unknown');
+same(ask('diary', {from: 0}).events, [[1, t0 - 90000, 'start', ''], [2, t0 - 60, 'gridOff', '']]);
+same(ask('diary', {from: t0 - 100}).events.length, 1);
 a = ask('history', {from: midnight - 26 * 86400, to: midnight + 5 * 86400});
 same([a.log.length, a.days.length], [0, 2]);
+// a sheet made by version 1 of the script has one column less: it is added when the first reading comes, and the old rows stay readable
+{
+  const old = load({quiet: true, props: Object.assign({}, s.state.props), sheets: JSON.parse(JSON.stringify(s.state.sheets))}), k = 'Readings 2026-12';
+  old.clock.shift = s.clock.shift;
+  old.state.sheets[k].columns = 10;
+  old.state.sheets[k].rows.forEach(r => { r.length = 10; });
+  old.state.props['B:A1B2C3'] = JSON.stringify(Object.assign(JSON.parse(old.state.props['B:A1B2C3']), {seen: undefined}));
+  same(old.post({action: 'history', token, box: 'A1B2C3', from: midnight, to: midnight + 86400}).log.length, 7);
+  same(word(old.box({esp: 'A1B2C3', tok, state: state(), log: [sample(7).concat(50)]}), 'seen'), String(t0 - 60), 'counted from the events it has');
+  same([old.state.sheets[k].columns, old.state.sheets[k].rows[0][10], old.state.sheets[k].rows[8].slice(9)], [11, 'Panels free %', [at(7), 50]]);
+  same(old.post({action: 'hours', token, box: 'A1B2C3', from: midnight}).hours, [[t0, 669, 42, 3, 333, 320, 0, 0, 0, 40, 40]]);
+}
 same(ask('history', {from: 5, to: 1}).code, 'range');
 box({log: [[at(3) + 40 * 86400, 1, 1, 1, 0, 1, 1, 1]]});
-same(sheet('Readings 2026-12').length, 5, 'a clock that runs 40 days ahead is not believed');
+same(sheet('Readings 2026-12').length, 8, 'a clock that runs 40 days ahead is not believed');
 s.clock.shift += 10 * 864e5;
-for (let k = 0; k < 4; k++) box({log: Array.from({length: 600}, (_, i) => sample(k * 600 + i + 4))});  // days without internet, sent later
+for (let k = 0; k < 4; k++) box({log: Array.from({length: 600}, (_, i) => sample(k * 600 + i + 7))});  // days without internet, sent later
 s.clock.shift += 61000;
-same([word(box({log: Array.from({length: 60}, (_, i) => sample(i + 2404))}), 'next'), word(box(), 'next')], ['4', '60'], 'a box with more waiting is asked to hurry');
-yes(sheet('Readings 2026-12').length > 1300 && sheet('Readings 2027-01').length > 1000 && sheet('Readings 2026-12').length + sheet('Readings 2027-01').length === 5 + 2460 + 1, 'over the turn of the year, and past the first 1000 rows');
+same([word(box({log: Array.from({length: 60}, (_, i) => sample(i + 2407))}), 'next'), word(box(), 'next')], ['4', '60'], 'a box with more waiting is asked to hurry');
+yes(sheet('Readings 2026-12').length > 1300 && sheet('Readings 2027-01').length > 1000 && sheet('Readings 2026-12').length + sheet('Readings 2027-01').length === 8 + 2460 + 1, 'over the turn of the year, and past the first 1000 rows');
 for (const bad of [{log: 'x'}, {log: [[1, 2]]}, {log: [null]}, {days: [[1]]}, {events: 'x'}, {events: [[1, 2, 'gridOff\nset 1 output 1', '<b>']]}, {state: null}, {settings: {list: 5}}, {done: 7}]) yes(box(bad).startsWith('ok\n'), JSON.stringify(bad));
 yes(!JSON.stringify(ask('state', {rev: 0, events: 0}).events).includes('\\n'));
 const known = ask('state', {events: 0}).events.length, twice = {events: [[7, t0 + 999, 'low', '19'], [8, t0 + 999, 'set', 'app output 0 2']]};
@@ -122,7 +147,7 @@ same(ask('mail'), {ok: true, on: {}, to: 'owner@example.com'});
 const now = () => Math.floor((Date.now() + s.clock.shift) / 1000);
 box({events: [[9, now(), 'gridOff', '']]});
 same(s.state.mails.length, 0, 'only when switched on');
-same(ask('mail', {set: {grid: true, low: 1, silent: 1, evil: 1}}).on, {grid: 1, low: 1, fault: 0, silent: 1});
+same(ask('mail', {set: {grid: true, low: 1, silent: 1, evil: 1}}).on, {grid: 1, low: 1, fault: 0, silent: 1, units: 0});
 same(s.state.triggers.length, 1);
 ask('mail', {set: {grid: 1, low: 1, silent: 1}});
 same(s.state.triggers.length, 1);

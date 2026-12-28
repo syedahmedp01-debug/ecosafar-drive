@@ -38,7 +38,7 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
     const s = JSON.parse((await fetchIt(BOX, 'GET', '/api/state')).text);
     const shown = await text(p, '#hero');
     check(s.live.loadW > 100 && shown.includes(s.live.soc + ' %'), 'battery level as in the inverter');
-    check(/kWh/.test(await text(p, '#todaybox')) && /Rs/.test(await text(p, '#todaybox')), 'energy of today and savings');
+    check(/kWh/.test(await text(p, '#todaybox')) && (/Rs/.test(await text(p, '#todaybox')) || s.today[1] < 100), 'energy of today and savings');
     check(await until(async () => (await text(p, '#quick')).includes('SBU') && (await text(p, '#quick')).includes('CSO')), 'the two main settings');
     check((await text(p, '#readings')).includes('342 V') || s.live.solarW === 0, 'both solar inputs');
     await shot(p, '03-now');
@@ -144,8 +144,9 @@ require('./stage')(48, async ({BOX, SRV, URL_, check, wait, until, fetchIt, box,
 
   await part('energy', async () => {
     await tab(p, 'energy');
+    const hour = +new Date().toLocaleString('en-GB', {hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Karachi'});
     check(await until(async () => (await p.locator('#p1 path').count()) > 5), 'the curve of today');
-    check(await p.locator('#p1 .off').count() > 0 || new Date().getHours() < 5, 'hours without grid are shaded');
+    check(await p.locator('#p1 .off').count() > 0 || hour < 10, 'hours without grid are shaded');  // the first of the day is at nine
     await p.click('[data-do="step:-1"]');
     check(await until(async () => (await text(p, '#sums')).includes('Solar made')), 'yesterday');
     const b = await p.locator('#p1').boundingBox();

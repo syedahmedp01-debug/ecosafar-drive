@@ -56,9 +56,11 @@ extern int64_t simClock;        // what the clock was set to at simMs 0, below 0
 inline uint64_t realMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 extern uint64_t startMs;
 inline uint32_t millis() { return (uint32_t)(realMs() - startMs); }
+inline int64_t simSeconds() { return (realMs() - startMs) / 1000; }
 inline void delay(uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 #else
 inline uint32_t millis() { return (uint32_t)simMs; }
+inline int64_t simSeconds() { return simMs / 1000; }  // goes on when millis() starts again at 0
 extern bool simPaced;
 extern int simHeld;                      // locks held at the moment
 extern std::function<void()> simMeanwhile;  // what the other tasks do while this one waits
@@ -73,11 +75,11 @@ inline void delay(uint32_t ms) {
 }
 #endif
 inline time_t simTime(time_t* out) {
-  time_t t = simClock < 0 ? millis() / 1000 : simClock + millis() / 1000;
+  time_t t = simClock < 0 ? simSeconds() : simClock + simSeconds();
   if (out) *out = t;
   return t;
 }
-inline int simSetTime(const struct timeval* tv, void*) { simClock = tv->tv_sec - millis() / 1000; return 0; }
+inline int simSetTime(const struct timeval* tv, void*) { simClock = tv->tv_sec - simSeconds(); return 0; }
 #define time(x) simTime(x)
 #define settimeofday(a, b) simSetTime(a, b)
 inline void configTzTime(const char* z, const char*, const char*) { setenv("TZ", z, 1); tzset(); }

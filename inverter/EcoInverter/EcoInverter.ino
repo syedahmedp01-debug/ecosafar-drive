@@ -8,11 +8,12 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <esp_sntp.h>
 #include "cloud.h"
 #include "engine.h"
 #include "page.h"
 
-static const char* VERSION = "2.1";
+static const char* VERSION = "3.0";
 static const char* AP_NAME = "EcoSafar-Inverter";
 static const char* AP_PASS = "solar12345";
 static const uint16_t FIND_PORT = 4210;  // the phone app calls here to find the box in the home Wi-Fi
@@ -45,6 +46,8 @@ static void sendCode(int http, const char* code, const std::string& ref = "") {
   sendJson(http, j.close('}').s);
 }
 
+static uint32_t number(const char* name) { return strtoul(web.arg(name).c_str(), nullptr, 10); }
+
 // The PIN travels in a header: another website open on the same phone cannot send that header here.
 static bool pinOk() {
   if (!pin.length()) { sendCode(403, "setup"); return false; }
@@ -75,11 +78,8 @@ static void writeBox(Json& j) {
 
 static void handleState() {
   // Without internet the phone's clock is used, so energy and timers have a date.
-  uint32_t phone = strtoul(web.arg("now").c_str(), nullptr, 10);
-  if (!Engine::clockNow() && phone > 1700000000) {
-    struct timeval tv = {(time_t)phone, 0};
-    settimeofday(&tv, nullptr);
-  }
+  uint32_t phone = number("now");
+  if (engine.needsClock() && phone > 1700000000) engine.setClock(phone);
   Json j;
   j.s.reserve(1600);
   j.open('{');
@@ -97,30 +97,68 @@ static void handleSettings() {
   sendJson(200, j.s);
 }
 
-static void handleEvents() {
-  Json j;
-  engine.writeEvents(j, 0);
-  sendJson(200, j.s);
-}
-
-static void handleHistory() {  // in pieces, so it never needs one large block of memory
+// Long answers go out in pieces, so they never need one large block of memory.
+static void startPieces() {
   web.sendHeader("Cache-Control", "no-store");
   web.setContentLength(CONTENT_LENGTH_UNKNOWN);
   web.send(200, "application/json", "");
-  auto piece = [](const std::string& s) { if (!s.empty()) web.sendContent(s.c_str(), s.size()); };
-  Json d;
-  engine.writeDays(d);
-  piece("{\"days\":" + d.s + ",\"log\":[");
-  uint32_t after = strtoul(web.arg("after").c_str(), nullptr, 10);
+}
+static void piece(const std::string& s) { if (!s.empty()) web.sendContent(s.c_str(), s.size()); }
+// All lines of a list. more(json, after) writes the next few and returns the number or time of the last one.
+template <class F> static void sendList(uint32_t after, F more) {
   for (bool first = true;; first = false) {
     Json j;
-    uint32_t last = engine.writeSamples(j, after, 60);
-    if (last == after) break;
+    uint32_t last = more(j, after);
+    if (last == after) return;
     after = last;
     piece((first ? "" : ",") + j.s.substr(1, j.s.size() - 2));
   }
+}
+
+static void handleEvents() {  // the last ones, or with ?from= all since then
+  if (!web.hasArg("from")) {
+    Json j;
+    engine.writeEvents(j);
+    return sendJson(200, j.s);
+  }
+  startPieces();
+  piece("[");
+  sendList(engine.eventBefore(number("from")), [](Json& j, uint32_t after) { return engine.writeEvents(j, after, 40); });
+  piece("]");
+  web.sendContent("");
+}
+
+static void handleHistory() {  // the last two days, or with ?after= and ?until= any others the box still knows
+  const uint32_t until = web.hasArg("until") ? number("until") : UINT32_MAX;
+  startPieces();
+  Json d;
+  engine.writeDays(d);
+  piece("{\"days\":" + d.s + ",\"log\":[");
+  // without a time only what is at hand: months would take too long
+  sendList(std::max<uint32_t>(number("after"), web.hasArg("until") || !Engine::clockNow() ? 0 : Engine::clockNow() - Engine::SAMPLES * Engine::SLOT),
+           [until](Json& j, uint32_t after) { return engine.writeSamples(j, after, 60, until); });
   piece("]}");
   web.sendContent("");
+}
+
+static void handleDays() {
+  Json j;
+  engine.writeDays(j, number("from"), number("to"));
+  sendJson(200, j.s);
+}
+
+static void handleHours() {
+  startPieces();
+  piece("[");
+  engine.writeHours(number("from"), piece);
+  piece("]");
+  web.sendContent("");
+}
+
+static void handleSpare() {
+  Json j;
+  engine.writeSpare(j);
+  sendJson(200, j.s);
 }
 
 static void handleReport() {
@@ -158,6 +196,7 @@ static void handleCopy() {
 
 static void setZone(const String& z) {
   zone = z;
+  sntp_set_time_sync_notification_cb([](struct timeval*) { engine.clockIsRight(); });
   configTzTime(zone.c_str(), "pool.ntp.org", "time.google.com");
 }
 
@@ -180,6 +219,7 @@ static void handleConfig() {
     engine.keepClock = web.arg("clock") == "1";
     prefs.putBool("clock", engine.keepClock);
   }
+  if (web.hasArg("home") && !engine.setHome(web.arg("home").c_str())) return sendCode(400, "range");
   if (web.hasArg("newpin")) {
     if (!goodPin(web.arg("newpin"))) return sendCode(400, "badpin");
     pin = web.arg("newpin");
@@ -248,7 +288,6 @@ static void handleUpdateEnd() {
   if (!pinOk()) return;
   if (!updateOk) return sendCode(400, "badfile");
   sendCode(200, "done");
-  engine.keepToday();
   restartAt = millis() + 800;
 }
 
@@ -376,6 +415,9 @@ void setup() {
   web.on("/api/settings", HTTP_GET, handleSettings);
   web.on("/api/events", HTTP_GET, handleEvents);
   web.on("/api/history", HTTP_GET, handleHistory);
+  web.on("/api/days", HTTP_GET, handleDays);
+  web.on("/api/hours", HTTP_GET, handleHours);
+  web.on("/api/spare", HTTP_GET, handleSpare);
   web.on("/api/report", HTTP_GET, handleReport);
   web.on("/api/scan", HTTP_GET, handleScan);
   web.on("/api/setup", HTTP_POST, handleSetup);

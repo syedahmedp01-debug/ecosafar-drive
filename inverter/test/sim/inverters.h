@@ -4,6 +4,9 @@
 #include "Preferences.h"
 #include "driver/adc.h"
 #include "driver/gpio.h"
+#include "esp_flash.h"
+#include "esp_sntp.h"
+#include "esp_system.h"
 #include "../../EcoInverter/model.h"
 
 struct Power {  // what "happens" in the house
@@ -346,6 +349,10 @@ SimLog Serial;
 SimUart Serial2;
 SimEsp ESP;
 SimStore simStore;
+SimFlash simFlash;
+esp_flash_t simChip = {4 << 20};
+esp_reset_reason_t simReset = ESP_RST_POWERON;
+sntp_sync_time_cb_t simSynced = nullptr;
 #ifndef SIM_THREADS
 bool simPaced = false;
 int simHeld = 0;

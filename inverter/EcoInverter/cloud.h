@@ -22,6 +22,14 @@ class Cloud {
     url = store.getString("url", "").c_str();
     token = store.getString("token", "").c_str();
     join = store.getString("join", "").c_str();
+    sentEvent = store.getUInt("event", 0);
+    if (sentEvent > engine.lastEvent()) sentEvent = 0;  // its diary has been erased
+    const std::string old = store.getString("cut", "").c_str();
+    if (!old.empty()) {
+      cut = cutKept = true;
+      cutFrom = strtoul(old.c_str(), nullptr, 10);
+      cutWhy = old.substr(old.find(' ') + 1);
+    }
     say(url.empty() ? "off" : "waiting");
   }
 
@@ -40,6 +48,7 @@ class Cloud {
     store.putString("token", "");
     state = url.empty() ? "off" : "waiting";
     waitMs = 0;
+    another = true;
   }
 
   void writeState(Json& j) {
@@ -57,7 +66,9 @@ class Cloud {
       Hold h(lock);
       to = url; tok = token; code = join;
       due = millis() - triedAt >= waitMs;
+      if (another) { another = knows = cut = false; sentEvent = goodAt = 0; fails = 0; }
     }
+    watchLink(!to.empty() && !tok.empty());
     // An event does not wait for its turn: when the grid goes, the router may have only seconds left.
     bool news = goodAt && !fails && engine.lastEvent() != sentEvent && millis() - goodAt > 3000;
     if (to.empty() || (tok.empty() && code.empty()) || WiFi.status() != WL_CONNECTED || (!due && !news)) {
@@ -86,14 +97,41 @@ class Cloud {
   SemaphoreHandle_t lock = nullptr;
   std::string url, token, join, state = "off";
   uint32_t triedAt = 0, waitMs = 0, goodAt = 0, have = 0, sentRev = 0, sentEvent = 0, daysAt = 0, tryEvent = 0, tryRev = 0;
-  bool wantSettings = true, sentDays = false;
+  bool wantSettings = true, sentDays = false, another = false;
+  // The box remembers months. Before it sends anything old, the server has to say what it has already.
+  bool knows = false, more = false, old = false;  // old: a server from before version 2, with shorter lines
   int fails = 0;
+  // without a way to the server: since when, from an earlier start as unix time, and why. It is kept over a restart.
+  bool cut = false, cutKept = false;
+  uint32_t cutUp = 0, cutFrom = 0;
+  std::string cutWhy;
   struct Result { std::string cmd, code, ref; };
   std::vector<Result> results;
   WiFiClientSecure tls1, tls2;  // kept open between messages: a new secure connection costs time and data
   HTTPClient http1, http2;
 
   void say(const std::string& s) { Hold h(lock); state = s; }
+
+  // Was the box cut off for more than ten minutes? Afterwards it says so, with the likely reason: only then it can be sent.
+  void watchLink(bool linked) {
+    const bool wifi = WiFi.status() == WL_CONNECTED;
+    const uint32_t up = engine.up();
+    if (linked && (!wifi || fails)) {
+      if (!cut) { cut = true; cutUp = up; cutFrom = 0; cutWhy = "net"; }
+      if (!wifi && up > 60 && !cutFrom && cutWhy == "net") cutWhy = "wifi";
+      if (!cutFrom && cutWhy == "wifi" && up - cutUp < 300 && !engine.gridIs()) cutWhy = "grid";  // the router went off with it
+      if (cutKept || up - cutUp < 600 || engine.needsClock()) return;
+      cutKept = true;
+      cutFrom = Engine::clockNow() - (up - cutUp);
+      store.putString("cut", (std::to_string(cutFrom) + " " + cutWhy).c_str());
+    } else if (cut && (!linked || (goodAt && !engine.needsClock()))) {
+      const uint32_t now = Engine::clockNow(), from = cutFrom ? cutFrom : now - (up - cutUp);
+      cut = false;
+      if (cutKept) store.remove("cut");
+      cutKept = false;
+      if (linked && now > from + 600) engine.note("nonet", std::to_string(from) + " " + std::to_string(now) + " " + cutWhy);
+    }
+  }
 
   std::string message(const std::string& tok, const std::string& code) {
     Json j;
@@ -109,16 +147,23 @@ class Cloud {
       j.key("settings");
       engine.writeSettings(j);
     }
-    j.key("log");
-    engine.writeSamples(j, have, 60);
+    more = false;
+    const bool ready = knows && engine.settled();
+    if (ready) {
+      const size_t most = ESP.getFreeHeap() > 130000 ? 288 : 96;  // a day of readings when many are waiting
+      j.key("log");
+      const uint32_t last = engine.writeSamples(j, have, most, UINT32_MAX, old);
+      more = last - have >= most * Engine::SLOT;
+    }
     if (!sentDays || millis() - daysAt > 3600000) {
       j.key("days");
       engine.writeDays(j, sentDays ? 3 : Engine::DAYS);
     }
-    tryEvent = engine.lastEvent();
-    if (tryEvent != sentEvent) {
+    tryEvent = sentEvent;
+    if (ready && engine.lastEvent() != sentEvent) {
       j.key("events");
-      engine.writeEvents(j, sentEvent);
+      tryEvent = engine.writeEvents(j, sentEvent, 40);
+      more = more || tryEvent != engine.lastEvent();
     }
     if (!results.empty()) {
       j.key("done").open('[');
@@ -175,19 +220,25 @@ class Cloud {
   uint32_t obey(const std::string& reply) {
     results.clear();
     sentRev = tryRev;
-    sentEvent = tryEvent;
+    if (sentEvent != tryEvent) store.putUInt("event", sentEvent = tryEvent);
     wantSettings = false;
     if (!sentDays || millis() - daysAt > 3600000) { sentDays = true; daysAt = millis(); }
     uint32_t wait = 60;
+    const bool first = !knows;
+    old = reply.find("\nseen ") == std::string::npos;
     for (auto& line : pi::split(reply, '\n')) {
       auto f = pi::split(line, ' ');
       if (f.empty()) continue;
       auto arg = [&f](size_t i) { return i < f.size() ? f[i] : std::string(); };
       if (f[0] == "next") wait = (uint32_t)constrain(atoi(arg(1).c_str()), 2, 900);
-      else if (f[0] == "have") have = strtoul(arg(1).c_str(), nullptr, 10);
-      else if (f[0] == "now" && !Engine::clockNow()) {
-        struct timeval tv = {(time_t)strtoul(arg(1).c_str(), nullptr, 10), 0};
-        if (tv.tv_sec > 1700000000) settimeofday(&tv, nullptr);
+      else if (f[0] == "have") {
+        have = strtoul(arg(1).c_str(), nullptr, 10);
+        knows = true;
+      } else if (f[0] == "seen" && first && !sentEvent) {  // the events it has from before the box was programmed anew
+        sentEvent = engine.eventBefore(strtoul(arg(1).c_str(), nullptr, 10));
+      } else if (f[0] == "now" && engine.needsClock()) {
+        const uint32_t t = strtoul(arg(1).c_str(), nullptr, 10);
+        if (t > 1700000000) engine.setClock(t);
       } else if (f[0] == "want") {
         if (arg(1) == "settings") wantSettings = true;
         if (arg(1) == "days") sentDays = false;
@@ -205,6 +256,11 @@ class Cloud {
         bool ok = engine.setTimers(at == std::string::npos ? "" : line.substr(at + 1));
         results.push_back({arg(1), ok ? "done" : "range", ""});
         wantSettings = true;
+      } else if (f[0] == "home") {
+        size_t at = line.find(' ', 5);
+        bool ok = engine.setHome(at == std::string::npos ? "" : line.substr(at + 1));
+        results.push_back({arg(1), ok ? "done" : "range", ""});
+        wantSettings = true;
       } else if (f[0] == "copy") {
         results.push_back({arg(1), engine.saveCopy() ? "done" : "offline", ""});
         wantSettings = true;
@@ -215,6 +271,6 @@ class Cloud {
     Hold h(lock);
     state = "ok";
     goodAt = stamp();
-    return results.empty() ? wait : 2;  // report soon what was done
+    return results.empty() && !more && !(first && knows) ? wait : 3;  // report soon what was done, and what is still waiting
   }
 };

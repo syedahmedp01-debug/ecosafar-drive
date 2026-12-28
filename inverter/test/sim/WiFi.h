@@ -1,5 +1,6 @@
 #pragma once
 #include <stdlib.h>
+#include <atomic>
 #include "Arduino.h"
 #define WL_CONNECTED 3
 #define WIFI_AP_STA 3
@@ -8,8 +9,17 @@
 #define WIFI_SCAN_FAILED (-2)
 #define WIFI_AUTH_OPEN 0
 struct IPAddress { std::string s; String toString() const { return s; } };
+struct SimShared {  // asked by both tasks, like the state of the real radio
+  std::atomic<int> v{0};
+  SimShared() {}
+  SimShared(const SimShared& o) : v(o.v.load()) {}
+  SimShared& operator=(const SimShared& o) { v = o.v.load(); return *this; }
+  SimShared& operator=(int x) { v = x; return *this; }
+  operator int() const { return v; }
+};
 struct SimWifi {
-  int state = 0, scan = WIFI_SCAN_FAILED;
+  SimShared state;
+  int scan = WIFI_SCAN_FAILED;
   std::string joined;
   int status() { return state; }
   IPAddress localIP() { return {getenv("SIM_IP") ? getenv("SIM_IP") : "127.0.0.1"}; }

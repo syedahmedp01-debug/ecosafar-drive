@@ -29,7 +29,7 @@ function load(options = {}) {
       };
     };
     return {getLastRow: () => s.rows.length, getMaxRows: () => s.max, insertRowsAfter: (a, n) => { s.max += n; }, getRange: range, setFrozenRows() {}, hideColumns: c => (c >= 1 && c <= s.columns ? 0 : fail('column')),
-      getMaxColumns: () => s.columns, deleteColumns: (at, n) => { if (!(n >= 1) || at + n - 1 > s.columns) fail('columns'); s.columns -= n; }, getName: () => name};
+      insertColumnsAfter: (at, n) => { if (at !== s.columns || !(n >= 1)) fail('columns'); s.columns += n; }, getMaxColumns: () => s.columns, deleteColumns: (at, n) => { if (!(n >= 1) || at + n - 1 > s.columns) fail('columns'); s.columns -= n; }, getName: () => name};
   };
   const book = {getId: () => 'BOOK', getSheetByName: n => (sheets[n] ? sheet(n) : null), insertSheet: n => (sheets[n] ? fail('there is one already') : (sheets[n] = {rows: [], max: 1000, columns: 26, text: {}}, sheet(n))), getSheets: () => [{}], deleteSheet() {}};
   class FakeDate extends Date { constructor(...a) { a.length ? super(...a) : super(now()); } static now() { return now(); } }

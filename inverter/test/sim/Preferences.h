@@ -29,6 +29,8 @@ struct Preferences {
   void put(const char* k, const std::string& v) { std::lock_guard<std::mutex> g(simStore.lock); simStore.m[ns + k] = v; simStore.writes++; simStore.save(); }
   String getString(const char* k, const char* d) { return get(k, d); }
   void putString(const char* k, const String& v) { put(k, v.s); }
+  uint32_t getUInt(const char* k, uint32_t d) { return (uint32_t)strtoul(get(k, std::to_string(d)).c_str(), nullptr, 10); }
+  void putUInt(const char* k, uint32_t v) { put(k, std::to_string(v)); }
   uint8_t getUChar(const char* k, uint8_t d) { return (uint8_t)atoi(get(k, std::to_string(d)).c_str()); }
   void putUChar(const char* k, uint8_t v) { put(k, std::to_string(v)); }
   bool getBool(const char* k, bool d) { return get(k, d ? "1" : "0") == "1"; }
