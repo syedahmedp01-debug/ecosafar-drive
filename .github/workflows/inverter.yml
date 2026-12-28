@@ -179,5 +179,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete inverter-latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create inverter-latest EcoSafar-Inverter.apk EcoInverter-full.bin EcoInverter-update.bin -R "$GITHUB_REPOSITORY" --latest=false --target "$GITHUB_SHA" -t "EcoSafar Inverter" \
+          gh release create inverter-latest EcoSafar-Inverter.apk EcoInverter-full.bin EcoInverter-update.bin -R "$GITHUB_REPOSITORY" --latest=false -t "EcoSafar Inverter" \
             -n "EcoSafar-Inverter.apk is the phone app. EcoInverter-full.bin goes onto a new ESP32 over USB, EcoInverter-update.bin into a box that already works (the phone app has it built in). How to: inverter/README.md. Tested with pretend inverters, not yet with a real PV8500. Built from ${GITHUB_SHA}."
