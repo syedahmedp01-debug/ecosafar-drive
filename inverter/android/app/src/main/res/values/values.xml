@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EcoSafar Inverter</string>
+    <string name="alerts">Alerts</string>
+    <string name="alerts_about">Load shedding, low battery, faults</string>
+    <bool name="night">false</bool>
+    <color name="page">#eaf0f3</color>
+    <color name="accent">#6abf00</color>
+    <color name="tile">#0a141b</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,183 @@
+# The inverter project (folder inverter/): the program for the ESP32, the phone app and all of their tests.
+# It has its own release, inverter-latest. The release "latest" belongs to EcoSafar Drive and is never touched here.
+name: Inverter
+on:
+  push:
+    paths: ['inverter/**', '.github/workflows/inverter.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: inverter-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+defaults:
+  run:
+    working-directory: inverter
+env:
+  PLATFORMIO: 6.2.0
+  PLAYWRIGHT: 1.63.0
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('inverter/platformio.ini') }}
+      - name: Gradle
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfLO https://services.gradle.org/distributions/gradle-8.14.9-bin.zip
+          echo "a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff  gradle-8.14.9-bin.zip" | sha256sum -c
+          unzip -q gradle-8.14.9-bin.zip
+          echo "$PWD/gradle-8.14.9/bin" >> "$GITHUB_PATH"
+      - name: The page is the same in the box, the server and the app
+        run: python3 build.py --check && python3 build.py
+      - name: Program for the ESP32
+        run: |
+          pip install -q "platformio==$PLATFORMIO"
+          pio run
+          python3 pack.py
+      - name: Signing key (optional private secret)
+        env:
+          KEY_B64: ${{ secrets.ECOSAFAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/ecosafar.jks"
+            echo "ECOSAFAR_STORE_FILE=$RUNNER_TEMP/ecosafar.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Phone app
+        env:
+          ECOSAFAR_STORE_PASSWORD: ${{ secrets.ECOSAFAR_KEYSTORE_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          gradle -p android --console=plain assembleRelease lintRelease
+          cp android/app/build/outputs/apk/release/app-release.apk out/EcoSafar-Inverter.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs out/EcoSafar-Inverter.apk
+          ls -l out
+      - name: The phone app's own code against the real firmware and server script
+        run: mkdir -p "$RUNNER_TEMP/phone" && test/phone.sh "$RUNNER_TEMP/phone"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inverter
+          path: inverter/out
+          retention-days: 30
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('inverter/platformio.ini') }}
+      - name: Playwright
+        run: |
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/node" "playwright@$PLAYWRIGHT"
+          echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/node/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Firmware, server script and app
+        run: |
+          sudo sysctl -q vm.mmap_rnd_bits=28  # the race detector does not start with more
+          ANDROID_HOME= test/run.sh "$RUNNER_TEMP/out"
+      - name: Firmware on Espressif's emulated ESP32
+        run: |
+          pip install -q "platformio==$PLATFORMIO"
+          sudo apt-get install -y -q libslirp0 libsdl2-2.0-0 libpixman-1-0 > /dev/null
+          curl -sSfL -o "$RUNNER_TEMP/qemu.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817/qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz
+          echo "588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb  $RUNNER_TEMP/qemu.tar.xz" | sha256sum -c
+          tar -xf "$RUNNER_TEMP/qemu.tar.xz" -C "$RUNNER_TEMP"
+          python3 test/emulated/run.py "$RUNNER_TEMP/qemu/bin/qemu-system-xtensa" "$(command -v pio)" "$RUNNER_TEMP"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  emulator:
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: inverter
+          path: inverter/out
+      - name: Playwright, and the box as a program on this computer
+        run: |
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/node" "playwright@$PLAYWRIGHT"
+          echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
+          g++ -std=c++17 -O1 -DSIM_NET -I test/sim -o "$RUNNER_TEMP/live" test/live.cpp
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=80  # the app looks for boxes at port 80
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The finished app on Android API ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          working-directory: inverter
+          script: node test/emulator.js "$RUNNER_TEMP/live" out/EcoSafar-Inverter.apk "$RUNNER_TEMP/shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.api }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
+
+  publish:
+    needs: [app, tests, emulator]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: inverter
+          path: out
+      - name: Publish under its own tag
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete inverter-latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create inverter-latest EcoSafar-Inverter.apk EcoInverter-full.bin EcoInverter-update.bin -R "$GITHUB_REPOSITORY" --latest=false -t "EcoSafar Inverter" \
+            -n "EcoSafar-Inverter.apk is the phone app. EcoInverter-full.bin goes onto a new ESP32 over USB, EcoInverter-update.bin into a box that already works (the phone app has it built in). How to: inverter/README.md. Tested with pretend inverters, not yet with a real PV8500. Built from ${GITHUB_SHA}."

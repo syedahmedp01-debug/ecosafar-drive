@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the bolt of the icon, for the status bar -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#fff" android:pathData="M13.8,2.5 L5.2,13.6 L10.6,13.6 L8.9,21.5 L18.8,9.7 L12.6,9.7 Z" />
+</vector>

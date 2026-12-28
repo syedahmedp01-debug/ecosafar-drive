@@ -41,3 +41,8 @@ screen on narrow and wide phones.
 - `lib/ui/drive/` the look: scene, charts, map; `lib/ui/screens/` the tabs; `lib/ui/pages/` the pages behind them
 - `tool/android/` background service, boot receiver, notifications (Kotlin) and resources
 - `tool/make_icons.py` app icon and splash (`python3 tool/make_icons.py logo.png` for the real logo)
+
+## Inverter
+`inverter/` is a separate project: an ESP32 directly on the RS232 port of a Ziewnic solar inverter, with its own app (phone and
+browser), every numbered setting, and a free Google server ([inverter/README.md](inverter/README.md)). It has its own workflow and
+its own release, `inverter-latest`; nothing in it is built into the EcoSafar Drive apps.
