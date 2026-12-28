@@ -22,10 +22,12 @@ static const int PIN_A = 16, PIN_B = 17, PIN_BOOT = 0;
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define INVERTER_SERIAL Serial2
 static const int PIN_A = 1, PIN_B = 3, PIN_BOOT = 0;  // both can measure, and boards with a camera leave them free (it has 4 to 13 and 15 to 18)
+#ifndef EMULATED
 #define CAN_MEASURE 1
 #include <driver/rtc_io.h>
 #if ESP_ARDUINO_VERSION_MAJOR < 3
 #include <driver/adc.h>
+#endif
 #endif
 #else  // the plain ESP32
 #define INVERTER_SERIAL Serial2
