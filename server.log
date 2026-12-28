@@ -1,0 +1,143 @@
+fake EcoSafar Fleet server on port 8787
+2026-12-28T10:42:22.840Z admin hello {"ok":true,"version":10.1,"hasPassword":false}
+2026-12-28T10:42:22.937Z admin setup {"ok":true}
+2026-12-28T10:42:22.946Z admin saveCustomer {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:43:19.524Z phone register {"ok":true,"version":10.1,"state":"active","token":"9e2c9656-e700-42c4-bb0c-7e3f7416f102","vehicle":"ES-01","settings":{"esp":"off","petrol":null,"kwh":null,"su
+2026-12-28T10:44:53.032Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:44:53.114Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":0,"samples":2,"cells":1,"trips":0,"charges":0,"events":4}
+2026-12-28T10:44:56.052Z upload {"ok":true,"version":10.1,"now":1798454696052,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:45:18.038Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":6,"samples":3,"cells":0,"trips":0,"charges":0,"events":1}
+2026-12-28T10:45:33.012Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:45:53.026Z upload {"ok":true,"version":10.1,"now":1798454753026,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:45:53.029Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:46:23.024Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":13,"samples":6,"cells":0,"trips":0,"charges":0,"events":0}
+2026-12-28T10:46:53.011Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:46:53.017Z upload {"ok":true,"version":10.1,"now":1798454813017,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:47:53.022Z upload {"ok":true,"version":10.1,"now":1798454873022,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:47:53.023Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:47:53.027Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":21,"samples":8,"cells":0,"trips":0,"charges":0,"events":0}
+2026-12-28T10:48:53.010Z upload {"ok":true,"version":10.1,"commands":[],"messages":[],"live":0}
+2026-12-28T10:49:21.565Z upload {"ok":true,"version":10.1,"now":1798454961564,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:49:23.025Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":21,"samples":9,"cells":0,"trips":0,"charges":0,"events":1}
+2026-12-28T10:49:53.025Z upload {"ok":true,"version":10.1,"now":1798454993025,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:50:21.971Z admin vehicle {"ok":true,"version":10.1,"now":1798455021964,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:50:27.514Z admin message {"ok":true,"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"warn","read":0}]}
+2026-12-28T10:50:27.516Z admin command {"ok":true,"version":10.1,"commands":[{"id":"85179666-101c-4507-9eb7-c102983026e9","vehicle":"ES-01","type":"log","created":1798455027516,"status":"pending","ta
+2026-12-28T10:50:27.518Z admin command {"ok":true,"version":10.1,"commands":[{"id":"f1f49c5d-de16-414e-8765-790cf1a5939c","vehicle":"ES-01","type":"refresh","created":1798455027517,"status":"pending"
+2026-12-28T10:50:27.519Z admin command {"ok":true,"version":10.1,"commands":[{"id":"26df4db9-f4e2-4863-8463-b23558fcf234","vehicle":"ES-01","type":"shutdown","created":1798455027519,"status":"pending
+2026-12-28T10:50:27.520Z admin live {"ok":true,"version":10.1,"now":1798455027520,"live":[]}
+2026-12-28T10:50:27.522Z admin vehicle {"ok":true,"version":10.1,"now":1798455027522,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:50:35.787Z admin live {"ok":true,"version":10.1,"now":1798455035787,"live":[]}
+2026-12-28T10:50:35.792Z admin vehicle {"ok":true,"version":10.1,"now":1798455035792,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:50:44.003Z admin live {"ok":true,"version":10.1,"now":1798455044003,"live":[]}
+2026-12-28T10:50:44.008Z admin vehicle {"ok":true,"version":10.1,"now":1798455044008,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:50:52.266Z admin live {"ok":true,"version":10.1,"now":1798455052266,"live":[]}
+2026-12-28T10:50:52.268Z admin vehicle {"ok":true,"version":10.1,"now":1798455052268,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:50:53.042Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":15,"samples":6,"cells":0,"trips":0,"charges":0,"events":1,"comman
+2026-12-28T10:50:53.043Z upload {"ok":true,"version":10.1,"now":1798455053042,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:50:53.043Z upload {"ok":true,"version":10.1,"commands":[{"id":"85179666-101c-4507-9eb7-c102983026e9","vehicle":"ES-01","type":"log","created":1798455027516,"status":"pending","ta
+2026-12-28T10:50:53.049Z upload {"ok":true,"live":119}
+2026-12-28T10:50:53.069Z upload {"ok":true,"commands":[{"id":"f1f49c5d-de16-414e-8765-790cf1a5939c","vehicle":"ES-01","type":"refresh","created":1798455027517,"status":"pending","target":"2db3
+2026-12-28T10:50:53.070Z upload {"ok":true,"version":10.1,"now":1798455053070,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:50:53.074Z upload {"ok":true,"commands":[{"id":"26df4db9-f4e2-4863-8463-b23558fcf234","vehicle":"ES-01","type":"shutdown","created":1798455027519,"status":"pending","value":true,
+2026-12-28T10:50:53.783Z upload {"ok":true,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"warn","read":0}
+2026-12-28T10:51:00.768Z admin live {"ok":true,"version":10.1,"now":1798455060768,"live":[{"vehicle":"ES01","at":1798455053049,"t":1798455052851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:51:00.774Z admin vehicle {"ok":true,"version":10.1,"now":1798455060773,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:51:03.067Z upload {"ok":true,"live":118}
+2026-12-28T10:51:09.159Z admin command {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:13.158Z upload {"ok":true,"live":108}
+2026-12-28T10:51:17.163Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:23.076Z upload {"ok":true,"live":98}
+2026-12-28T10:51:25.170Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:33.064Z upload {"ok":true,"live":88}
+2026-12-28T10:51:33.173Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:41.181Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:43.084Z upload {"ok":true,"live":78}
+2026-12-28T10:51:49.183Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:53.021Z upload {"ok":true,"version":10.1,"now":1798455113021,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:51:53.023Z upload {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"pending
+2026-12-28T10:51:53.063Z upload {"ok":true,"live":68}
+2026-12-28T10:51:53.639Z upload {"ok":true,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"warn","read":0}
+2026-12-28T10:51:57.186Z admin commands {"ok":true,"version":10.1,"commands":[{"id":"84dc4d80-8738-48a4-a5e8-0835ee1cc641","vehicle":"ES-01","type":"shutdown","created":1798455069159,"status":"done","
+2026-12-28T10:52:03.092Z upload {"ok":true,"live":58}
+2026-12-28T10:52:13.082Z upload {"ok":true,"live":48}
+2026-12-28T10:52:23.028Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":3,"samples":7,"cells":0,"trips":0,"charges":0,"events":4,"message
+2026-12-28T10:52:23.054Z upload {"ok":true,"live":38}
+2026-12-28T10:52:33.047Z upload {"ok":true,"live":28}
+2026-12-28T10:52:43.061Z upload {"ok":true,"live":18}
+2026-12-28T10:52:53.007Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:52:53.012Z upload {"ok":true,"version":10.1,"now":1798455173011,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-PB
+2026-12-28T10:52:53.046Z upload {"ok":true,"live":8}
+2026-12-28T10:53:30.192Z admin hello {"ok":true,"version":10.1,"hasPassword":true}
+2026-12-28T10:53:53.008Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:53:53.015Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":3,"samples":8,"cells":0,"trips":0,"charges":0,"events":1,"message
+2026-12-28T10:54:08.121Z admin login {"ok":true,"sheet":"https://sheet/SS1","folder":"https://drive/root/EcoSafar Fleet"}
+2026-12-28T10:54:08.681Z admin live {"ok":true,"version":10.1,"now":1798455248681,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:08.683Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:54:08.684Z admin fleet {"ok":true,"now":1798455248683,"vehicles":[{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-28T10:54:13.676Z admin live {"ok":true,"version":10.1,"now":1798455253676,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:18.675Z admin live {"ok":true,"version":10.1,"now":1798455258675,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:23.674Z admin live {"ok":true,"version":10.1,"now":1798455263674,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:26.583Z admin vehicle {"ok":true,"version":10.1,"now":1798455266583,"vehicle":{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzu
+2026-12-28T10:54:26.595Z admin live {"ok":true,"version":10.1,"now":1798455266595,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:26.617Z admin insights {"ok":true,"none":true}
+2026-12-28T10:54:26.624Z admin track {"ok":true,"points":[[1798454726721,33.6861,73.049925,40.7],[1798454731863,33.686353,73.050297,40.7],[1798454736750,33.686717,73.05087,40.7],[1798454740868,33.6
+2026-12-28T10:54:28.709Z admin live {"ok":true,"version":10.1,"now":1798455268709,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:31.580Z admin live {"ok":true,"version":10.1,"now":1798455271580,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:33.686Z admin live {"ok":true,"version":10.1,"now":1798455273686,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:36.633Z admin live {"ok":true,"version":10.1,"now":1798455276633,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:38.721Z admin fleet {"ok":true,"now":1798455278721,"vehicles":[{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-28T10:54:38.778Z admin live {"ok":true,"version":10.1,"now":1798455278778,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:41.582Z admin live {"ok":true,"version":10.1,"now":1798455281581,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:43.681Z admin live {"ok":true,"version":10.1,"now":1798455283681,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:46.577Z admin live {"ok":true,"version":10.1,"now":1798455286577,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:48.685Z admin live {"ok":true,"version":10.1,"now":1798455288685,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:51.577Z admin live {"ok":true,"version":10.1,"now":1798455291577,"live":[{"vehicle":"ES01","at":1798455173046,"t":1798455172851,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:53.013Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:54:53.514Z upload {"ok":true,"live":118}
+2026-12-28T10:54:53.686Z admin live {"ok":true,"version":10.1,"now":1798455293686,"live":[{"vehicle":"ES01","at":1798455293514,"t":1798455293317,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:55.939Z admin track {"ok":true,"points":[[1798454726721,33.6861,73.049925,40.7],[1798454731863,33.686353,73.050297,40.7],[1798454736750,33.686717,73.05087,40.7],[1798454740868,33.6
+2026-12-28T10:54:56.576Z admin live {"ok":true,"version":10.1,"now":1798455296576,"live":[{"vehicle":"ES01","at":1798455293514,"t":1798455293317,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:54:58.674Z admin live {"ok":true,"version":10.1,"now":1798455298674,"live":[{"vehicle":"ES01","at":1798455293514,"t":1798455293317,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:55:01.578Z admin live {"ok":true,"version":10.1,"now":1798455301578,"live":[{"vehicle":"ES01","at":1798455293514,"t":1798455293317,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:55:03.530Z upload {"ok":true,"live":118}
+2026-12-28T10:55:03.674Z admin live {"ok":true,"version":10.1,"now":1798455303674,"live":[{"vehicle":"ES01","at":1798455303530,"t":1798455303322,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:55:08.675Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:55:08.676Z admin fleet {"ok":true,"now":1798455308676,"vehicles":[{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-28T10:55:08.678Z admin live {"ok":true,"version":10.1,"now":1798455308678,"live":[{"vehicle":"ES01","at":1798455303530,"t":1798455303322,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:55:13.530Z upload {"ok":true,"live":115}
+2026-12-28T10:55:13.674Z admin live {"ok":true,"version":10.1,"now":1798455313674,"live":[{"vehicle":"ES01","at":1798455313530,"t":1798455313318,"lat":33.701778,"lon":73.07769,"spd":0,"soc":63,"kw
+2026-12-28T10:55:21.297Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:55:23.010Z upload {"ok":true,"version":10.1,"settings":{"esp":"off","petrol":null,"kwh":null,"support":""},"gps":3,"samples":8,"cells":0,"trips":0,"charges":0,"events":0,"message
+2026-12-28T10:55:23.511Z upload {"ok":true,"live":110}
+2026-12-28T10:55:33.558Z upload {"ok":true,"live":100}
+2026-12-28T10:55:38.675Z admin fleet {"ok":true,"now":1798455338675,"vehicles":[{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-28T10:55:43.512Z upload {"ok":true,"live":115}
+2026-12-28T10:55:45.719Z admin saveCustomer {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:55:50.710Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:55:52.745Z admin aiStatus {"ok":true,"set":false,"model":"gemini-3.8-flash","limit":20,"left":20,"internet":true}
+2026-12-28T10:55:53.007Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:55:53.510Z upload {"ok":true,"live":105}
+2026-12-28T10:56:03.512Z upload {"ok":true,"live":95}
+2026-12-28T10:56:04.151Z admin settings {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:56:08.674Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:56:08.676Z admin fleet {"ok":true,"now":1798455368676,"vehicles":[{"vehicle":"ES-01","device":{"id":"2db3d4a6-f308-4a7f-b0fc-d235c52a2e6b","vehicle":"ES-01","model":"Suzuki Mehran EV"
+2026-12-28T10:56:09.651Z admin customers {"ok":true,"customers":[{"key":"8HMV-WBC4","status":"active","created":1798454542945,"vehicle":"ES-01","name":"Ahmed Test","phone":"03001234567","model":"Suzuki
+2026-12-28T10:56:11.078Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:56:11.092Z upload {"ok":true,"live":118}
+2026-12-28T10:56:11.108Z upload {"ok":true,"version":10.1,"settings":{"esp":"optional","petrol":null,"kwh":null,"support":""},"gps":2,"samples":4,"cells":0,"trips":0,"charges":0,"events":2,"me
+2026-12-28T10:56:52.786Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:56:52.796Z upload {"ok":true,"version":10.1,"settings":{"esp":"optional","petrol":null,"kwh":null,"support":""},"gps":1,"samples":1,"cells":1,"trips":0,"charges":0,"events":4,"me
+2026-12-28T10:56:52.796Z upload {"ok":true,"live":76}
+2026-12-28T10:57:00.785Z upload {"ok":true,"version":10.1,"now":1798455420785,"vehicle":{"vehicle":"ES-01","device":{"model":"Suzuki Mehran EV","battery":"24S 305Ah","app":"3.0.0","bms":"JK-B2
+2026-12-28T10:57:02.794Z upload {"ok":true,"live":66}
+2026-12-28T10:57:06.872Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:57:12.795Z upload {"ok":true,"live":56}
+2026-12-28T10:57:17.771Z upload {"ok":true,"version":10.1,"settings":{"esp":"optional","petrol":null,"kwh":null,"support":""},"gps":1,"samples":2,"cells":1,"trips":0,"charges":0,"events":2,"me
+2026-12-28T10:57:22.792Z upload {"ok":true,"live":46}
+2026-12-28T10:57:32.769Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:57:32.793Z upload {"ok":true,"live":36}
+2026-12-28T10:57:42.793Z upload {"ok":true,"live":26}
+2026-12-28T10:57:52.768Z upload {"ok":true,"version":10.1,"commands":[],"messages":[{"id":"f11202b0-015f-4ff4-8208-f9baa4cd9465","t":1798455027513,"text":"Test message from EcoSafar","level":"
+2026-12-28T10:57:52.794Z upload {"ok":true,"live":16}
+2026-12-28T10:58:02.793Z upload {"ok":true,"live":6}

@@ -1,0 +1,228 @@
+--------- beginning of main
+12-28 10:42:05.771  4080  4080 I flutter : [IMPORTANT:flutter/shell/common/shell.cc(521)] [Action Required]: Impeller opt-out deprecated.
+12-28 10:42:05.771  4080  4080 I flutter :     The application opted out of Impeller by either using the
+12-28 10:42:05.771  4080  4080 I flutter :     `--no-enable-impeller` flag or the
+12-28 10:42:05.771  4080  4080 I flutter :     `io.flutter.embedding.android.EnableImpeller` `AndroidManifest.xml` entry.
+12-28 10:42:05.771  4080  4080 I flutter :     These options are going to go away in an upcoming Flutter release. Remove
+12-28 10:42:05.771  4080  4080 I flutter :     the explicit opt-out. If you need to opt-out, please report a bug describing
+12-28 10:42:05.771  4080  4080 I flutter :     the issue.
+12-28 10:42:05.771  4080  4080 I flutter : 
+12-28 10:42:05.771  4080  4080 I flutter :     https://github.com/flutter/flutter/issues/new?template=02_bug.yml
+12-28 10:42:05.771  4080  4080 I flutter : 
+12-28 10:42:06.077  4080  4080 I EcoSafar: NET: 15-minute job set
+12-28 10:42:06.181  4080  4080 I EcoSafar: GPS: started (fine=true coarse=true background=true gpsOn=true netOn=true locationOn=true service=false serviceLocation=false started=false gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=false brand=Google error=)
+12-28 10:42:07.181  4080  4080 I EcoSafar: RADIOS: Bluetooth on
+12-28 10:42:07.181  4080  4080 I EcoSafar: RADIOS: Location on
+12-28 10:43:19.329  4080  4080 I flutter : CLOUD: server version 10
+12-28 10:43:19.329  4080  4080 I flutter : CLOUD: registered as ES-01
+12-28 10:44:10.908  4080  4169 I EcoSafarBle: searching for Bluetooth devices
+12-28 10:44:10.909  4080  4080 I flutter : BMS: 10:44:10  searching for Bluetooth devices
+12-28 10:44:27.509  4080  4080 I flutter : BMS: 10:44:27  selected JK-PB2A16S20P
+12-28 10:44:27.510  4080  4169 I EcoSafarBle: connect F2:21:11:28:18:DD direct #0
+12-28 10:44:27.510  4080  4080 I flutter : BMS: 10:44:27  connect F2:21:11:28:18:DD direct #0
+12-28 10:44:28.507  4080  4169 I EcoSafarBle: link up
+12-28 10:44:28.507  4080  4080 I flutter : BMS: 10:44:28  link up
+12-28 10:44:29.160  4080  4169 I EcoSafarBle: channel FFE1 handle 16 props 0xc
+12-28 10:44:29.160  4080  4169 I EcoSafarBle: channel FFE1 handle 18 props 0x12
+12-28 10:44:29.160  4080  4169 I EcoSafarBle: data from handle 18, commands to handle 16 (two FFE1 channels)
+12-28 10:44:29.160  4080  4080 I flutter : BMS: 10:44:29  channel FFE1 handle 16 props 0xc
+12-28 10:44:29.161  4080  4080 I flutter : BMS: 10:44:29  channel FFE1 handle 18 props 0x12
+12-28 10:44:29.161  4080  4080 I flutter : BMS: 10:44:29  data from handle 18, commands to handle 16 (two FFE1 channels)
+12-28 10:44:29.177  4080  4169 I EcoSafarBle: data channel open
+12-28 10:44:29.177  4080  4080 I flutter : BMS: 10:44:29  data channel open
+12-28 10:44:29.508  4080  4080 I flutter : BMS: 10:44:29  device JK-PB2A16S20P hw 19A sw 19.27 → s32
+12-28 10:44:49.687  4080  4080 I flutter : BMS: live frames=21 V=79.08 I=-66.6 soc=63 cells=24
+12-28 10:44:52.789  4080  4080 I flutter : APP: runtime started
+12-28 10:44:52.800  4080  4080 I EcoSafar: GPS: started (fine=true coarse=true background=true gpsOn=true netOn=true locationOn=true service=true serviceLocation=true started=true gpsAgeS=0 netAgeS=-1 restarts=0 powerSave=false unrestricted=false brand=Google error=)
+12-28 10:44:52.807  4080  4080 I EcoSafar: REVIVE: watching for BMS F2:21:11:28:18:DD (first match)
+12-28 10:44:52.811  4080  4080 I flutter : CLOUD: woken (net), 0 waiting
+12-28 10:44:54.809  4080  4080 I flutter : APP: phone check: Battery not "Unrestricted" · Google sdk_gphone64_x86_64 (Android sdk 34)
+12-28 10:44:55.825  4080  4080 I flutter : GPS: first fix (gps ±5 m)
+12-28 10:44:55.862  4080  4080 I EcoSafar: GPS: started (fine=true coarse=true background=true gpsOn=true netOn=true locationOn=true service=true serviceLocation=true started=true gpsAgeS=4 netAgeS=-1 restarts=0 powerSave=false unrestricted=false brand=Google error=)
+12-28 10:44:55.868  4080  4080 I flutter : GPS: native started
+12-28 10:45:11.214  4080  4080 I flutter : BMS: live frames=41 V=79.11 I=-37.1 soc=63 cells=24
+12-28 10:45:32.618  4080  4080 I flutter : BMS: live frames=61 V=79.11 I=-37.9 soc=63 cells=24
+12-28 10:45:54.048  4080  4080 I flutter : BMS: live frames=81 V=79.08 I=-65.8 soc=63 cells=24
+12-28 10:46:15.463  4080  4080 I flutter : BMS: live frames=101 V=79.13 I=-14.4 soc=63 cells=24
+12-28 10:46:36.899  4080  4080 I flutter : BMS: live frames=121 V=79.07 I=-79.9 soc=63 cells=24
+12-28 10:46:58.329  4080  4080 I flutter : BMS: live frames=141 V=79.13 I=-12.2 soc=63 cells=24
+12-28 10:47:19.769  4080  4080 I flutter : BMS: live frames=161 V=79.08 I=-69.8 soc=63 cells=24
+12-28 10:47:41.256  4080  4080 I flutter : BMS: live frames=181 V=79.11 I=-33.0 soc=63 cells=24
+12-28 10:47:57.139  4080  4080 I flutter : BMS: 10:47:57  write reg 0xc = 150000 (len 4)
+12-28 10:47:57.659  4080  4080 I flutter : BMS: 10:47:57  setting maxchg = 150.0: OK, read back from the BMS
+12-28 10:48:01.589  4080  4080 I flutter : BMS: live frames=201 V=79.10 I=-48.5 soc=63 cells=24
+12-28 10:48:23.009  4080  4080 I flutter : BMS: live frames=221 V=79.09 I=-56.3 soc=63 cells=24
+12-28 10:48:44.429  4080  4080 I flutter : BMS: live frames=241 V=79.13 I=-21.0 soc=63 cells=24
+12-28 10:49:05.801  4080  4080 I flutter : BMS: live frames=261 V=79.07 I=-77.3 soc=63 cells=24
+12-28 10:49:27.210  4080  4080 I flutter : BMS: live frames=281 V=79.13 I=-10.0 soc=63 cells=24
+12-28 10:49:34.525  4080  4169 I EcoSafarBle: link down, status 8 (link timeout, BMS out of range)
+12-28 10:49:34.526  4080  4080 I flutter : BMS: 10:49:34  link down, status 8 (link timeout, BMS out of range)
+12-28 10:49:34.530  4080  4080 I flutter : BMS: 10:49:34  link lost
+12-28 10:49:35.144  4080  4169 I EcoSafarBle: connect F2:21:11:28:18:DD direct #0
+12-28 10:49:35.144  4080  4080 I flutter : BMS: 10:49:35  connect F2:21:11:28:18:DD direct #0
+12-28 10:49:55.178  4080  4169 I EcoSafarBle: no answer in 20 s
+12-28 10:49:55.180  4080  4080 I flutter : BMS: 10:49:55  no answer in 20 s
+12-28 10:49:55.182  4080  4169 I EcoSafarBle: attempt failed (timeout)
+12-28 10:49:55.188  4080  4080 I flutter : BMS: 10:49:55  attempt failed (timeout)
+12-28 10:49:57.020  4080  4169 I EcoSafarBle: connect F2:21:11:28:18:DD direct #1
+12-28 10:49:57.025  4080  4080 I flutter : BMS: 10:49:57  connect F2:21:11:28:18:DD direct #1
+12-28 10:49:58.428  4080  4169 I EcoSafarBle: link up
+12-28 10:49:58.443  4080  4080 I flutter : BMS: 10:49:58  link up
+12-28 10:49:59.081  4080  4169 I EcoSafarBle: channel FFE1 handle 16 props 0xc
+12-28 10:49:59.081  4080  4169 I EcoSafarBle: channel FFE1 handle 18 props 0x12
+12-28 10:49:59.081  4080  4169 I EcoSafarBle: data from handle 18, commands to handle 16 (two FFE1 channels)
+12-28 10:49:59.100  4080  4080 I flutter : BMS: 10:49:59  channel FFE1 handle 16 props 0xc
+12-28 10:49:59.101  4080  4080 I flutter : BMS: 10:49:59  channel FFE1 handle 18 props 0x12
+12-28 10:49:59.101  4080  4080 I flutter : BMS: 10:49:59  data from handle 18, commands to handle 16 (two FFE1 channels)
+12-28 10:49:59.109  4080  4169 I EcoSafarBle: data channel open
+12-28 10:49:59.110  4080  4080 I flutter : BMS: 10:49:59  data channel open
+12-28 10:49:59.480  4080  4080 I flutter : BMS: 10:49:59  device JK-PB2A16S20P hw 19A sw 19.27 → s32
+12-28 10:50:14.324  4080  4080 I flutter : BMS: live frames=301 V=79.09 I=-61.1 soc=63 cells=24
+12-28 10:50:35.805  4080  4080 I flutter : BMS: live frames=321 V=79.14 I=-1.5 soc=63 cells=24
+12-28 10:50:52.851  4080  4080 I flutter : REMOTE: 3 command(s) from EcoSafar
+12-28 10:50:52.851  4080  4080 I flutter : INBOX: 1 new message(s) from EcoSafar
+12-28 10:50:52.851  4080  4080 I flutter : CLOUD: live map on
+12-28 10:50:52.851  4080  4080 I flutter : REMOTE: 2 command(s) from EcoSafar
+12-28 10:50:52.862  4080  4080 I flutter : REMOTE: Send app log (Google sdk_gphone64_x86_64, Android 14 (API 34)) done
+12-28 10:50:52.865  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:50:52.876  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:50:52.878  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:50:52.878  4080  4080 I flutter : REMOTE: Refresh data (Google sdk_gphone64_x86_64, Android 14 (API 34)) done
+12-28 10:50:52.878  4080  4080 I flutter : BMS: 10:50:52  write reg 0x1e = 0 (len 4)
+12-28 10:50:52.887  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:50:53.583  4080  4080 I flutter : BMS: 10:50:53  switch discharge = off: OK, read back from the BMS
+12-28 10:50:53.584  4080  4080 I flutter : REMOTE: Car shut down: done
+12-28 10:50:57.311  4080  4080 I flutter : BMS: live frames=341 V=79.14 I=-1.5 soc=63 cells=24
+12-28 10:51:18.788  4080  4080 I flutter : BMS: live frames=361 V=79.14 I=-1.5 soc=63 cells=24
+12-28 10:51:40.248  4080  4080 I flutter : BMS: live frames=381 V=79.14 I=-1.5 soc=63 cells=24
+12-28 10:51:52.862  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:51:52.863  4080  4080 I flutter : BMS: 10:51:52  write reg 0x1e = 1 (len 4)
+12-28 10:51:52.878  4080  4080 I flutter : REMOTE: 1 command(s) from EcoSafar
+12-28 10:51:53.435  4080  4080 I flutter : BMS: 10:51:53  switch discharge = on: OK, read back from the BMS
+12-28 10:51:53.443  4080  4080 I flutter : REMOTE: Car allowed to drive: done
+12-28 10:52:00.665  4080  4080 I flutter : BMS: live frames=401 V=79.07 I=-80.0 soc=63 cells=24
+12-28 10:52:05.795  4080  4169 I EcoSafarBle: link down, status 8 (link timeout, BMS out of range)
+12-28 10:52:05.799  4080  4080 I flutter : BMS: 10:52:05  link down, status 8 (link timeout, BMS out of range)
+12-28 10:52:05.800  4080  4080 I flutter : BMS: 10:52:05  link lost
+12-28 10:52:06.402  4080  4169 I EcoSafarBle: connect F2:21:11:28:18:DD direct #0
+12-28 10:52:06.403  4080  4080 I flutter : BMS: 10:52:06  connect F2:21:11:28:18:DD direct #0
+12-28 10:52:17.709  4080  4169 I EcoSafarBle: searching for Bluetooth devices
+12-28 10:52:17.710  4080  4080 I flutter : BMS: 10:52:17  searching for Bluetooth devices
+12-28 10:52:26.405  4080  4169 I EcoSafarBle: no answer in 20 s
+12-28 10:52:26.406  4080  4080 I flutter : BMS: 10:52:26  no answer in 20 s
+12-28 10:52:26.407  4080  4169 I EcoSafarBle: attempt failed (timeout)
+12-28 10:52:26.408  4080  4080 I flutter : BMS: 10:52:26  attempt failed (timeout)
+12-28 10:52:28.208  4080  4169 I EcoSafarBle: connect F2:21:11:28:18:DD direct #1
+12-28 10:52:28.209  4080  4080 I flutter : BMS: 10:52:28  connect F2:21:11:28:18:DD direct #1
+12-28 10:52:35.426  4080  4080 I flutter : BMS: 10:52:35  selected JK-B2A24S20P
+12-28 10:52:35.429  4080  4169 I EcoSafarBle: connect C8:47:8C:F2:7E:03 direct #0
+12-28 10:52:35.429  4080  4080 I flutter : BMS: 10:52:35  connect C8:47:8C:F2:7E:03 direct #0
+12-28 10:52:35.597  4080  4169 I EcoSafarBle: link up
+12-28 10:52:35.600  4080  4080 I flutter : BMS: 10:52:35  link up
+12-28 10:52:36.249  4080  4169 I EcoSafarBle: channel FFE2 handle 16 props 0x4
+12-28 10:52:36.249  4080  4169 I EcoSafarBle: channel FFE1 handle 18 props 0x1c
+12-28 10:52:36.249  4080  4169 I EcoSafarBle: data from handle 18, commands to handle 18
+12-28 10:52:36.249  4080  4080 I flutter : BMS: 10:52:36  channel FFE2 handle 16 props 0x4
+12-28 10:52:36.250  4080  4080 I flutter : BMS: 10:52:36  channel FFE1 handle 18 props 0x1c
+12-28 10:52:36.250  4080  4080 I flutter : BMS: 10:52:36  data from handle 18, commands to handle 18
+12-28 10:52:36.262  4080  4169 I EcoSafarBle: data channel open
+12-28 10:52:36.262  4080  4080 I flutter : BMS: 10:52:36  data channel open
+12-28 10:52:36.592  4080  4080 I flutter : BMS: 10:52:36  device JK-B2A24S20P hw 10.XG sw 10.07 → s24
+12-28 10:52:54.544  4080  4080 I flutter : BMS: live frames=421 V=79.07 I=-75.3 soc=63 cells=24
+12-28 10:53:16.006  4080  4080 I flutter : BMS: live frames=441 V=79.12 I=-24.8 soc=63 cells=24
+12-28 10:53:37.372  4080  4080 I flutter : BMS: live frames=461 V=79.10 I=-51.6 soc=63 cells=24
+12-28 10:53:58.823  4080  4080 I flutter : BMS: live frames=481 V=79.10 I=-53.4 soc=63 cells=24
+12-28 10:54:08.463  9522  9548 I flutter : ADMIN: signed in
+12-28 10:54:08.995  9522  9548 I flutter : ADMIN: customers 1, phones 1, pending 0, esp off
+12-28 10:54:08.996  9522  9548 I flutter : ADMIN: fleet 1 cars, 3 alerts
+12-28 10:54:20.233  4080  4080 I flutter : BMS: live frames=501 V=79.13 I=-23.3 soc=63 cells=24
+12-28 10:54:26.395  9522  9548 I flutter : ADMIN: vehicle ES-01 trips=0 days=1
+12-28 10:54:38.588  9522  9548 I flutter : ADMIN: fleet 1 cars, 3 alerts
+12-28 10:54:41.747  4080  4080 I flutter : BMS: live frames=521 V=79.07 I=-76.4 soc=63 cells=24
+12-28 10:54:53.316  4080  4080 I flutter : CLOUD: live map on
+12-28 10:54:55.755  9522  9548 I flutter : ADMIN: route 76 points
+12-28 10:55:03.189  4080  4080 I flutter : BMS: live frames=541 V=79.13 I=-10.0 soc=63 cells=24
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.118  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.132  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.132  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.132  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:06.132  9522  9548 I flutter : DioException [connection error]: The connection errored: Dio can't establish a new connection after it was closed. This indicates an error which most likely cannot be solved by the library.
+12-28 10:55:08.485  9522  9548 I flutter : ADMIN: customers 1, phones 1, pending 0, esp off
+12-28 10:55:08.485  9522  9548 I flutter : ADMIN: fleet 1 cars, 3 alerts
+12-28 10:55:21.617  9522  9548 I flutter : ADMIN: customers 1, phones 1, pending 0, esp off
+12-28 10:55:24.604  4080  4080 I flutter : BMS: live frames=561 V=79.07 I=-77.2 soc=63 cells=24
+12-28 10:55:38.982  9522  9548 I flutter : ADMIN: fleet 1 cars, 3 alerts
+12-28 10:55:46.026  9522  9548 I flutter : ADMIN: customers 2, phones 1, pending 0, esp off
+12-28 10:55:46.026  9522  9548 I flutter : ADMIN: save customer ES-02: ok
+12-28 10:55:46.027  4080  4080 I flutter : BMS: live frames=581 V=79.13 I=-21.4 soc=63 cells=24
+12-28 10:55:58.209  9522  9548 I flutter : ADMIN: box setting tapped optional
+12-28 10:56:04.457  9522  9548 I flutter : ADMIN: customers 2, phones 1, pending 0, esp optional
+12-28 10:56:04.457  9522  9548 I flutter : ADMIN: settings {esp: optional}: ok
+12-28 10:56:07.444  4080  4080 I flutter : BMS: live frames=601 V=79.09 I=-55.7 soc=63 cells=24
+12-28 10:56:08.484  9522  9548 I flutter : ADMIN: customers 2, phones 1, pending 0, esp optional
+12-28 10:56:08.984  9522  9548 I flutter : ADMIN: fleet 1 cars, 3 alerts
+12-28 10:56:10.807 10949 10949 I flutter : [IMPORTANT:flutter/shell/common/shell.cc(521)] [Action Required]: Impeller opt-out deprecated.
+12-28 10:56:10.807 10949 10949 I flutter :     The application opted out of Impeller by either using the
+12-28 10:56:10.807 10949 10949 I flutter :     `--no-enable-impeller` flag or the
+12-28 10:56:10.807 10949 10949 I flutter :     `io.flutter.embedding.android.EnableImpeller` `AndroidManifest.xml` entry.
+12-28 10:56:10.807 10949 10949 I flutter :     These options are going to go away in an upcoming Flutter release. Remove
+12-28 10:56:10.807 10949 10949 I flutter :     the explicit opt-out. If you need to opt-out, please report a bug describing
+12-28 10:56:10.807 10949 10949 I flutter :     the issue.
+12-28 10:56:10.807 10949 10949 I flutter : 
+12-28 10:56:10.807 10949 10949 I flutter :     https://github.com/flutter/flutter/issues/new?template=02_bug.yml
+12-28 10:56:10.807 10949 10949 I flutter : 
+12-28 10:56:10.851 10949 10949 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=true started=false gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=false brand=Google error=)
+12-28 10:56:10.853 10949 10980 I EcoSafarBle: connect C8:47:8C:F2:7E:03 direct #0
+12-28 10:56:10.860 10949 10949 I EcoSafar: REVIVE: watching for BMS C8:47:8C:F2:7E:03 (first match)
+12-28 10:56:10.872 10949 10949 I flutter : ENGINE: trip resumed after 10 s
+12-28 10:56:10.876 10949 10949 I flutter : APP: runtime started
+12-28 10:56:10.877 10949 10949 I flutter : BMS: 10:56:10  connect C8:47:8C:F2:7E:03 direct #0
+12-28 10:56:10.877 10949 10949 I flutter : CLOUD: woken (net), 0 waiting
+12-28 10:56:10.893 10949 10949 I flutter : CLOUD: live map on
+12-28 10:56:10.920 10949 10949 I flutter : CLOUD: settings from EcoSafar esp=optional petrol=265.0 kwh=60.0
+12-28 10:56:11.828 10949 10980 I EcoSafarBle: link up
+12-28 10:56:11.828 10949 10949 I flutter : BMS: 10:56:11  link up
+12-28 10:56:12.481 10949 10980 I EcoSafarBle: channel FFE2 handle 16 props 0x4
+12-28 10:56:12.481 10949 10980 I EcoSafarBle: channel FFE1 handle 18 props 0x1c
+12-28 10:56:12.481 10949 10980 I EcoSafarBle: data from handle 18, commands to handle 18
+12-28 10:56:12.482 10949 10949 I flutter : BMS: 10:56:12  channel FFE2 handle 16 props 0x4
+12-28 10:56:12.482 10949 10949 I flutter : BMS: 10:56:12  channel FFE1 handle 18 props 0x1c
+12-28 10:56:12.482 10949 10949 I flutter : BMS: 10:56:12  data from handle 18, commands to handle 18
+12-28 10:56:12.504 10949 10980 I EcoSafarBle: data channel open
+12-28 10:56:12.505 10949 10949 I flutter : BMS: 10:56:12  data channel open
+12-28 10:56:12.835 10949 10949 I flutter : BMS: 10:56:12  device JK-B2A24S20P hw 10.XG sw 10.07 → s24
+12-28 10:56:12.884 10949 10949 I flutter : APP: phone check: Location not "Allow all the time"; Battery not "Unrestricted" · Google sdk_gphone64_x86_64 (Android sdk 34)
+12-28 10:56:13.847 10949 10949 I EcoSafar: RADIOS: Bluetooth on
+12-28 10:56:13.847 10949 10949 I EcoSafar: RADIOS: Location on
+12-28 10:56:13.878 10949 10949 I flutter : GPS: first fix (gps ±5 m)
+12-28 10:56:13.883 10949 10949 I EcoSafar: GPS: started (fine=true coarse=true background=false gpsOn=true netOn=true locationOn=true service=true serviceLocation=true started=true gpsAgeS=-1 netAgeS=-1 restarts=0 powerSave=false unrestricted=false brand=Google error=)
+12-28 10:56:13.883 10949 10949 I flutter : GPS: native started
