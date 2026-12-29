@@ -79,26 +79,23 @@ def trial(chip):
     turn = struct.pack('<I', 2)
     flash[0xF000:0xF020] = turn + b'\xff' * 20 + struct.pack('<II', 0, zlib.crc32(turn, 0xFFFFFFFF))  # number 2, a new one
     file = f'{work}/flash-{chip}-trial.bin'
-    def starts(orders, count):  # what runs at each start
-        q = subprocess.Popen([qemu, '-nographic', '-machine', chip, '-drive', f'file={file},if=mtd,format=raw', '-serial', 'stdio', '-monitor', 'none', '-nic', 'none'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        runs = []
-        def read():
-            for l in q.stdout:
-                l = l.decode(errors='replace').strip()
-                if not l.startswith('RUNS '): continue
-                runs.append(l[5:])
-                time.sleep(1)
-                for o in orders.pop(0) if orders else ():
-                    q.stdin.write((o + '\n').encode()); q.stdin.flush(); time.sleep(1)
-        threading.Thread(target=read, daemon=True).start()
-        end = time.time() + 60
-        while time.time() < end and len(runs) < count: time.sleep(0.2)
-        q.kill()
-        return runs
-    for orders, want, what in ([['crash']], ['app1 on trial', 'app0'], 'a new program that crashes: the one from before comes back'), ([['keep', 'crash']], ['app1 on trial', 'app1'], 'one that has passed its trial stays'):
+    def starts(order, when):  # what runs at the first and at the second start, if the first program gets this order
         open(file, 'wb').write(flash)
-        runs = starts(orders, 2)
-        check(runs == want, f'{chip}: {what}: {", then ".join(runs)}')
+        q = subprocess.Popen([qemu, '-nographic', '-machine', chip, '-drive', f'file={file},if=mtd,format=raw', '-serial', 'stdio', '-monitor', 'none', '-nic', 'none'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        lines, sent, end = [], False, time.time() + 60
+        threading.Thread(target=lambda: [lines.append(l.decode(errors='replace').strip()) for l in q.stdout], daemon=True).start()
+        while time.time() < end and sum(l.startswith('RUNS') for l in lines) < 2:
+            time.sleep(0.5)
+            if not sent and any(l.startswith(when) for l in lines):
+                q.stdin.write((order + '\n').encode()); q.stdin.flush()
+                sent = True
+        q.kill()
+        return [l[5:] for l in lines if l.startswith('RUNS')]
+    for order, when, then, what in (('crash', 'RUNS', 'app0', 'crashes, the one from before comes back'), ('hang', 'RUNS', 'app0', 'gets stuck, the one from before comes back'), ('crash', 'KEPT', 'app1', 'has run long enough, it stays')):
+        for again in range(3):  # when the emulator itself stumbles at the start, see above, the trial is over before any of our code runs
+            runs = starts(order, when)
+            if runs[:1] == ['app1 on trial']: break
+        check(runs == ['app1 on trial', then], f'{chip}: a new program {what}: {", then ".join(runs)}')
 
 ts = [threading.Thread(target=one, args=a) for a in (('esp32', 'max2', 5571, 'PI30'), ('esp32', 'infini', 5572, 'PI18'), ('esp32s3', 'max2', 5573, 'PI30'))] + [threading.Thread(target=trial, args=(c,)) for c in ('esp32', 'esp32s3')]
 [t.start() for t in ts]; [t.join() for t in ts]

@@ -190,8 +190,8 @@ until the next power cut.
 
 1. **The phone app:** install the new `EcoSafar-Inverter.apk` over the old one and open it once.
 2. **The box:** at home, in the app, **More**, then "Version ... is ready". It takes about a minute, and the inverter runs on. In a browser choose
-   `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`. For the first three minutes the new version is on trial: if it
-   gets stuck or starts again, the box goes back to the old one by itself.
+   `EcoInverter-update.bin` there, for an ESP32-S3 `EcoInverter-S3-update.bin`. Leave the box switched on for three minutes after that: if the
+   new version crashes or gets stuck in this time, the box goes back to the old one by itself.
 3. **The server**, if you have one: [paste the newer script](cloud/SETUP.md#later).
 
 The order does not matter. Until all three are new, the app says what is still missing for the new pages.

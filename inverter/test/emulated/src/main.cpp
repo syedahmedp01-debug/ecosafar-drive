@@ -18,7 +18,7 @@ void setup() {
   xTaskCreatePinnedToCore(serialTask, "inverter", 8192, nullptr, 2, &task, 0);
 }
 
-void loop() {  // lines from the test: "set output 2", "state", "settings", "keep", "crash"
+void loop() {  // lines from the test: "set output 2", "state", "settings", "crash", "hang"
   static std::string line;
   while (Serial.available()) {
     char c = Serial.read();
@@ -28,11 +28,10 @@ void loop() {  // lines from the test: "set output 2", "state", "settings", "kee
     if (f[0] == "set") {
       Outcome o = engine.change(f[1], pi::num(f[2]), "app");
       Serial.printf("ANSWER %s %s\n", o.code, o.ref.c_str());
-    } else if (f[0] == "keep") {
-      trial.passed();
-      Serial.println("KEPT");
     } else if (f[0] == "crash") {
       abort();
+    } else if (f[0] == "hang") {
+      for (;;) delay(100);
     } else {
       Json j;
       if (f[0] == "settings") engine.writeSettings(j);
@@ -41,6 +40,10 @@ void loop() {  // lines from the test: "set output 2", "state", "settings", "kee
       Serial.printf("MEMORY free %u lowest %u stack left: serial %u, main %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
                     (unsigned)uxTaskGetStackHighWaterMark(task), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     }
+  }
+  if (trial.running()) {
+    trial.step();
+    if (!trial.running()) Serial.println("KEPT");
   }
   delay(20);
 }

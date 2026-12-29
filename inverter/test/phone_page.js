@@ -250,7 +250,7 @@ require('./stage')(3, async ({BOX, SRV, URL_, check, wait, until, fetchIt, tell,
     await tab(p, 'more');
     check((await text(p, '#more')).includes('Version 9.0 is ready'), 'right after it the box has not started again yet');
     await p.evaluate(() => { store.set('tried', Object.assign(store.get('tried'), {at: Date.now() - 1e9})); draw(); });
-    check((await text(p, '#more')).includes('Version 9.0 did not run, the box went back by itself'), 'a box that went back to the version from before is noticed');
+    check((await text(p, '#more')).includes('The box went back from version 9.0 by itself. Try again?'), 'a box that went back to the version from before is noticed');
   });
 
   await part('sign-in no longer valid', async () => {

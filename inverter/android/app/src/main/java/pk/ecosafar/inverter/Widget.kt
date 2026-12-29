@@ -91,7 +91,12 @@ class Widget : AppWidgetProvider() {
             // as much as there is room for, the less important first to go
             val scale = context.resources.configuration.fontScale
             val word = (if (urdu) 24 else 18) * scale
-            val top = 58 + 24 * scale  // the border, the first line and one line of numbers
+            val room = 100 + 2 * word  // what everything but the numbers takes of the height
+            val number = when {  // so that "1.7 kW" fits, and larger where there is room
+                small || width == 0 -> 18 * scale
+                else -> minOf(maxOf(18 * scale, (height - room) / 1.34f), 24 * scale, (width - 32) / 4 / 3.4f)
+            }
+            val top = 58 + 1.34f * number  // the border, the first line and one line of numbers
             fun room(id: Int, needs: Float) = v.setViewVisibility(id, if (height == 0 || height >= needs) View.VISIBLE else View.GONE)
             val names = listOf(R.id.solar_name, R.id.home_name, R.id.batt_name, R.id.grid_name)
             if (small) {
@@ -100,7 +105,6 @@ class Widget : AppWidgetProvider() {
                 room(R.id.row_grid, top + 72 * scale)
                 room(R.id.level, top + 72 * scale + 14)
             } else {
-                val number = if (width == 0) 18 * scale else minOf(18 * scale, (width - 32) / 4 / 3.4f)  // so that "1.7 kW" fits
                 for (n in listOf(R.id.solar, R.id.home, R.id.batt, R.id.grid)) v.setTextViewTextSize(n, TypedValue.COMPLEX_UNIT_DIP, number)
                 for (n in names) room(n, top + 22 + word)
                 room(R.id.level, top + 36 + word)
